@@ -71,36 +71,36 @@ export function Component() {
   const isSubmitting = navigation.state === "submitting";
 
   return (
-    <section className="mx-auto w-full max-w-md space-y-5">
+    <section className="mx-auto w-full max-w-md space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold">Ingresar</h1>
-        <p className="mt-2 text-muted">
+        <h1 className="text-3xl font-semibold text-on-surface">Ingresar</h1>
+        <p className="mt-2 text-sm text-on-surface-variant">
           Usá las credenciales de tu cuenta para continuar.
         </p>
       </div>
       <ErrorMessage message={actionData?.error} />
       <Form method="post" className="space-y-4">
         <label className="block space-y-1">
-          <span className="text-sm font-medium">Usuario</span>
+          <span className="text-xs font-medium text-on-surface">Usuario</span>
           <input
             autoComplete="username"
-            className="w-full rounded border border-border bg-surface px-3 py-2"
+            className="h-10 w-full rounded border border-outline bg-surface px-3 text-sm focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
             name="username"
             required
           />
         </label>
         <label className="block space-y-1">
-          <span className="text-sm font-medium">Contraseña</span>
+          <span className="text-xs font-medium text-on-surface">Contraseña</span>
           <input
             autoComplete="current-password"
-            className="w-full rounded border border-border bg-surface px-3 py-2"
+            className="h-10 w-full rounded border border-outline bg-surface px-3 text-sm focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
             name="password"
             required
             type="password"
           />
         </label>
         <button
-          className="rounded bg-primary px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-10 rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-60 hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
           disabled={isSubmitting}
           type="submit"
         >

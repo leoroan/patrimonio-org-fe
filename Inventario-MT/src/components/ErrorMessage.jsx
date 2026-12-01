@@ -3,7 +3,10 @@ export default function ErrorMessage({ message }) {
   if (!message) return null;
 
   return (
-    <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-red-800">
+    <p
+      role="alert"
+      className="rounded border border-error bg-error-container p-4 text-sm text-error"
+    >
       {message}
     </p>
   );

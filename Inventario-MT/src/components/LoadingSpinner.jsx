@@ -1,11 +1,11 @@
 // Indicador de actividad accesible para navegación y formularios.
-// El mensaje se anuncia como estado para lectores de pantalla.
+// Sin animación de bucle continuo ni esquinas tipo píldora, según el sistema de diseño.
 export default function LoadingSpinner({ label = "Cargando" }) {
   return (
-    <div role="status" className="inline-flex items-center gap-2 text-sm text-muted">
+    <div role="status" className="inline-flex items-center gap-2 text-sm text-on-surface-variant">
       <span
         aria-hidden="true"
-        className="size-4 animate-spin rounded-full border-2 border-border border-t-primary"
+        className="size-5 rounded-sm border-2 border-border border-t-primary"
       />
       <span>{label}</span>
     </div>

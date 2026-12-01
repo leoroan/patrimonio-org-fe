@@ -4,17 +4,17 @@ import { Link } from "react-router";
 export function Component() {
   return (
     <section className="space-y-5">
-      <p className="text-sm font-semibold uppercase tracking-wide text-primary">
-        Aplicación de ejemplo
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+        Inventario MT
       </p>
-      <h1 className="text-3xl font-semibold">Bienvenido</h1>
-      <p className="max-w-2xl text-muted">
+      <h1 className="text-3xl font-semibold text-on-surface">Bienvenido</h1>
+      <p className="max-w-2xl text-sm text-on-surface-variant">
         Esta base incluye una vista pública y una sección protegida que consulta
         la sesión directamente al backend.
       </p>
       <Link
         to="/about"
-        className="inline-flex rounded bg-primary px-4 py-2 text-white hover:opacity-90"
+        className="inline-flex h-10 items-center justify-center rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         Conocer más
       </Link>

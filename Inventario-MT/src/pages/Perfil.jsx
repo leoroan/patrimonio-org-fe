@@ -30,23 +30,23 @@ export function Component() {
   return (
     <section className="space-y-6">
       <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+        <p className="text-xs font-semibold uppercase tracking-wider text-primary">
           Sesión protegida
         </p>
-        <h1 className="mt-2 text-3xl font-semibold">Tu perfil</h1>
+        <h1 className="mt-2 text-3xl font-semibold text-on-surface">Tu perfil</h1>
       </div>
-      <section className="space-y-3 rounded border border-border bg-surface p-5">
-        <h2 className="text-xl font-semibold">Datos del usuario</h2>
-        <pre className="overflow-auto rounded bg-slate-50 p-4 text-sm">
+      <section className="space-y-3 rounded border border-outline bg-surface p-5">
+        <h2 className="text-xl font-semibold text-on-surface">Datos del usuario</h2>
+        <pre className="overflow-auto rounded border border-outline bg-surface-container p-4 text-xs tabular-nums text-on-surface">
           {formatValue(session.user)}
         </pre>
       </section>
-      <section className="space-y-3 rounded border border-border bg-surface p-5">
-        <h2 className="text-xl font-semibold">Permisos de interfaz</h2>
-        <pre className="overflow-auto rounded bg-slate-50 p-4 text-sm">
+      <section className="space-y-3 rounded border border-outline bg-surface p-5">
+        <h2 className="text-xl font-semibold text-on-surface">Permisos de interfaz</h2>
+        <pre className="overflow-auto rounded border border-outline bg-surface-container p-4 text-xs tabular-nums text-on-surface">
           {formatValue(session.permissions)}
         </pre>
-        <p className="text-sm text-muted">
+        <p className="mt-3 text-sm text-on-surface-variant">
           Estos permisos solo controlan lo que se muestra; cada operación debe
           ser autorizada también por el backend.
         </p>

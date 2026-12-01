@@ -1,52 +1,74 @@
-// Navegación principal accesible con enlaces públicos y acciones según el estado de sesión.
+// Barra superior accesible: marca de la organización y acciones de sesión.
 import { Form, NavLink } from "react-router";
 import { env } from "@/lib/env";
 import { useAuth } from "@/hooks/useAuth";
 
-// Muestra un único enlace de autenticación según la sesión verificada por el loader raíz.
 export default function Navbar() {
   const { isAuthenticated } = useAuth();
 
-  // Un estilo activo sencillo mejora la orientación sin fijar el diseño visual futuro.
   function linkClass({ isActive }) {
-    return `rounded px-2 py-1 hover:underline ${isActive ? "font-semibold text-primary" : "text-text"}`;
+    return `flex items-center gap-2 rounded border border-transparent px-3 py-2 text-sm font-medium transition-colors ${
+      isActive
+        ? "bg-primary-container text-primary border-outline"
+        : "text-on-surface-variant hover:bg-surface-container hover:text-primary"
+    }`;
   }
 
   return (
-    <header className="border-b border-border bg-surface">
+    <header className="border-b border-outline bg-surface sticky top-0 z-10 shrink-0">
       <nav
-        aria-label="Navegación principal"
-        className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4"
+        aria-label="Navegación superior"
+        className="flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3 mx-auto"
       >
-        <NavLink to="/" end className="font-semibold text-primary">
+        <NavLink
+          to="/"
+          end
+          className="flex items-center gap-2 shrink-0 font-semibold text-primary"
+        >
+          <span
+            aria-hidden="true"
+            className="shrink-0 size-5 text-primary bi bi-building"
+          ></span>
           {env.appName}
         </NavLink>
         <div className="flex flex-wrap items-center gap-3">
-          <NavLink to="/" end className={linkClass}>
-            Inicio
-          </NavLink>
-          <NavLink to="/about" className={linkClass}>
-            Acerca de
-          </NavLink>
-          {isAuthenticated ? (
-            <>
+          {/* Enlaces de navegación visibles solo en móvil; en escritorio viven en el menú lateral. */}
+          <div className="flex md:hidden gap-2">
+            <NavLink to="/" end className={linkClass}>
+              Inicio
+            </NavLink>
+            <NavLink to="/about" className={linkClass}>
+              Acerca de
+            </NavLink>
+            {isAuthenticated ? (
               <NavLink to="/perfil" className={linkClass}>
                 Perfil
               </NavLink>
+            ) : (
+              <NavLink to="/login" className={linkClass}>
+                Ingresar
+              </NavLink>
+            )}
+          </div>
+          <div className="ml-2 flex items-center gap-2">
+            {isAuthenticated ? (
               <Form method="post" action="/logout">
                 <button
                   type="submit"
-                  className="rounded border border-border px-3 py-1 text-text hover:bg-primary hover:text-white"
+                  className="h-10 rounded border border-outline bg-surface px-4 py-2 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
                   Salir
                 </button>
               </Form>
-            </>
-          ) : (
-            <NavLink to="/login" className={linkClass}>
-              Ingresar
-            </NavLink>
-          )}
+            ) : (
+              <NavLink
+                to="/login"
+                className="h-10 rounded border border-outline bg-primary px-4 py-2 text-xs font-medium text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                Ingresar
+              </NavLink>
+            )}
+          </div>
         </div>
       </nav>
     </header>
