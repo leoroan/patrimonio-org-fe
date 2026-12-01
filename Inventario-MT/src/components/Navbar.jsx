@@ -15,25 +15,25 @@ export default function Navbar() {
   }
 
   return (
-    <header className="border-b border-outline bg-surface sticky top-0 z-10 shrink-0">
+    <header className="sticky top-0 z-10 shrink-0 border-b border-outline bg-surface">
       <nav
         aria-label="Navegación superior"
-        className="flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3 mx-auto"
+        className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3"
       >
         <NavLink
           to="/"
           end
-          className="flex items-center gap-2 shrink-0 font-semibold text-primary"
+          className="flex shrink-0 items-center gap-2 font-semibold text-primary"
         >
           <span
             aria-hidden="true"
-            className="shrink-0 size-5 text-primary bi bi-building"
+            className="bi bi-building size-5 shrink-0 text-primary"
           ></span>
           {env.appName}
         </NavLink>
         <div className="flex flex-wrap items-center gap-3">
           {/* Enlaces de navegación visibles solo en móvil; en escritorio viven en el menú lateral. */}
-          <div className="flex md:hidden gap-2">
+          <div className="flex gap-2 md:hidden">
             <NavLink to="/" end className={linkClass}>
               Inicio
             </NavLink>
@@ -41,9 +41,14 @@ export default function Navbar() {
               Acerca de
             </NavLink>
             {isAuthenticated ? (
-              <NavLink to="/perfil" className={linkClass}>
-                Perfil
-              </NavLink>
+              <>
+                <NavLink to="/panel" className={linkClass}>
+                  Panel
+                </NavLink>
+                <NavLink to="/perfil" className={linkClass}>
+                  Perfil
+                </NavLink>
+              </>
             ) : (
               <NavLink to="/login" className={linkClass}>
                 Ingresar

@@ -1,0 +1,377 @@
+// Administración de roles, catálogo de permisos y matriz N:N RolPermiso.
+import { useState } from "react";
+import { usePermiso, useRol, useRolPermiso } from "@/hooks";
+import {
+  extractErrorMessage,
+  formatBooleanFlag,
+  formatEstadoActivo,
+  getEntityId,
+} from "@/lib/formatters";
+import ErrorMessage from "@/components/ErrorMessage";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import PageHeader from "@/components/base/PageHeader";
+import SectionCard from "@/components/base/SectionCard";
+import DataTable from "@/components/base/DataTable";
+import JsonPreview from "@/components/base/JsonPreview";
+
+export function Component() {
+  const roles = useRol({ autoFetch: true });
+  const permisos = usePermiso({ autoFetch: true });
+  const rolPermisos = useRolPermiso({ autoFetch: true });
+
+  const [rolForm, setRolForm] = useState({ nombre: "", descripcion: "" });
+  const [permForm, setPermForm] = useState({
+    nombre: "",
+    accion: "",
+    descripcion: "",
+    puedeVer: true,
+  });
+  const [accionFiltro, setAccionFiltro] = useState("");
+  const [selectedRol, setSelectedRol] = useState(null);
+  const [permisoAsignarId, setPermisoAsignarId] = useState("");
+
+  const selRolId = getEntityId(selectedRol);
+  const permisosDelRol = rolPermisos.data.filter(
+    (rp) => String(rp.rolId) === String(selRolId),
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        subdomain="Acceso y auditoría"
+        title="Roles, permisos y matriz de autorización"
+        description="Gestión de perfiles de acceso (Rol), acciones atómicas en minúsculas (Permiso) y vinculación N:N (RolPermiso sin operación update)."
+        backTo="/panel"
+        backLabel="Panel de dominio"
+      />
+
+      <ErrorMessage
+        message={extractErrorMessage(
+          roles.error || permisos.error || rolPermisos.error,
+        )}
+      />
+      {(roles.loading || permisos.loading) && (
+        <LoadingSpinner label="Actualizando roles y permisos..." />
+      )}
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <SectionCard
+          title="Roles del sistema"
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => roles.fetchAll().catch(() => {})}
+                className="rounded border border-outline px-2 py-1 text-xs"
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                onClick={() => roles.fetchActivos().catch(() => {})}
+                className="rounded border border-outline px-2 py-1 text-xs"
+              >
+                Activos
+              </button>
+            </>
+          }
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              roles
+                .create({
+                  nombre: rolForm.nombre.trim(),
+                  ...(rolForm.descripcion.trim()
+                    ? { descripcion: rolForm.descripcion.trim() }
+                    : {}),
+                })
+                .then(() => setRolForm({ nombre: "", descripcion: "" }))
+                .catch(() => {});
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              placeholder="Nombre del rol *"
+              value={rolForm.nombre}
+              onChange={(e) =>
+                setRolForm({ ...rolForm, nombre: e.target.value })
+              }
+              className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              placeholder="Descripción"
+              value={rolForm.descripcion}
+              onChange={(e) =>
+                setRolForm({ ...rolForm, descripcion: e.target.value })
+              }
+              className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Crear rol
+            </button>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "ID", render: (r) => getEntityId(r) },
+              { key: "nombre", label: "Rol" },
+              { key: "estado", label: "Estado", render: formatEstadoActivo },
+            ]}
+            rows={roles.data}
+            renderActions={(r) => {
+              const rId = getEntityId(r);
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRol(r);
+                      roles.fetchDependencias(rId).catch(() => {});
+                    }}
+                    className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                  >
+                    Permisos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => roles.activar(rId).catch(() => {})}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Activar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => roles.desactivar(rId).catch(() => {})}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Desactivar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => roles.restaurar(rId).catch(() => {})}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Restaurar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => roles.remove(rId).catch(() => {})}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
+                </>
+              );
+            }}
+          />
+        </SectionCard>
+
+        <SectionCard title="Catálogo de permisos">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              permisos
+                .create({
+                  ...(permForm.nombre.trim()
+                    ? { nombre: permForm.nombre.trim() }
+                    : {}),
+                  accion: permForm.accion.trim().toLowerCase(),
+                  ...(permForm.descripcion.trim()
+                    ? { descripcion: permForm.descripcion.trim() }
+                    : {}),
+                  puedeVer: permForm.puedeVer,
+                })
+                .then(() =>
+                  setPermForm({
+                    nombre: "",
+                    accion: "",
+                    descripcion: "",
+                    puedeVer: true,
+                  }),
+                )
+                .catch(() => {});
+            }}
+            className="grid gap-2 md:grid-cols-2"
+          >
+            <input
+              placeholder="Acción en minúsculas (ej. bien:leer) *"
+              value={permForm.accion}
+              onChange={(e) =>
+                setPermForm({ ...permForm, accion: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              placeholder="Nombre descriptivo"
+              value={permForm.nombre}
+              onChange={(e) =>
+                setPermForm({ ...permForm, nombre: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={permForm.puedeVer}
+                onChange={(e) =>
+                  setPermForm({ ...permForm, puedeVer: e.target.checked })
+                }
+              />
+              <span>Habilita visualización (puedeVer)</span>
+            </label>
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Crear permiso
+            </button>
+          </form>
+
+          <div className="flex gap-2 pt-2">
+            <input
+              placeholder="Buscar por acción (/permiso/accion/:accion)"
+              value={accionFiltro}
+              onChange={(e) => setAccionFiltro(e.target.value)}
+              className="h-8 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (accionFiltro.trim()) {
+                  permisos
+                    .fetchPorAccion(accionFiltro.trim().toLowerCase())
+                    .catch(() => {});
+                } else {
+                  permisos.fetchAll().catch(() => {});
+                }
+              }}
+              className="rounded border border-outline px-2.5 py-1 text-xs"
+            >
+              Consultar
+            </button>
+          </div>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "ID", render: (r) => getEntityId(r) },
+              {
+                key: "accion",
+                label: "Acción",
+                render: (r) => r.accion || r.codigo || "—",
+              },
+              {
+                key: "puedeVer",
+                label: "Puede ver",
+                render: (r) => formatBooleanFlag(r.puedeVer),
+              },
+            ]}
+            rows={permisos.data}
+            renderActions={(r) => (
+              <button
+                type="button"
+                onClick={() =>
+                  permisos.fetchDependencias(getEntityId(r)).catch(() => {})
+                }
+                className="rounded border border-outline px-2 py-1 text-xs"
+              >
+                Dependencias
+              </button>
+            )}
+          />
+        </SectionCard>
+      </div>
+
+      {selectedRol && (
+        <SectionCard
+          title={`Matriz de permisos del rol: ${selectedRol.nombre} (#${selRolId})`}
+          subtitle="Vínculo RolPermiso: alta y revocación directa"
+          actions={
+            <button
+              type="button"
+              onClick={() => setSelectedRol(null)}
+              className="rounded border border-outline px-2 py-1 text-xs"
+            >
+              Cerrar matriz
+            </button>
+          }
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!permisoAsignarId) return;
+              rolPermisos
+                .create({
+                  rolId: Number(selRolId) || selRolId,
+                  permisoId: Number(permisoAsignarId) || permisoAsignarId,
+                })
+                .then(() => setPermisoAsignarId(""))
+                .catch(() => {});
+            }}
+            className="flex gap-2"
+          >
+            <select
+              value={permisoAsignarId}
+              onChange={(e) => setPermisoAsignarId(e.target.value)}
+              className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            >
+              <option value="">Seleccionar permiso *</option>
+              {permisos.data.map((p) => {
+                const pId = getEntityId(p);
+                return (
+                  <option key={pId} value={pId}>
+                    {p.accion || p.nombre} (#{pId})
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Vincular permiso
+            </button>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "Vínculo ID", render: (r) => getEntityId(r) },
+              { key: "permisoId", label: "Permiso ID" },
+              {
+                key: "accion",
+                label: "Acción",
+                render: (r) => {
+                  const found = permisos.data.find(
+                    (p) => String(getEntityId(p)) === String(r.permisoId),
+                  );
+                  return found?.accion || found?.nombre || "—";
+                },
+              },
+            ]}
+            rows={permisosDelRol}
+            renderActions={(r) => (
+              <button
+                type="button"
+                onClick={() => rolPermisos.remove(getEntityId(r)).catch(() => {})}
+                className="rounded border border-error px-2 py-1 text-xs text-error"
+              >
+                Revocar
+              </button>
+            )}
+          />
+
+          <JsonPreview
+            label="Dependencias del rol seleccionado"
+            data={roles.dependencias}
+          />
+        </SectionCard>
+      )}
+    </div>
+  );
+}

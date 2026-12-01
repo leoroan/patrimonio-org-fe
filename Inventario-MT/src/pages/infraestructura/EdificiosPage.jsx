@@ -1,0 +1,238 @@
+// Gestión de edificios: inmuebles institucionales vinculados a empresa y acceso a su sede física.
+import { useState } from "react";
+import { Link } from "react-router";
+import { useEdificio, useEmpresa } from "@/hooks";
+import {
+  extractErrorMessage,
+  formatEstadoActivo,
+  getEntityId,
+} from "@/lib/formatters";
+import ErrorMessage from "@/components/ErrorMessage";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import PageHeader from "@/components/base/PageHeader";
+import SectionCard from "@/components/base/SectionCard";
+import DataTable from "@/components/base/DataTable";
+
+const INITIAL_FORM = {
+  nombre: "",
+  codigo: "",
+  direccion: "",
+  localidad: "",
+  empresaId: "",
+};
+
+export function Component() {
+  const edificios = useEdificio({ autoFetch: true });
+  const empresas = useEmpresa({ autoFetch: true });
+  const [editId, setEditId] = useState(null);
+  const [form, setForm] = useState(INITIAL_FORM);
+
+  function handleEditar(row) {
+    setEditId(getEntityId(row));
+    setForm({
+      nombre: row.nombre ?? "",
+      codigo: row.codigo ?? "",
+      direccion: row.direccion ?? row.domicilio ?? "",
+      localidad: row.localidad ?? "",
+      empresaId: String(row.empresaId ?? ""),
+    });
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const payload = {
+      nombre: form.nombre.trim(),
+      ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
+      ...(form.direccion.trim() ? { direccion: form.direccion.trim() } : {}),
+      ...(form.localidad.trim() ? { localidad: form.localidad.trim() } : {}),
+      ...(form.empresaId
+        ? { empresaId: Number(form.empresaId) || form.empresaId }
+        : {}),
+    };
+    try {
+      if (editId) await edificios.update(editId, payload);
+      else await edificios.create(payload);
+      setEditId(null);
+      setForm(INITIAL_FORM);
+    } catch {
+      // Error gestionado por el hook.
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        subdomain="Infraestructura"
+        title="Edificios"
+        description="Inmuebles institucionales donde se estructuran ubicaciones físicas, oficinas operativas y depósitos de resguardo."
+        backTo="/panel"
+        backLabel="Panel de dominio"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => edificios.fetchAll().catch(() => {})}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              onClick={() => edificios.fetchActivos().catch(() => {})}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Solo activos
+            </button>
+          </>
+        }
+      />
+
+      <ErrorMessage message={extractErrorMessage(edificios.error)} />
+      {edificios.loading && <LoadingSpinner label="Procesando edificios..." />}
+
+      <SectionCard
+        title={editId ? `Editar edificio #${editId}` : "Nuevo edificio"}
+      >
+        <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
+          <label className="space-y-1 text-xs">
+            <span>Nombre *</span>
+            <input
+              value={form.nombre}
+              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              required
+            />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span>Código</span>
+            <input
+              value={form.codigo}
+              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+            />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span>Domicilio</span>
+            <input
+              value={form.direccion}
+              onChange={(e) => setForm({ ...form, direccion: e.target.value })}
+              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+            />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span>Localidad</span>
+            <input
+              value={form.localidad}
+              onChange={(e) => setForm({ ...form, localidad: e.target.value })}
+              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+            />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span>Empresa *</span>
+            <select
+              value={form.empresaId}
+              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
+              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              required
+            >
+              <option value="">Seleccionar...</option>
+              {empresas.data.map((emp) => {
+                const eId = getEntityId(emp);
+                return (
+                  <option key={eId} value={eId}>
+                    {emp.nombre || emp.razonSocial || `#${eId}`}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <div className="flex gap-2 md:col-span-5">
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {editId ? "Guardar edificio" : "Crear edificio"}
+            </button>
+            {editId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditId(null);
+                  setForm(INITIAL_FORM);
+                }}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
+            )}
+          </div>
+        </form>
+      </SectionCard>
+
+      <SectionCard title="Listado de edificios">
+        <DataTable
+          columns={[
+            { key: "id", label: "ID", render: (r) => getEntityId(r) },
+            { key: "nombre", label: "Nombre" },
+            {
+              key: "direccion",
+              label: "Domicilio",
+              render: (r) => r.direccion || r.domicilio || "—",
+            },
+            { key: "empresaId", label: "Empresa ID" },
+            { key: "estado", label: "Estado", render: formatEstadoActivo },
+          ]}
+          rows={edificios.data}
+          renderActions={(row) => {
+            const id = getEntityId(row);
+            return (
+              <>
+                <Link
+                  to={`/infraestructura/edificios/${id}`}
+                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                >
+                  Ubicaciones, oficinas y depósitos
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => handleEditar(row)}
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => edificios.activar(id).catch(() => {})}
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Activar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => edificios.desactivar(id).catch(() => {})}
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Desactivar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => edificios.restaurar(id).catch(() => {})}
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Restaurar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => edificios.remove(id).catch(() => {})}
+                  className="rounded border border-error px-2 py-1 text-xs text-error"
+                >
+                  Eliminar
+                </button>
+              </>
+            );
+          }}
+        />
+      </SectionCard>
+    </div>
+  );
+}

@@ -1,0 +1,106 @@
+// Constantes de dominio patrimonial alineadas con las enumeraciones y reglas del backend.
+
+export const TIPOS_UBICACION = Object.freeze(["EDIFICIO", "OFICINA", "DEPOSITO"]);
+
+export const ESTADOS_BIEN = Object.freeze([
+  "DISPONIBLE",
+  "ASIGNADO",
+  "EN_REPARACION",
+  "BAJA",
+]);
+
+// Mapa de transiciones permitidas para el ciclo de vida de un bien patrimonial (BAJA es estado terminal).
+export const TRANSICIONES_ESTADO_BIEN = Object.freeze({
+  DISPONIBLE: Object.freeze(["ASIGNADO", "EN_REPARACION", "BAJA"]),
+  ASIGNADO: Object.freeze(["DISPONIBLE", "EN_REPARACION", "BAJA"]),
+  EN_REPARACION: Object.freeze(["DISPONIBLE", "ASIGNADO", "BAJA"]),
+  BAJA: Object.freeze([]),
+});
+
+export const ESTADOS_REMITO = Object.freeze([
+  "PENDIENTE",
+  "CONFIRMADO",
+  "ANULADO",
+]);
+
+export const TIPOS_OPERACION_PATRIMONIAL = Object.freeze([
+  "ALTA",
+  "ASIGNACION",
+  "DEVOLUCION",
+  "TRASLADO",
+  "CAMBIO_ESTADO",
+  "BAJA",
+]);
+
+export const ESTADOS_REPARACION = Object.freeze([
+  "PENDIENTE",
+  "EN_CURSO",
+  "FINALIZADA",
+  "CANCELADA",
+]);
+
+export const TIPOS_DESTINATARIO_ASIGNACION = Object.freeze([
+  "EMPLEADO",
+  "OFICINA",
+  "DIRECCION",
+]);
+
+// Agrupación de los 26 recursos del sistema por subdominio funcional.
+export const SUBDOMINIOS = Object.freeze({
+  organizacion: Object.freeze({
+    clave: "organizacion",
+    etiqueta: "Organización",
+    recursos: Object.freeze([
+      Object.freeze({ clave: "empresa", nombre: "Empresa", ruta: "/empresa", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "direccion", nombre: "Dirección", ruta: "/direccion", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "empleado", nombre: "Empleado", ruta: "/empleado", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "adscripcionempleado", nombre: "Adscripción de Empleado", ruta: "/adscripcionempleado", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "responsabilidadoficina", nombre: "Responsabilidad de Oficina", ruta: "/responsabilidadoficina", paranoid: false, inmutable: false }),
+    ]),
+  }),
+  infraestructura: Object.freeze({
+    clave: "infraestructura",
+    etiqueta: "Infraestructura",
+    recursos: Object.freeze([
+      Object.freeze({ clave: "edificio", nombre: "Edificio", ruta: "/edificio", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "ubicacion", nombre: "Ubicación", ruta: "/ubicacion", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "oficina", nombre: "Oficina", ruta: "/oficina", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "deposito", nombre: "Depósito", ruta: "/deposito", paranoid: true, inmutable: false }),
+    ]),
+  }),
+  inventario: Object.freeze({
+    clave: "inventario",
+    etiqueta: "Inventario",
+    recursos: Object.freeze([
+      Object.freeze({ clave: "categoriabien", nombre: "Categoría de Bien", ruta: "/categoriabien", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "bien", nombre: "Bien Patrimonial", ruta: "/bien", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "componentebien", nombre: "Componente de Bien", ruta: "/componentebien", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "reparacionbien", nombre: "Reparación de Bien", ruta: "/reparacionbien", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "lineamovilbien", nombre: "Línea Móvil de Bien", ruta: "/lineamovilbien", paranoid: false, inmutable: false }),
+    ]),
+  }),
+  trazabilidad: Object.freeze({
+    clave: "trazabilidad",
+    etiqueta: "Trazabilidad",
+    recursos: Object.freeze([
+      Object.freeze({ clave: "asignacion", nombre: "Asignación", ruta: "/asignacion", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "autorizacionuso", nombre: "Autorización de Uso", ruta: "/autorizacionuso", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "remito", nombre: "Remito", ruta: "/remito", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "remitodetalle", nombre: "Detalle de Remito", ruta: "/remitodetalle", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "movimientobien", nombre: "Movimiento de Bien", ruta: "/movimientobien", paranoid: false, inmutable: true }),
+    ]),
+  }),
+  acceso: Object.freeze({
+    clave: "acceso",
+    etiqueta: "Acceso y Auditoría",
+    recursos: Object.freeze([
+      Object.freeze({ clave: "usuario", nombre: "Usuario", ruta: "/usuario", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "rol", nombre: "Rol", ruta: "/rol", paranoid: true, inmutable: false }),
+      Object.freeze({ clave: "permiso", nombre: "Permiso", ruta: "/permiso", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "usuariorol", nombre: "Rol de Usuario", ruta: "/usuariorol", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "rolpermiso", nombre: "Permiso de Rol", ruta: "/rolpermiso", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "session", nombre: "Sesión", ruta: "/session", paranoid: false, inmutable: false }),
+      Object.freeze({ clave: "auditoria", nombre: "Auditoría", ruta: "/auditoria", paranoid: false, inmutable: true }),
+    ]),
+  }),
+});

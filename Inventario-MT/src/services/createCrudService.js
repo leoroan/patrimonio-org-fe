@@ -2,33 +2,47 @@
 import { api } from "@/lib/apiClient";
 
 /**
+ * Convierte filtros planos a query string y admite varios valores para una misma clave.
+ * @param {Record<string, unknown>|URLSearchParams} params
+ * @returns {string}
+ */
+export function serializeParams(params = {}) {
+  if (!params) return "";
+  const search = new URLSearchParams();
+  const entries =
+    params instanceof URLSearchParams ? params.entries() : Object.entries(params);
+
+  for (const [key, value] of entries) {
+    if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value)) {
+      value.forEach((entry) => search.append(key, String(entry)));
+    } else if (typeof value === "object") {
+      search.set(key, JSON.stringify(value));
+    } else {
+      search.set(key, String(value));
+    }
+  }
+
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+/**
  * Crea operaciones para una colección sin duplicar la construcción de rutas HTTP.
  * @param {string} resourcePath Ruta del recurso relativa a la base de API.
- * @returns {{getAll: Function, getById: Function, create: Function, update: Function, remove: Function}}
+ * @param {{canCreate?: boolean, canUpdate?: boolean, canDelete?: boolean, paranoid?: boolean}} capabilities
+ * @returns {Record<string, Function>}
  */
-export function createCrudService(resourcePath) {
+export function createCrudService(
+  resourcePath,
+  {
+    canCreate = true,
+    canUpdate = true,
+    canDelete = true,
+    paranoid = false,
+  } = {},
+) {
   const collectionPath = `/${String(resourcePath).replace(/^\/+|\/+$/g, "")}`;
-
-  // Convierte filtros planos a query string y admite varios valores para una misma clave.
-  function serializeParams(params = {}) {
-    const search = new URLSearchParams();
-    const entries =
-      params instanceof URLSearchParams ? params.entries() : Object.entries(params);
-
-    for (const [key, value] of entries) {
-      if (value === undefined || value === null) continue;
-      if (Array.isArray(value)) {
-        value.forEach((entry) => search.append(key, String(entry)));
-      } else if (typeof value === "object") {
-        search.set(key, JSON.stringify(value));
-      } else {
-        search.set(key, String(value));
-      }
-    }
-
-    const query = search.toString();
-    return query ? `?${query}` : "";
-  }
 
   // Lee la colección con filtros opcionales y permite cancelar la solicitud.
   function getAll(params = {}, options = {}) {
@@ -40,9 +54,9 @@ export function createCrudService(resourcePath) {
     return api.get(`${collectionPath}/${encodeURIComponent(id)}`, options);
   }
 
-  // Envía un elemento nuevo al recurso.
+  // Envía un elemento nuevo al endpoint institucional POST /:recurso/nuevo.
   function create(data, options = {}) {
-    return api.post(collectionPath, data, options);
+    return api.post(`${collectionPath}/nuevo`, data, options);
   }
 
   // Actualiza un elemento existente con PUT.
@@ -50,10 +64,26 @@ export function createCrudService(resourcePath) {
     return api.put(`${collectionPath}/${encodeURIComponent(id)}`, data, options);
   }
 
-  // Elimina un elemento de la colección.
+  // Elimina un elemento de la colección (baja física o lógica según configuración del modelo).
   function remove(id, options = {}) {
     return api.delete(`${collectionPath}/${encodeURIComponent(id)}`, options);
   }
 
-  return { getAll, getById, create, update, remove };
+  // Restaura un registro eliminado lógicamente en recursos con borrado suave (paranoid).
+  function restaurar(id, options = {}) {
+    return api.put(
+      `${collectionPath}/restaurar/${encodeURIComponent(id)}`,
+      undefined,
+      options,
+    );
+  }
+
+  return {
+    getAll,
+    getById,
+    ...(canCreate ? { create } : {}),
+    ...(canUpdate ? { update } : {}),
+    ...(canDelete ? { remove } : {}),
+    ...(paranoid ? { restaurar } : {}),
+  };
 }

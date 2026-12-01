@@ -1,0 +1,505 @@
+// Sede física de edificio: articula ubicaciones tipificadas, oficinas (con responsables) y depósitos.
+import { useEffect, useState } from "react";
+import { useParams } from "react-router";
+import {
+  useDeposito,
+  useDireccion,
+  useEdificio,
+  useOficina,
+  useResponsabilidadOficina,
+  useUbicacion,
+} from "@/hooks";
+import { TIPOS_UBICACION } from "@/domain";
+import {
+  extractErrorMessage,
+  formatDateValue,
+  formatEstadoActivo,
+  getEntityId,
+} from "@/lib/formatters";
+import ErrorMessage from "@/components/ErrorMessage";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import PageHeader from "@/components/base/PageHeader";
+import SectionCard from "@/components/base/SectionCard";
+import TabBar from "@/components/base/TabBar";
+import DataTable from "@/components/base/DataTable";
+import JsonPreview from "@/components/base/JsonPreview";
+
+export function Component() {
+  const { id } = useParams();
+  const edificio = useEdificio();
+  const ubicaciones = useUbicacion();
+  const oficinas = useOficina();
+  const depositos = useDeposito();
+  const direcciones = useDireccion({ autoFetch: true });
+  const responsabilidades = useResponsabilidadOficina();
+
+  const [activeTab, setActiveTab] = useState("ubicaciones");
+  const [selectedOficina, setSelectedOficina] = useState(null);
+
+  const [ubiForm, setUbiForm] = useState({
+    nombre: "",
+    tipo: "OFICINA",
+    piso: "",
+    sector: "",
+  });
+  const [ofiForm, setOfiForm] = useState({
+    nombre: "",
+    ubicacionId: "",
+    direccionId: "",
+  });
+  const [depForm, setDepForm] = useState({
+    nombre: "",
+    ubicacionId: "",
+    descripcion: "",
+  });
+
+  const { fetchOne, fetchEstructura, fetchDependencias } = edificio;
+  const { fetchAll: fetchUbicaciones } = ubicaciones;
+  const { fetchAll: fetchOficinas } = oficinas;
+  const { fetchAll: fetchDepositos } = depositos;
+
+  useEffect(() => {
+    if (!id) return;
+    fetchOne(id).catch(() => {});
+    fetchEstructura(id).catch(() => {});
+    fetchDependencias(id).catch(() => {});
+    fetchUbicaciones({ edificioId: id }).catch(() => {});
+    fetchOficinas({ edificioId: id }).catch(() => {});
+    fetchDepositos({ edificioId: id }).catch(() => {});
+  }, [
+    id,
+    fetchOne,
+    fetchEstructura,
+    fetchDependencias,
+    fetchUbicaciones,
+    fetchOficinas,
+    fetchDepositos,
+  ]);
+
+  const ubicacionesEdificio = ubicaciones.data.filter(
+    (u) => u.edificioId == null || String(u.edificioId) === String(id),
+  );
+  const ubicacionIdsEdificio = new Set(
+    ubicacionesEdificio.map((u) => String(getEntityId(u))),
+  );
+  const belongsToEdificio = (item) => {
+    if (item.edificioId != null) return String(item.edificioId) === String(id);
+    if (ubicacionIdsEdificio.size > 0 && item.ubicacionId != null) {
+      return ubicacionIdsEdificio.has(String(item.ubicacionId));
+    }
+    return true;
+  };
+  const oficinasEdificio = oficinas.data.filter(belongsToEdificio);
+  const depositosEdificio = depositos.data.filter(belongsToEdificio);
+  const ubicacionesTipoOficina = ubicacionesEdificio.filter(
+    (u) => u.tipo === "OFICINA",
+  );
+  const ubicacionesTipoDeposito = ubicacionesEdificio.filter(
+    (u) => u.tipo === "DEPOSITO",
+  );
+
+  async function handleCrearUbicacion(event) {
+    event.preventDefault();
+    try {
+      await edificio.crearUbicacion(id, {
+        nombre: ubiForm.nombre.trim(),
+        tipo: ubiForm.tipo,
+        ...(ubiForm.piso.trim() ? { piso: ubiForm.piso.trim() } : {}),
+        ...(ubiForm.sector.trim() ? { sector: ubiForm.sector.trim() } : {}),
+      });
+      setUbiForm({ nombre: "", tipo: "OFICINA", piso: "", sector: "" });
+      await ubicaciones.fetchAll({ edificioId: id });
+    } catch {
+      // Error gestionado por el hook.
+    }
+  }
+
+  async function handleCrearOficina(event) {
+    event.preventDefault();
+    try {
+      await edificio.crearOficina(id, {
+        nombre: ofiForm.nombre.trim(),
+        ubicacionId: Number(ofiForm.ubicacionId) || ofiForm.ubicacionId,
+        direccionId: Number(ofiForm.direccionId) || ofiForm.direccionId,
+      });
+      setOfiForm({ nombre: "", ubicacionId: "", direccionId: "" });
+      await oficinas.fetchAll({ edificioId: id });
+    } catch {
+      // Error gestionado por el hook.
+    }
+  }
+
+  async function handleCrearDeposito(event) {
+    event.preventDefault();
+    try {
+      await edificio.crearDeposito(id, {
+        nombre: depForm.nombre.trim(),
+        ubicacionId: Number(depForm.ubicacionId) || depForm.ubicacionId,
+        ...(depForm.descripcion.trim()
+          ? { descripcion: depForm.descripcion.trim() }
+          : {}),
+      });
+      setDepForm({ nombre: "", ubicacionId: "", descripcion: "" });
+      await depositos.fetchAll({ edificioId: id });
+    } catch {
+      // Error gestionado por el hook.
+    }
+  }
+
+  function handleVerResponsables(oficinaRow) {
+    setSelectedOficina(oficinaRow);
+    responsabilidades.fetchPorOficina(getEntityId(oficinaRow)).catch(() => {});
+  }
+
+  const tabs = [
+    {
+      key: "ubicaciones",
+      label: "Ubicaciones físicas",
+      count: ubicacionesEdificio.length,
+    },
+    { key: "oficinas", label: "Oficinas", count: oficinasEdificio.length },
+    { key: "depositos", label: "Depósitos", count: depositosEdificio.length },
+    { key: "estructura", label: "Estructura y dependencias" },
+  ];
+
+  const reg = edificio.item;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        subdomain="Infraestructura · Sede edilicia"
+        title={reg ? `Edificio: ${reg.nombre}` : `Edificio #${id}`}
+        description="Coordina las ubicaciones tipificadas del edificio y sus especializaciones en oficinas (con dirección y responsables) o depósitos de resguardo."
+        backTo="/infraestructura/edificios"
+        backLabel="Volver a edificios"
+      />
+
+      <ErrorMessage
+        message={extractErrorMessage(
+          edificio.error ||
+            ubicaciones.error ||
+            oficinas.error ||
+            depositos.error ||
+            responsabilidades.error,
+        )}
+      />
+      {edificio.loading && <LoadingSpinner label="Cargando sede..." />}
+
+      <TabBar tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
+
+      {activeTab === "ubicaciones" && (
+        <SectionCard
+          title="Ubicaciones físicas del edificio"
+          subtitle="POST /edificio/:id/ubicaciones · Tipos admitidos: EDIFICIO, OFICINA, DEPOSITO"
+        >
+          <form
+            onSubmit={handleCrearUbicacion}
+            className="grid gap-2 md:grid-cols-5"
+          >
+            <input
+              placeholder="Nombre de ubicación *"
+              value={ubiForm.nombre}
+              onChange={(e) => setUbiForm({ ...ubiForm, nombre: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <select
+              value={ubiForm.tipo}
+              onChange={(e) => setUbiForm({ ...ubiForm, tipo: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              {TIPOS_UBICACION.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <input
+              placeholder="Piso"
+              value={ubiForm.piso}
+              onChange={(e) => setUbiForm({ ...ubiForm, piso: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <input
+              placeholder="Sector / ala"
+              value={ubiForm.sector}
+              onChange={(e) => setUbiForm({ ...ubiForm, sector: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Crear ubicación
+            </button>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "ID", render: (r) => getEntityId(r) },
+              { key: "nombre", label: "Nombre" },
+              { key: "tipo", label: "Tipo" },
+              { key: "piso", label: "Piso", render: (r) => r.piso || "—" },
+              { key: "estado", label: "Estado", render: formatEstadoActivo },
+            ]}
+            rows={ubicacionesEdificio}
+          />
+        </SectionCard>
+      )}
+
+      {activeTab === "oficinas" && (
+        <div className="space-y-4">
+          <SectionCard
+            title="Oficinas del edificio"
+            subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
+          >
+            <form
+              onSubmit={handleCrearOficina}
+              className="grid gap-2 md:grid-cols-4"
+            >
+              <input
+                placeholder="Nombre de oficina *"
+                value={ofiForm.nombre}
+                onChange={(e) =>
+                  setOfiForm({ ...ofiForm, nombre: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <select
+                value={ofiForm.ubicacionId}
+                onChange={(e) =>
+                  setOfiForm({ ...ofiForm, ubicacionId: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              >
+                <option value="">Ubicación (tipo OFICINA) *</option>
+                {ubicacionesTipoOficina.map((u) => {
+                  const uId = getEntityId(u);
+                  return (
+                    <option key={uId} value={uId}>
+                      {u.nombre} (#{uId})
+                    </option>
+                  );
+                })}
+              </select>
+              <select
+                value={ofiForm.direccionId}
+                onChange={(e) =>
+                  setOfiForm({ ...ofiForm, direccionId: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              >
+                <option value="">Dirección organizativa *</option>
+                {direcciones.data.map((d) => {
+                  const dId = getEntityId(d);
+                  return (
+                    <option key={dId} value={dId}>
+                      {d.nombre} (#{dId})
+                    </option>
+                  );
+                })}
+              </select>
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Crear oficina
+              </button>
+            </form>
+
+            <DataTable
+              columns={[
+                { key: "id", label: "ID", render: (r) => getEntityId(r) },
+                { key: "nombre", label: "Nombre" },
+                { key: "ubicacionId", label: "Ubicación ID" },
+                { key: "direccionId", label: "Dirección ID" },
+                { key: "estado", label: "Estado", render: formatEstadoActivo },
+              ]}
+              rows={oficinasEdificio}
+              renderActions={(r) => {
+                const oId = getEntityId(r);
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleVerResponsables(r)}
+                      className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                    >
+                      Responsables
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => oficinas.activar(oId).catch(() => {})}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Activar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => oficinas.desactivar(oId).catch(() => {})}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Desactivar
+                    </button>
+                  </>
+                );
+              }}
+            />
+          </SectionCard>
+
+          {selectedOficina && (
+            <SectionCard
+              title={`Responsables de oficina: ${selectedOficina.nombre}`}
+              actions={
+                <button
+                  type="button"
+                  onClick={() => setSelectedOficina(null)}
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Cerrar
+                </button>
+              }
+            >
+              <DataTable
+                columns={[
+                  { key: "id", label: "ID", render: (r) => getEntityId(r) },
+                  { key: "empleadoId", label: "Empleado ID" },
+                  {
+                    key: "cargo",
+                    label: "Cargo",
+                    render: (r) => r.cargoResponsabilidad || "—",
+                  },
+                  {
+                    key: "vigencia",
+                    label: "Vigencia",
+                    render: (r) =>
+                      r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
+                  },
+                ]}
+                rows={responsabilidades.data}
+              />
+            </SectionCard>
+          )}
+        </div>
+      )}
+
+      {activeTab === "depositos" && (
+        <SectionCard
+          title="Depósitos de resguardo"
+          subtitle="Especializa una Ubicación de tipo DEPOSITO. Resguarda bienes disponibles o en tránsito, pero no es destinatario de asignaciones."
+        >
+          <form
+            onSubmit={handleCrearDeposito}
+            className="grid gap-2 md:grid-cols-4"
+          >
+            <input
+              placeholder="Nombre del depósito *"
+              value={depForm.nombre}
+              onChange={(e) =>
+                setDepForm({ ...depForm, nombre: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <select
+              value={depForm.ubicacionId}
+              onChange={(e) =>
+                setDepForm({ ...depForm, ubicacionId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            >
+              <option value="">Ubicación (tipo DEPOSITO) *</option>
+              {ubicacionesTipoDeposito.map((u) => {
+                const uId = getEntityId(u);
+                return (
+                  <option key={uId} value={uId}>
+                    {u.nombre} (#{uId})
+                  </option>
+                );
+              })}
+            </select>
+            <input
+              placeholder="Descripción"
+              value={depForm.descripcion}
+              onChange={(e) =>
+                setDepForm({ ...depForm, descripcion: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Crear depósito
+            </button>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "ID", render: (r) => getEntityId(r) },
+              { key: "nombre", label: "Nombre" },
+              { key: "ubicacionId", label: "Ubicación ID" },
+              { key: "estado", label: "Estado", render: formatEstadoActivo },
+            ]}
+            rows={depositosEdificio}
+            renderActions={(r) => {
+              const dId = getEntityId(r);
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => depositos.fetchDependencias(dId).catch(() => {})}
+                    className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                  >
+                    Ver stock / dependencias
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => depositos.activar(dId).catch(() => {})}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Activar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => depositos.desactivar(dId).catch(() => {})}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Desactivar
+                  </button>
+                </>
+              );
+            }}
+          />
+          {depositos.dependencias && (
+            <JsonPreview
+              label="Dependencias del depósito seleccionado"
+              data={depositos.dependencias}
+              defaultOpen
+            />
+          )}
+        </SectionCard>
+      )}
+
+      {activeTab === "estructura" && (
+        <SectionCard title="Estructura edilicia y dependencias">
+          <div className="grid gap-3 md:grid-cols-2">
+            <JsonPreview
+              label="Estructura (/estructura)"
+              data={edificio.estructura}
+              defaultOpen
+            />
+            <JsonPreview
+              label="Dependencias (/dependencias)"
+              data={edificio.dependencias}
+            />
+          </div>
+        </SectionCard>
+      )}
+    </div>
+  );
+}

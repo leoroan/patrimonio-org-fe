@@ -57,7 +57,7 @@ export const authService = Object.freeze({
     const response = await api.post("/session/login", { username, password });
 
     // El token del body se descarta de forma intencional: la cookie httpOnly la administra el navegador.
-    const permissions = response?.payload?.permissions;
+    const permissions = response?.permissions ?? response?.payload?.permissions;
     storePermissions(permissions);
     return { permissions };
   },

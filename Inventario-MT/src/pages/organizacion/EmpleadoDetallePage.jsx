@@ -1,0 +1,526 @@
+// Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import {
+  useAdscripcionEmpleado,
+  useAsignacion,
+  useAutorizacionUso,
+  useDireccion,
+  useEmpleado,
+  useOficina,
+  useResponsabilidadOficina,
+  useUsuario,
+} from "@/hooks";
+import { sonFechasCoherentes } from "@/domain";
+import {
+  extractErrorMessage,
+  formatDateValue,
+  formatEstadoActivo,
+  getEntityId,
+} from "@/lib/formatters";
+import ErrorMessage from "@/components/ErrorMessage";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import PageHeader from "@/components/base/PageHeader";
+import SectionCard from "@/components/base/SectionCard";
+import TabBar from "@/components/base/TabBar";
+import DataTable from "@/components/base/DataTable";
+import JsonPreview from "@/components/base/JsonPreview";
+
+export function Component() {
+  const { id } = useParams();
+  const empleado = useEmpleado();
+  const adscripciones = useAdscripcionEmpleado();
+  const responsabilidades = useResponsabilidadOficina();
+  const asignaciones = useAsignacion();
+  const autorizaciones = useAutorizacionUso();
+  const direcciones = useDireccion({ autoFetch: true });
+  const oficinas = useOficina({ autoFetch: true });
+  const usuarios = useUsuario({ autoFetch: true });
+
+  const [activeTab, setActiveTab] = useState("adscripciones");
+  const [formError, setFormError] = useState("");
+
+  const [adsForm, setAdsForm] = useState({
+    direccionId: "",
+    oficinaId: "",
+    funcion: "",
+    fechaDesde: "",
+    fechaHasta: "",
+  });
+  const [respForm, setRespForm] = useState({
+    oficinaId: "",
+    cargoResponsabilidad: "",
+    fechaDesde: "",
+    fechaHasta: "",
+  });
+
+  const { fetchOne, fetchEstructura, fetchDependencias } = empleado;
+  const { fetchPorEmpleado: fetchAdsEmpleado } = adscripciones;
+  const { fetchPorEmpleado: fetchRespEmpleado } = responsabilidades;
+  const { fetchPorEmpleado: fetchAsigEmpleado } = asignaciones;
+  const { fetchAll: fetchAutorizaciones } = autorizaciones;
+
+  useEffect(() => {
+    if (!id) return;
+    fetchOne(id).catch(() => {});
+    fetchEstructura(id).catch(() => {});
+    fetchDependencias(id).catch(() => {});
+    fetchAdsEmpleado(id).catch(() => {});
+    fetchRespEmpleado(id).catch(() => {});
+    fetchAsigEmpleado(id).catch(() => {});
+    fetchAutorizaciones({ empleadoId: id }).catch(() => {});
+  }, [
+    id,
+    fetchOne,
+    fetchEstructura,
+    fetchDependencias,
+    fetchAdsEmpleado,
+    fetchRespEmpleado,
+    fetchAsigEmpleado,
+    fetchAutorizaciones,
+  ]);
+
+  const autorizacionesEmpleado = autorizaciones.data.filter(
+    (a) => !a.empleadoId || String(a.empleadoId) === String(id),
+  );
+  const cuentaVinculada = usuarios.data.find(
+    (u) => String(u.empleadoId) === String(id),
+  );
+
+  async function handleCrearAdscripcion(event) {
+    event.preventDefault();
+    setFormError("");
+    if (!sonFechasCoherentes(adsForm.fechaDesde, adsForm.fechaHasta)) {
+      setFormError("La fecha de fin no puede ser anterior a la fecha de inicio.");
+      return;
+    }
+    try {
+      await adscripciones.create({
+        empleadoId: Number(id) || id,
+        direccionId: Number(adsForm.direccionId) || adsForm.direccionId,
+        ...(adsForm.oficinaId
+          ? { oficinaId: Number(adsForm.oficinaId) || adsForm.oficinaId }
+          : {}),
+        ...(adsForm.funcion.trim() ? { funcion: adsForm.funcion.trim() } : {}),
+        ...(adsForm.fechaDesde ? { fechaDesde: adsForm.fechaDesde } : {}),
+        ...(adsForm.fechaHasta ? { fechaHasta: adsForm.fechaHasta } : {}),
+      });
+      setAdsForm({
+        direccionId: "",
+        oficinaId: "",
+        funcion: "",
+        fechaDesde: "",
+        fechaHasta: "",
+      });
+      await adscripciones.fetchPorEmpleado(id);
+    } catch {
+      // Error gestionado por el hook.
+    }
+  }
+
+  async function handleCrearResponsabilidad(event) {
+    event.preventDefault();
+    setFormError("");
+    if (!sonFechasCoherentes(respForm.fechaDesde, respForm.fechaHasta)) {
+      setFormError("La fecha de fin no puede ser anterior a la fecha de inicio.");
+      return;
+    }
+    try {
+      await responsabilidades.create({
+        empleadoId: Number(id) || id,
+        oficinaId: Number(respForm.oficinaId) || respForm.oficinaId,
+        cargoResponsabilidad: respForm.cargoResponsabilidad.trim(),
+        ...(respForm.fechaDesde ? { fechaDesde: respForm.fechaDesde } : {}),
+        ...(respForm.fechaHasta ? { fechaHasta: respForm.fechaHasta } : {}),
+      });
+      setRespForm({
+        oficinaId: "",
+        cargoResponsabilidad: "",
+        fechaDesde: "",
+        fechaHasta: "",
+      });
+      await responsabilidades.fetchPorEmpleado(id);
+    } catch {
+      // Error gestionado por el hook.
+    }
+  }
+
+  const tabs = [
+    {
+      key: "adscripciones",
+      label: "Adscripciones organizacionales",
+      count: adscripciones.data.length,
+    },
+    {
+      key: "responsabilidades",
+      label: "Responsabilidades de oficina",
+      count: responsabilidades.data.length,
+    },
+    {
+      key: "tenencia",
+      label: "Tenencia y autorizaciones de uso",
+      count: asignaciones.data.length + autorizacionesEmpleado.length,
+    },
+    { key: "usuario", label: "Cuenta de usuario y estructura" },
+  ];
+
+  const reg = empleado.item;
+  const combinedError =
+    formError ||
+    extractErrorMessage(
+      empleado.error ||
+        adscripciones.error ||
+        responsabilidades.error ||
+        asignaciones.error ||
+        autorizaciones.error,
+    );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        subdomain="Organización · Legajo de personal"
+        title={
+          reg
+            ? `Empleado: ${[reg.apellido, reg.nombre].filter(Boolean).join(", ")}`
+            : `Empleado #${id}`
+        }
+        description="Distingue pertenencia funcional (adscripción), jefatura formal (responsabilidad de oficina), tenencia de bienes (asignación) y permiso operativo (autorización de uso)."
+        backTo="/organizacion/empleados"
+        backLabel="Volver a empleados"
+      />
+
+      <ErrorMessage message={combinedError} />
+      {empleado.loading && <LoadingSpinner label="Cargando legajo..." />}
+
+      {reg && (
+        <SectionCard title="Ficha del empleado">
+          <dl className="grid gap-3 text-xs md:grid-cols-5">
+            <div>
+              <dt className="text-on-surface-variant">ID</dt>
+              <dd className="font-medium">{getEntityId(reg)}</dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Legajo</dt>
+              <dd className="font-medium">{reg.legajo || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Documento</dt>
+              <dd className="font-medium">{reg.documento || reg.dni || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Superior ID</dt>
+              <dd className="font-medium">{reg.superiorId ?? "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Estado</dt>
+              <dd className="font-medium">{formatEstadoActivo(reg)}</dd>
+            </div>
+          </dl>
+        </SectionCard>
+      )}
+
+      <TabBar tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
+
+      {activeTab === "adscripciones" && (
+        <SectionCard
+          title="Adscripciones organizacionales"
+          subtitle="Regla de dominio: cada empleado mantiene como máximo una adscripción vigente sin fechaHasta."
+        >
+          <form
+            onSubmit={handleCrearAdscripcion}
+            className="grid gap-2 md:grid-cols-5"
+          >
+            <select
+              value={adsForm.direccionId}
+              onChange={(e) =>
+                setAdsForm({ ...adsForm, direccionId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            >
+              <option value="">Dirección *</option>
+              {direcciones.data.map((d) => {
+                const dId = getEntityId(d);
+                return (
+                  <option key={dId} value={dId}>
+                    {d.nombre} (#{dId})
+                  </option>
+                );
+              })}
+            </select>
+            <select
+              value={adsForm.oficinaId}
+              onChange={(e) =>
+                setAdsForm({ ...adsForm, oficinaId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="">Oficina (opcional)</option>
+              {oficinas.data.map((o) => {
+                const oId = getEntityId(o);
+                return (
+                  <option key={oId} value={oId}>
+                    {o.nombre} (#{oId})
+                  </option>
+                );
+              })}
+            </select>
+            <input
+              placeholder="Función / rol operativo"
+              value={adsForm.funcion}
+              onChange={(e) =>
+                setAdsForm({ ...adsForm, funcion: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <input
+              type="date"
+              value={adsForm.fechaDesde}
+              onChange={(e) =>
+                setAdsForm({ ...adsForm, fechaDesde: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Registrar adscripción
+            </button>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "ID", render: (r) => getEntityId(r) },
+              { key: "direccionId", label: "Dirección ID" },
+              {
+                key: "oficinaId",
+                label: "Oficina ID",
+                render: (r) => r.oficinaId ?? "—",
+              },
+              {
+                key: "fechaDesde",
+                label: "Desde",
+                render: (r) => formatDateValue(r.fechaDesde),
+              },
+              {
+                key: "fechaHasta",
+                label: "Hasta",
+                render: (r) =>
+                  r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
+              },
+            ]}
+            rows={adscripciones.data}
+            renderActions={(r) =>
+              !r.fechaHasta ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    adscripciones.finalizar(getEntityId(r), {}).catch(() => {})
+                  }
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Finalizar vigencia
+                </button>
+              ) : null
+            }
+          />
+        </SectionCard>
+      )}
+
+      {activeTab === "responsabilidades" && (
+        <SectionCard
+          title="Responsabilidades formales sobre oficinas"
+          subtitle="Designación formal de responsable de oficina con control de fechas"
+        >
+          <form
+            onSubmit={handleCrearResponsabilidad}
+            className="grid gap-2 md:grid-cols-4"
+          >
+            <select
+              value={respForm.oficinaId}
+              onChange={(e) =>
+                setRespForm({ ...respForm, oficinaId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            >
+              <option value="">Oficina *</option>
+              {oficinas.data.map((o) => {
+                const oId = getEntityId(o);
+                return (
+                  <option key={oId} value={oId}>
+                    {o.nombre} (#{oId})
+                  </option>
+                );
+              })}
+            </select>
+            <input
+              placeholder="Cargo de responsabilidad *"
+              value={respForm.cargoResponsabilidad}
+              onChange={(e) =>
+                setRespForm({
+                  ...respForm,
+                  cargoResponsabilidad: e.target.value,
+                })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              type="date"
+              value={respForm.fechaDesde}
+              onChange={(e) =>
+                setRespForm({ ...respForm, fechaDesde: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Designar responsable
+            </button>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "id", label: "ID", render: (r) => getEntityId(r) },
+              { key: "oficinaId", label: "Oficina ID" },
+              {
+                key: "cargo",
+                label: "Cargo",
+                render: (r) => r.cargoResponsabilidad || r.cargo || "—",
+              },
+              {
+                key: "fechaDesde",
+                label: "Desde",
+                render: (r) => formatDateValue(r.fechaDesde),
+              },
+              {
+                key: "fechaHasta",
+                label: "Hasta",
+                render: (r) =>
+                  r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
+              },
+            ]}
+            rows={responsabilidades.data}
+            renderActions={(r) =>
+              !r.fechaHasta ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    responsabilidades
+                      .finalizar(getEntityId(r), {})
+                      .catch(() => {})
+                  }
+                  className="rounded border border-outline px-2 py-1 text-xs"
+                >
+                  Finalizar
+                </button>
+              ) : null
+            }
+          />
+        </SectionCard>
+      )}
+
+      {activeTab === "tenencia" && (
+        <div className="space-y-4">
+          <SectionCard
+            title="Asignaciones directas al empleado (tenencia)"
+            subtitle="Bienes cuya custodia recae directamente sobre este empleado"
+          >
+            <DataTable
+              columns={[
+                { key: "id", label: "ID", render: (r) => getEntityId(r) },
+                {
+                  key: "bienId",
+                  label: "Bien",
+                  render: (r) => (
+                    <Link
+                      to={`/inventario/bienes/${r.bienId}`}
+                      className="text-primary underline"
+                    >
+                      Bien #{r.bienId}
+                    </Link>
+                  ),
+                },
+                {
+                  key: "fechaDesde",
+                  label: "Desde",
+                  render: (r) => formatDateValue(r.fechaDesde),
+                },
+                {
+                  key: "fechaHasta",
+                  label: "Hasta",
+                  render: (r) =>
+                    r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
+                },
+              ]}
+              rows={asignaciones.data}
+            />
+          </SectionCard>
+
+          <SectionCard
+            title="Autorizaciones de uso operativo"
+            subtitle="Permisos para utilizar bienes asignados a una oficina o dirección"
+          >
+            <DataTable
+              columns={[
+                { key: "id", label: "ID", render: (r) => getEntityId(r) },
+                { key: "bienId", label: "Bien ID" },
+                { key: "asignacionId", label: "Asignación ID" },
+                { key: "estado", label: "Estado", render: formatEstadoActivo },
+              ]}
+              rows={autorizacionesEmpleado}
+            />
+          </SectionCard>
+        </div>
+      )}
+
+      {activeTab === "usuario" && (
+        <div className="space-y-4">
+          <SectionCard
+            title="Vínculo 0..1 con cuenta de usuario"
+            actions={
+              <Link
+                to="/acceso/usuarios"
+                className="text-xs text-primary underline"
+              >
+                Administrar cuentas de usuario
+              </Link>
+            }
+          >
+            {cuentaVinculada ? (
+              <p className="text-xs">
+                Usuario asociado:{" "}
+                <strong>
+                  {cuentaVinculada.username || cuentaVinculada.email}
+                </strong>{" "}
+                (ID #{getEntityId(cuentaVinculada)} ·{" "}
+                {formatEstadoActivo(cuentaVinculada)})
+              </p>
+            ) : (
+              <p className="text-xs text-on-surface-variant">
+                Este empleado no posee cuenta de usuario vinculada actualmente.
+              </p>
+            )}
+          </SectionCard>
+
+          <SectionCard title="Estructura jerárquica y dependencias">
+            <div className="grid gap-3 md:grid-cols-2">
+              <JsonPreview
+                label="Estructura jerárquica (/estructura)"
+                data={empleado.estructura}
+              />
+              <JsonPreview
+                label="Dependencias (/dependencias)"
+                data={empleado.dependencias}
+              />
+            </div>
+          </SectionCard>
+        </div>
+      )}
+    </div>
+  );
+}
