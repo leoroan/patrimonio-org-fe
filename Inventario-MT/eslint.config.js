@@ -13,6 +13,13 @@ export default defineConfig([
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
     ],
+    rules: {
+      // React Router usa exports loader/action en módulos de ruta además del componente.
+      'react-refresh/only-export-components': [
+        'error',
+        { allowExportNames: ['loader', 'action', 'ErrorBoundary'] },
+      ],
+    },
     languageOptions: {
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },

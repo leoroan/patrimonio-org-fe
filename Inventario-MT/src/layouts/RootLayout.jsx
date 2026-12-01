@@ -1,37 +1,44 @@
-import { NavLink, Outlet, useNavigation } from "react-router";
+// Marco común de la SPA: navegación, indicador global, contenido de ruta y pie de página.
+import { useEffect } from "react";
+import { Outlet, useNavigation, useRouteLoaderData } from "react-router";
+import { env } from "@/lib/env";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import LoadingSpinner from "@/components/LoadingSpinner";
 
+// Renderiza la estructura compartida y mantiene visible la navegación durante cambios de ruta.
 export default function RootLayout() {
   const navigation = useNavigation();
+  const isNavigating = navigation.state !== "idle";
+  const session = useRouteLoaderData("root");
+
+  // El título HTML acompaña el nombre configurado sin acoplar páginas al archivo index.html.
+  useEffect(() => {
+    document.title = env.appName;
+  }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b bg-white">
-        <nav className="mx-auto flex max-w-5xl gap-4 p-4">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              isActive ? "font-bold text-brand" : ""
-            }
-          >
-            Inicio
-          </NavLink>
-          <NavLink
-            to="/about"
-            className={({ isActive }) =>
-              isActive ? "font-bold text-brand" : ""
-            }
-          >
-            About
-          </NavLink>
-        </nav>
-      </header>
-
-      <main
-        className={`mx-auto max-w-5xl p-4 ${navigation.state === "loading" ? "opacity-60" : ""}`}
-      >
+    <div className="flex min-h-screen flex-col bg-surface text-text">
+      <Navbar />
+      {isNavigating && (
+        <div className="mx-auto w-full max-w-5xl px-4 pt-3">
+          <LoadingSpinner label="Cargando página" />
+        </div>
+      )}
+      {session?.sessionUnavailable && (
+        <p
+          className="mx-auto mt-4 w-full max-w-5xl rounded border border-border px-4 py-3 text-sm"
+          role="status"
+        >
+          No se pudo verificar la sesión porque el servidor no está disponible.
+          Las páginas públicas siguen funcionando; el login y el perfil
+          requieren que el backend esté iniciado.
+        </p>
+      )}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
         <Outlet />
       </main>
+      <Footer />
     </div>
   );
 }

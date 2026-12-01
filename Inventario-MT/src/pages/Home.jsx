@@ -1,24 +1,23 @@
-import { useLoaderData } from "react-router";
-
-export async function loader() {
-  const res = await fetch(
-    "https://jsonplaceholder.typicode.com/posts?_limit=5",
-  );
-  if (!res.ok)
-    throw new Response("Error cargando posts", { status: res.status });
-  return res.json();
-}
+// Página pública inicial: explica el propósito de esta base sin depender de un backend externo.
+import { Link } from "react-router";
 
 export function Component() {
-  const posts = useLoaderData();
-
   return (
-    <ul className="space-y-2">
-      {posts.map((p) => (
-        <li key={p.id} className="rounded-lg bg-white p-4 shadow">
-          {p.title}
-        </li>
-      ))}
-    </ul>
+    <section className="space-y-5">
+      <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+        Aplicación de ejemplo
+      </p>
+      <h1 className="text-3xl font-semibold">Bienvenido</h1>
+      <p className="max-w-2xl text-muted">
+        Esta base incluye una vista pública y una sección protegida que consulta
+        la sesión directamente al backend.
+      </p>
+      <Link
+        to="/about"
+        className="inline-flex rounded bg-primary px-4 py-2 text-white hover:opacity-90"
+      >
+        Conocer más
+      </Link>
+    </section>
   );
 }

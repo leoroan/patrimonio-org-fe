@@ -1,19 +1,41 @@
-# React + Vite
+# Inventario MT
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Base SPA en JavaScript con React, Vite, Tailwind CSS 4 y React Router v7 en modo data. Incluye páginas públicas, login y un perfil protegido conectado a una API Node.
 
-Currently, two official plugins are available:
+## Desarrollo
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm run dev
+```
 
-## React Compiler
+Copiá `.env.example` a `.env` y ajustá las direcciones para tu entorno. En desarrollo, Vite reenvía `/api` al backend configurado en `VITE_BACKEND_URL`; el cliente usa `VITE_API_BASE_URL` (por defecto `/api`). `VITE_APP_NAME` define el nombre de la navegación y el título.
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+Comprobaciones disponibles:
 
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
+```bash
+npm run build
+npm run lint
+```
 
-## Expanding the ESLint configuration
+## Autenticación
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+El formulario envía `POST /api/session/login` con `username` y `password`. El cliente acepta envoltorios comunes de respuestas exitosas y descarta el token del body: la autenticación depende de la cookie httpOnly que administra el navegador. Todas las peticiones incluyen credenciales.
+
+La sesión se reconstruye con `GET /api/usuario/perfil`. Si el perfil incluye `permissions`, se usan esos valores; si no, se recuperan de `sessionStorage` bajo una clave propia. Ese respaldo existe solo para la interfaz: **el backend debe autorizar cada operación**. Logout intenta `POST /api/session/logout`; el endpoint debe invalidar la cookie con `clearCookie` para cerrar realmente la sesión.
+
+En producción, si front y API tienen orígenes distintos, configurá CORS con `credentials: true` y el origin explícito del frontend (no `*`). Configurá la cookie con `secure: true` bajo HTTPS, `sameSite: "lax"` cuando ambos servicios sean same-site, o `sameSite: "none"` junto con `secure: true` cuando sean cross-site. Definí también un `maxAge` acorde a la política de sesión. El backend debe limpiar con los mismos atributos/path de la cookie al cerrar sesión.
+
+## Estructura
+
+- `src/lib`: configuración de entorno y cliente HTTP.
+- `src/services`: autenticación, perfil y fábrica CRUD.
+- `src/hooks`: estado CRUD, usuario y sesión para componentes.
+- `src/layouts` y `src/components`: estructura y piezas compartidas.
+- `src/pages` y `src/router.jsx`: páginas diferidas y loaders/actions de React Router.
+
+## Agregar un recurso
+
+1. Creá un servicio con `createCrudService("/recurso")` y agregá operaciones específicas si hacen falta.
+2. Componé `useCrud(servicio)` desde un hook específico cuando el recurso necesite lógica adicional.
+3. Consumí el hook desde una página y agregá su ruta diferida en `src/router.jsx`.
