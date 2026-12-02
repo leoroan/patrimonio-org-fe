@@ -47,7 +47,9 @@ export function Component() {
     setFormError("");
 
     if (!esJerarquiaValida(editId, form.superiorId)) {
-      setFormError("Un empleado no puede asignarse a sí mismo como superior directo.");
+      setFormError(
+        "Un empleado no puede asignarse a sí mismo como superior directo.",
+      );
       return;
     }
 
@@ -100,7 +102,9 @@ export function Component() {
         }
       />
 
-      <ErrorMessage message={formError || extractErrorMessage(empleados.error)} />
+      <ErrorMessage
+        message={formError || extractErrorMessage(empleados.error)}
+      />
       {empleados.loading && <LoadingSpinner label="Procesando empleados..." />}
 
       <SectionCard

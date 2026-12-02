@@ -4,14 +4,18 @@ import { empleadoService } from "@/services/organizacion/empleadoService";
 import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useEmpleado(options = {}) {
-  const crud = useCrud(empleadoService, options);
+  const crud = useCrud(empleadoService, {
+    fetchMethod: "getActivos",
+    ...options,
+  });
   const extras = useResourceExtras(empleadoService, crud);
   const { appendCreatedWith, execute, fetchListWith } = crud;
 
   const fetchActivos = useCallback(
     (params = {}, reqOptions = {}) =>
       fetchListWith(
-        (signal) => empleadoService.getActivos(params, { ...reqOptions, signal }),
+        (signal) =>
+          empleadoService.getActivos(params, { ...reqOptions, signal }),
         reqOptions,
       ),
     [fetchListWith],

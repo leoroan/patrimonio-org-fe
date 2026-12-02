@@ -11,28 +11,52 @@ function hasEntityId(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
+
   const id = getItemId(value);
   return id !== undefined && id !== null;
 }
 
-// Normaliza colecciones comunes sin imponer un modelo de datos específico a los recursos.
-function asList(result) {
-  if (Array.isArray(result)) return result;
-  if (Array.isArray(result?.items)) return result.items;
-  if (Array.isArray(result?.rows)) return result.rows;
-  return [];
+// Normaliza respuestas de colecciones y conserva sus metadatos de paginación.
+function normalizeList(result) {
+  const payload = result?.payload ?? result;
+
+  if (Array.isArray(payload)) {
+    return { data: payload, pagination: null };
+  }
+
+  if (Array.isArray(payload?.data)) {
+    return {
+      data: payload.data,
+      pagination: payload.pagination ?? null,
+    };
+  }
+
+  if (Array.isArray(payload?.items)) {
+    return { data: payload.items, pagination: null };
+  }
+
+  if (Array.isArray(payload?.rows)) {
+    return { data: payload.rows, pagination: null };
+  }
+
+  return { data: [], pagination: null };
 }
 
 /**
  * Expone operaciones CRUD y estados reactivos respetando las capacidades declaradas en el servicio.
  * @param {object} service Servicio creado con createCrudService o compatible.
- * @param {{autoFetch?: boolean}} options
+ * @param {{autoFetch?: boolean, fetchMethod?: string}} options
  */
-export function useCrud(service, { autoFetch = false } = {}) {
+export function useCrud(
+  service,
+  { autoFetch = false, fetchMethod = "getAll" } = {},
+) {
   const [data, setData] = useState([]);
+  const [pagination, setPagination] = useState(null);
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
   const requestsRef = useRef(new Set());
   const mountedRef = useRef(false);
 
@@ -47,6 +71,7 @@ export function useCrud(service, { autoFetch = false } = {}) {
   useEffect(() => {
     const pendingRequests = requestsRef.current;
     mountedRef.current = true;
+
     return () => {
       mountedRef.current = false;
       pendingRequests.forEach((controller) => controller.abort());
@@ -59,10 +84,17 @@ export function useCrud(service, { autoFetch = false } = {}) {
     const controller = new AbortController();
     const externalSignal = options.signal;
     const abortFromExternal = () => controller.abort();
-    if (externalSignal?.aborted) controller.abort();
-    else externalSignal?.addEventListener("abort", abortFromExternal, { once: true });
+
+    if (externalSignal?.aborted) {
+      controller.abort();
+    } else {
+      externalSignal?.addEventListener("abort", abortFromExternal, {
+        once: true,
+      });
+    }
 
     requestsRef.current.add(controller);
+
     if (mountedRef.current) {
       setLoading(true);
       setError(null);
@@ -74,11 +106,15 @@ export function useCrud(service, { autoFetch = false } = {}) {
       if (requestError?.name !== "AbortError" && mountedRef.current) {
         setError(requestError);
       }
+
       throw requestError;
     } finally {
       externalSignal?.removeEventListener("abort", abortFromExternal);
       requestsRef.current.delete(controller);
-      if (mountedRef.current) setLoading(requestsRef.current.size > 0);
+
+      if (mountedRef.current) {
+        setLoading(requestsRef.current.size > 0);
+      }
     }
   }, []);
 
@@ -89,12 +125,18 @@ export function useCrud(service, { autoFetch = false } = {}) {
     [runRequest],
   );
 
-  // Ejecuta un selector de lista personalizado y sincroniza la colección principal.
+  // Ejecuta una consulta de colección y sincroniza registros y metadatos de paginación.
   const fetchListWith = useCallback(
     (fetcherFn, options = {}) =>
       runRequest(async (signal) => {
         const result = await fetcherFn(signal);
-        if (mountedRef.current) setData(asList(result));
+        const normalized = normalizeList(result);
+
+        if (mountedRef.current) {
+          setData(normalized.data);
+          setPagination(normalized.pagination);
+        }
+
         return result;
       }, options),
     [runRequest],
@@ -105,16 +147,21 @@ export function useCrud(service, { autoFetch = false } = {}) {
     (id, mutatorFn, options = {}) =>
       runRequest(async (signal) => {
         const result = await mutatorFn(signal);
+
         if (mountedRef.current && hasEntityId(result)) {
           setData((current) =>
             current.map((entry) =>
               String(getItemId(entry)) === String(id) ? result : entry,
             ),
           );
+
           setItem((current) =>
-            current && String(getItemId(current)) === String(id) ? result : current,
+            current && String(getItemId(current)) === String(id)
+              ? result
+              : current,
           );
         }
+
         return result;
       }, options),
     [runRequest],
@@ -125,9 +172,11 @@ export function useCrud(service, { autoFetch = false } = {}) {
     (creatorFn, options = {}) =>
       runRequest(async (signal) => {
         const result = await creatorFn(signal);
+
         if (mountedRef.current && hasEntityId(result)) {
           setData((current) => [...current, result]);
         }
+
         return result;
       }, options),
     [runRequest],
@@ -136,7 +185,10 @@ export function useCrud(service, { autoFetch = false } = {}) {
   // Actualiza la lista desde el servidor y devuelve la respuesta original al consumidor.
   const fetchAll = useCallback(
     (params = {}, options = {}) =>
-      fetchListWith((signal) => service.getAll(params, { ...options, signal }), options),
+      fetchListWith(
+        (signal) => service.getAll(params, { ...options, signal }),
+        options,
+      ),
     [fetchListWith, service],
   );
 
@@ -145,7 +197,11 @@ export function useCrud(service, { autoFetch = false } = {}) {
     (id, options = {}) =>
       runRequest(async (signal) => {
         const result = await service.getById(id, { ...options, signal });
-        if (mountedRef.current) setItem(result);
+
+        if (mountedRef.current) {
+          setItem(result);
+        }
+
         return result;
       }, options),
     [runRequest, service],
@@ -156,9 +212,11 @@ export function useCrud(service, { autoFetch = false } = {}) {
     (payload, options = {}) =>
       runRequest(async (signal) => {
         const result = await service.create(payload, { ...options, signal });
+
         if (mountedRef.current && result != null) {
           setData((current) => [...current, result]);
         }
+
         return result;
       }, options),
     [runRequest, service],
@@ -180,14 +238,19 @@ export function useCrud(service, { autoFetch = false } = {}) {
     (id, options = {}) =>
       runRequest(async (signal) => {
         const result = await service.remove(id, { ...options, signal });
+
         if (mountedRef.current) {
           setData((current) =>
             current.filter((entry) => String(getItemId(entry)) !== String(id)),
           );
+
           setItem((current) =>
-            current && String(getItemId(current)) === String(id) ? null : current,
+            current && String(getItemId(current)) === String(id)
+              ? null
+              : current,
           );
         }
+
         return result;
       }, options),
     [runRequest, service],
@@ -198,33 +261,46 @@ export function useCrud(service, { autoFetch = false } = {}) {
     (id, options = {}) =>
       runRequest(async (signal) => {
         const result = await service.restaurar(id, { ...options, signal });
+
         if (mountedRef.current && hasEntityId(result)) {
           setData((current) => {
             const exists = current.some(
               (entry) => String(getItemId(entry)) === String(id),
             );
+
             return exists
               ? current.map((entry) =>
                   String(getItemId(entry)) === String(id) ? result : entry,
                 )
               : [...current, result];
           });
+
           setItem((current) =>
-            current && String(getItemId(current)) === String(id) ? result : current,
+            current && String(getItemId(current)) === String(id)
+              ? result
+              : current,
           );
         }
+
         return result;
       }, options),
     [runRequest, service],
   );
 
-  // La carga automática es optativa porque algunos recursos solo necesitan consultas bajo demanda.
+  // La carga automática es optativa y respeta el método de consulta configurado por cada recurso.
   useEffect(() => {
-    if (autoFetch && canGetAll) fetchAll().catch(() => {});
-  }, [autoFetch, canGetAll, fetchAll]);
+    if (!autoFetch) return;
+
+    const fetcher = service?.[fetchMethod];
+
+    if (typeof fetcher === "function") {
+      fetchListWith((signal) => fetcher({}, { signal })).catch(() => {});
+    }
+  }, [autoFetch, fetchListWith, fetchMethod, service]);
 
   return {
     data,
+    pagination,
     item,
     loading,
     error,
@@ -249,6 +325,7 @@ export function useCrud(service, { autoFetch = false } = {}) {
 export function useResourceExtras(service, crud) {
   const [estructura, setEstructura] = useState(null);
   const [dependencias, setDependencias] = useState(null);
+
   const { execute, mutateItemWith } = crud;
 
   const hasEstructura = typeof service?.getEstructura === "function";
@@ -269,7 +346,11 @@ export function useResourceExtras(service, crud) {
   const fetchDependencias = useCallback(
     (id, options = {}) =>
       execute(async (signal) => {
-        const result = await service.getDependencias(id, { ...options, signal });
+        const result = await service.getDependencias(id, {
+          ...options,
+          signal,
+        });
+
         setDependencias(result);
         return result;
       }, options),

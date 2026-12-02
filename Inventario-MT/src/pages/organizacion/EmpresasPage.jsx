@@ -23,7 +23,7 @@ const INITIAL_FORM = {
 
 export function Component() {
   const empresa = useEmpresa({ autoFetch: true });
-  const [modoFiltro, setModoFiltro] = useState("todas");
+  const [modoFiltro, setModoFiltro] = useState("activas");
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");

@@ -4,7 +4,10 @@ import { direccionService } from "@/services/organizacion/direccionService";
 import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useDireccion(options = {}) {
-  const crud = useCrud(direccionService, options);
+  const crud = useCrud(direccionService, {
+    fetchMethod: "getActivas",
+    ...options,
+  });
   const extras = useResourceExtras(direccionService, crud);
   const { appendCreatedWith, execute, fetchListWith } = crud;
 

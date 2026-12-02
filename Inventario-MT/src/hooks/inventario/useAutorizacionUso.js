@@ -4,7 +4,10 @@ import { autorizacionUsoService } from "@/services/inventario/autorizacionUsoSer
 import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useAutorizacionUso(options = {}) {
-  const crud = useCrud(autorizacionUsoService, options);
+  const crud = useCrud(autorizacionUsoService, {
+    fetchMethod: "getActivas",
+    ...options,
+  });
   const extras = useResourceExtras(autorizacionUsoService, crud);
   const { fetchListWith } = crud;
 

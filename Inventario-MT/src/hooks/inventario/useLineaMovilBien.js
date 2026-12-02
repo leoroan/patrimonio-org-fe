@@ -4,7 +4,10 @@ import { lineaMovilBienService } from "@/services/inventario/lineaMovilBienServi
 import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useLineaMovilBien(options = {}) {
-  const crud = useCrud(lineaMovilBienService, options);
+  const crud = useCrud(lineaMovilBienService, {
+    fetchMethod: "getActivas",
+    ...options,
+  });
   const extras = useResourceExtras(lineaMovilBienService, crud);
   const { fetchListWith } = crud;
 

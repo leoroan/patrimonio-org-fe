@@ -4,7 +4,10 @@ import { categoriaBienService } from "@/services/inventario/categoriaBienService
 import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useCategoriaBien(options = {}) {
-  const crud = useCrud(categoriaBienService, options);
+  const crud = useCrud(categoriaBienService, {
+    fetchMethod: "getActivas",
+    ...options,
+  });
   const extras = useResourceExtras(categoriaBienService, crud);
   const { appendCreatedWith, execute, fetchListWith } = crud;
 
