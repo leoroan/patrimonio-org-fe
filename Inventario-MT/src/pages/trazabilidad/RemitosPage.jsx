@@ -12,6 +12,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import { showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
   numero: "",
@@ -48,9 +49,10 @@ export function Component() {
           ? { observaciones: form.observaciones.trim() }
           : {}),
       });
+      showSuccess("Remito pendiente creado correctamente");
       setForm(INITIAL_FORM);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al crear remito", extractErrorMessage(err));
     }
   }
 
@@ -145,7 +147,8 @@ export function Component() {
           <div className="md:col-span-5">
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={remitos.mutating || remitos.loading}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               Crear remito pendiente
             </button>

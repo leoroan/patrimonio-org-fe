@@ -78,6 +78,101 @@ body {
   outline: none;
 }
 .focus-ring:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--color-focus-ring);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Sensación de clic consistente en todos los botones */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+  transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.98);
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Estilos institucionales para SweetAlert2 */
+.swal-institutional-popup {
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid var(--color-outline) !important;
+  background: var(--color-surface) !important;
+  color: var(--color-on-surface) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: 0 10px 25px -5px rgba(23, 33, 43, 0.12) !important;
+}
+
+.swal-institutional-title {
+  font-size: 1.125rem !important;
+  font-weight: 600 !important;
+  color: var(--color-on-surface) !important;
+}
+
+.swal-institutional-html {
+  font-size: 0.875rem !important;
+  color: var(--color-on-surface-variant) !important;
+}
+
+.swal-institutional-actions {
+  gap: 0.5rem !important;
+}
+
+.swal-institutional-confirm,
+.swal-institutional-confirm-danger,
+.swal-institutional-cancel,
+.swal-institutional-deny {
+  border-radius: var(--radius) !important;
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+  padding: 0.5rem 1rem !important;
+  cursor: pointer !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.15s ease, transform 0.08s ease !important;
+}
+
+.swal-institutional-confirm {
+  background: var(--color-primary) !important;
+  color: var(--color-on-primary) !important;
+}
+.swal-institutional-confirm:hover {
+  background: var(--color-primary-hover) !important;
+}
+
+.swal-institutional-confirm-danger {
+  background: var(--color-error) !important;
+  color: var(--color-on-error) !important;
+}
+.swal-institutional-confirm-danger:hover {
+  background: #911b12 !important;
+}
+
+.swal-institutional-cancel {
+  background: var(--color-surface) !important;
+  color: var(--color-on-surface) !important;
+  border-color: var(--color-outline) !important;
+}
+.swal-institutional-cancel:hover {
+  background: var(--color-surface-container) !important;
+}
+
+.swal-institutional-toast {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--color-outline) !important;
+  background: var(--color-surface) !important;
+  color: var(--color-on-surface) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: 0 4px 12px rgba(23, 33, 43, 0.1) !important;
+}
+
+.swal-institutional-toast-title {
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+  color: var(--color-on-surface) !important;
 }

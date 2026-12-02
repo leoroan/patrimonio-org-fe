@@ -13,6 +13,13 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "../../utils/alerts";
 
 export function Component() {
   const roles = useRol({ autoFetch: true });
@@ -86,8 +93,13 @@ export function Component() {
                     ? { descripcion: rolForm.descripcion.trim() }
                     : {}),
                 })
-                .then(() => setRolForm({ nombre: "", descripcion: "" }))
-                .catch(() => {});
+                .then(() => {
+                  setRolForm({ nombre: "", descripcion: "" });
+                  showSuccess("Rol creado");
+                })
+                .catch((err) =>
+                  showError("Error al crear rol", extractErrorMessage(err)),
+                );
             }}
             className="flex flex-wrap gap-2"
           >
@@ -110,7 +122,8 @@ export function Component() {
             />
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={roles.mutating}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               Crear rol
             </button>
@@ -139,28 +152,86 @@ export function Component() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => roles.activar(rId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Activar rol?",
+                        text: `Se activará el rol "${r.nombre}".`,
+                        confirmText: "Sí, activar",
+                      });
+                      if (!ok) return;
+                      try {
+                        await roles.activar(rId);
+                        showSuccess("Rol activado");
+                      } catch (err) {
+                        showError(
+                          "Error al activar rol",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Activar
                   </button>
                   <button
                     type="button"
-                    onClick={() => roles.desactivar(rId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Desactivar rol?",
+                        text: `Se desactivará el rol "${r.nombre}".`,
+                        confirmText: "Sí, desactivar",
+                        icon: "warning",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await roles.desactivar(rId);
+                        showSuccess("Rol desactivado");
+                      } catch (err) {
+                        showError(
+                          "Error al desactivar rol",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Desactivar
                   </button>
                   <button
                     type="button"
-                    onClick={() => roles.restaurar(rId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmRestore(`el rol "${r.nombre}"`);
+                      if (!ok) return;
+                      try {
+                        await roles.restaurar(rId);
+                        showSuccess("Rol restaurado");
+                      } catch (err) {
+                        showError(
+                          "Error al restaurar rol",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Restaurar
                   </button>
                   <button
                     type="button"
-                    onClick={() => roles.remove(rId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmDelete(`el rol "${r.nombre}"`);
+                      if (!ok) return;
+                      try {
+                        await roles.remove(rId);
+                        showSuccess("Rol eliminado");
+                      } catch (err) {
+                        showError(
+                          "Error al eliminar rol",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-error px-2 py-1 text-xs text-error"
                   >
                     Eliminar
@@ -186,15 +257,18 @@ export function Component() {
                     : {}),
                   puedeVer: permForm.puedeVer,
                 })
-                .then(() =>
+                .then(() => {
                   setPermForm({
                     nombre: "",
                     accion: "",
                     descripcion: "",
                     puedeVer: true,
-                  }),
-                )
-                .catch(() => {});
+                  });
+                  showSuccess("Permiso creado");
+                })
+                .catch((err) =>
+                  showError("Error al crear permiso", extractErrorMessage(err)),
+                );
             }}
             className="grid gap-2 md:grid-cols-2"
           >
@@ -227,7 +301,8 @@ export function Component() {
             </label>
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={permisos.mutating}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               Crear permiso
             </button>
@@ -310,8 +385,16 @@ export function Component() {
                   rolId: Number(selRolId) || selRolId,
                   permisoId: Number(permisoAsignarId) || permisoAsignarId,
                 })
-                .then(() => setPermisoAsignarId(""))
-                .catch(() => {});
+                .then(() => {
+                  setPermisoAsignarId("");
+                  showSuccess("Permiso vinculado al rol");
+                })
+                .catch((err) =>
+                  showError(
+                    "Error al vincular permiso",
+                    extractErrorMessage(err),
+                  ),
+                );
             }}
             className="flex gap-2"
           >
@@ -333,7 +416,8 @@ export function Component() {
             </select>
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={rolPermisos.mutating}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               Vincular permiso
             </button>
@@ -358,7 +442,25 @@ export function Component() {
             renderActions={(r) => (
               <button
                 type="button"
-                onClick={() => rolPermisos.remove(getEntityId(r)).catch(() => {})}
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: "¿Revocar permiso?",
+                    text: "Se quitará este permiso del rol seleccionado.",
+                    confirmText: "Sí, revocar",
+                    icon: "warning",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  try {
+                    await rolPermisos.remove(getEntityId(r));
+                    showSuccess("Permiso revocado");
+                  } catch (err) {
+                    showError(
+                      "Error al revocar permiso",
+                      extractErrorMessage(err),
+                    );
+                  }
+                }}
                 className="rounded border border-error px-2 py-1 text-xs text-error"
               >
                 Revocar

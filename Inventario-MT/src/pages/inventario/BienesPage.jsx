@@ -12,6 +12,12 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import {
+  confirmDelete,
+  confirmRestore,
+  showSuccess,
+  showError,
+} from "../../utils/alerts";
 
 const INITIAL_FORM = {
   numeroPatrimonio: "",
@@ -83,10 +89,35 @@ export function Component() {
     try {
       if (editId) await bienes.update(editId, payload);
       else await bienes.create(payload);
+      showSuccess(
+        editId ? "Bien actualizado correctamente" : "Bien registrado correctamente",
+      );
       setEditId(null);
       setForm(INITIAL_FORM);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al guardar bien", extractErrorMessage(err));
+    }
+  }
+
+  async function handleRestaurar(bId) {
+    const ok = await confirmRestore("este bien");
+    if (!ok) return;
+    try {
+      await bienes.restaurar(bId);
+      showSuccess("Bien restaurado correctamente");
+    } catch (err) {
+      showError("Error al restaurar bien", extractErrorMessage(err));
+    }
+  }
+
+  async function handleEliminar(bId) {
+    const ok = await confirmDelete("este bien");
+    if (!ok) return;
+    try {
+      await bienes.remove(bId);
+      showSuccess("Bien eliminado correctamente");
+    } catch (err) {
+      showError("Error al eliminar bien", extractErrorMessage(err));
     }
   }
 
@@ -220,7 +251,8 @@ export function Component() {
           <div className="flex gap-2 md:col-span-4">
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={bienes.mutating || bienes.loading}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               {editId ? "Guardar bien" : "Registrar bien"}
             </button>
@@ -287,14 +319,14 @@ export function Component() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => bienes.restaurar(bId).catch(() => {})}
+                  onClick={() => handleRestaurar(bId)}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Restaurar
                 </button>
                 <button
                   type="button"
-                  onClick={() => bienes.remove(bId).catch(() => {})}
+                  onClick={() => handleEliminar(bId)}
                   className="rounded border border-error px-2 py-1 text-xs text-error"
                 >
                   Eliminar

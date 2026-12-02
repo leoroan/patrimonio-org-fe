@@ -13,6 +13,13 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
 
 const INITIAL_FORM = {
   nombre: "",
@@ -46,6 +53,16 @@ export function Component() {
     event.preventDefault();
     setFormError("");
 
+    if (!form.nombre.trim() || !form.apellido.trim()) {
+      setFormError("Nombre y apellido son obligatorios.");
+      return;
+    }
+
+    if (!form.documento.trim()) {
+      setFormError("El DNI del empleado es obligatorio.");
+      return;
+    }
+
     if (!esJerarquiaValida(editId, form.superiorId)) {
       setFormError(
         "Un empleado no puede asignarse a sí mismo como superior directo.",
@@ -53,11 +70,17 @@ export function Component() {
       return;
     }
 
+    const ok = await confirmAction({
+      title: editId ? "¿Guardar cambios del empleado?" : "¿Crear nuevo empleado?",
+      confirmText: editId ? "Sí, guardar" : "Sí, crear",
+    });
+    if (!ok) return;
+
     const payload = {
       nombre: form.nombre.trim(),
       apellido: form.apellido.trim(),
+      dni: form.documento.trim(),
       ...(form.legajo.trim() ? { legajo: form.legajo.trim() } : {}),
-      ...(form.documento.trim() ? { documento: form.documento.trim() } : {}),
       ...(form.email.trim() ? { email: form.email.trim() } : {}),
       superiorId: form.superiorId
         ? Number(form.superiorId) || form.superiorId
@@ -65,12 +88,17 @@ export function Component() {
     };
 
     try {
-      if (editId) await empleados.update(editId, payload);
-      else await empleados.create(payload);
+      if (editId) {
+        await empleados.update(editId, payload);
+        showSuccess("Empleado actualizado");
+      } else {
+        await empleados.create(payload);
+        showSuccess("Empleado creado");
+      }
       setEditId(null);
       setForm(INITIAL_FORM);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al guardar empleado", extractErrorMessage(err));
     }
   }
 
@@ -141,7 +169,7 @@ export function Component() {
           <label className="space-y-1 text-xs">
             <span>Documento</span>
             <input
-              value={form.documento}
+              value={form.dni}
               onChange={(e) => setForm({ ...form, documento: e.target.value })}
               className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
             />
@@ -217,6 +245,8 @@ export function Component() {
           rows={empleados.data}
           renderActions={(row) => {
             const id = getEntityId(row);
+            const estaActivo = row.activo !== false;
+            const estaEliminado = Boolean(row.deletedAt || row.eliminado);
             return (
               <>
                 <Link
@@ -232,34 +262,94 @@ export function Component() {
                 >
                   Editar
                 </button>
-                <button
-                  type="button"
-                  onClick={() => empleados.activar(id).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Activar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => empleados.desactivar(id).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Desactivar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => empleados.restaurar(id).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Restaurar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => empleados.remove(id).catch(() => {})}
-                  className="rounded border border-error px-2 py-1 text-xs text-error"
-                >
-                  Eliminar
-                </button>
+                {!estaActivo && !estaEliminado && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Activar empleado?",
+                        confirmText: "Sí, activar",
+                      });
+                      if (!ok) return;
+                      try {
+                        await empleados.activar(id);
+                        showSuccess("Empleado activado");
+                      } catch (err) {
+                        showError("Error al activar", extractErrorMessage(err));
+                      }
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Activar
+                  </button>
+                )}
+                {estaActivo && !estaEliminado && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Desactivar empleado?",
+                        confirmText: "Sí, desactivar",
+                        icon: "warning",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await empleados.desactivar(id);
+                        showSuccess("Empleado desactivado");
+                      } catch (err) {
+                        showError(
+                          "Error al desactivar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Desactivar
+                  </button>
+                )}
+                {estaEliminado ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmRestore("este empleado");
+                      if (!ok) return;
+                      try {
+                        await empleados.restaurar(id);
+                        showSuccess("Empleado restaurado");
+                      } catch (err) {
+                        showError(
+                          "Error al restaurar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Restaurar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmDelete("este empleado");
+                      if (!ok) return;
+                      try {
+                        await empleados.remove(id);
+                        showSuccess("Empleado eliminado");
+                      } catch (err) {
+                        showError(
+                          "Error al eliminar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
+                )}
               </>
             );
           }}

@@ -13,6 +13,13 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import {
+  confirmDelete,
+  confirmRestore,
+  confirmAction,
+  showSuccess,
+  showError,
+} from "../../utils/alerts";
 
 const INITIAL_FORM = {
   nombre: "",
@@ -75,10 +82,69 @@ export function Component() {
     try {
       if (editId) await categorias.update(editId, payload);
       else await categorias.create(payload);
+      showSuccess(
+        editId
+          ? "Categoría actualizada correctamente"
+          : "Categoría creada correctamente",
+      );
       setEditId(null);
       setForm(INITIAL_FORM);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al guardar categoría", extractErrorMessage(err));
+    }
+  }
+
+  async function handleActivar(cId) {
+    const ok = await confirmAction({
+      title: "¿Activar categoría?",
+      text: "Se habilitará esta categoría.",
+      confirmText: "Sí, activar",
+    });
+    if (!ok) return;
+    try {
+      await categorias.activar(cId);
+      showSuccess("Categoría activada correctamente");
+    } catch (err) {
+      showError("Error al activar categoría", extractErrorMessage(err));
+    }
+  }
+
+  async function handleDesactivar(cId) {
+    const ok = await confirmAction({
+      title: "¿Desactivar categoría?",
+      text: "Se deshabilitará esta categoría.",
+      confirmText: "Sí, desactivar",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await categorias.desactivar(cId);
+      showSuccess("Categoría desactivada correctamente");
+    } catch (err) {
+      showError("Error al desactivar categoría", extractErrorMessage(err));
+    }
+  }
+
+  async function handleRestaurar(cId) {
+    const ok = await confirmRestore("esta categoría");
+    if (!ok) return;
+    try {
+      await categorias.restaurar(cId);
+      showSuccess("Categoría restaurada correctamente");
+    } catch (err) {
+      showError("Error al restaurar categoría", extractErrorMessage(err));
+    }
+  }
+
+  async function handleEliminar(cId) {
+    const ok = await confirmDelete("esta categoría");
+    if (!ok) return;
+    try {
+      await categorias.remove(cId);
+      showSuccess("Categoría eliminada correctamente");
+    } catch (err) {
+      showError("Error al eliminar categoría", extractErrorMessage(err));
     }
   }
 
@@ -171,7 +237,8 @@ export function Component() {
           <div className="flex gap-2 md:col-span-5">
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={categorias.mutating || categorias.loading}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               {editId ? "Guardar cambios" : "Crear categoría"}
             </button>
@@ -227,28 +294,28 @@ export function Component() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => categorias.activar(cId).catch(() => {})}
+                  onClick={() => handleActivar(cId)}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Activar
                 </button>
                 <button
                   type="button"
-                  onClick={() => categorias.desactivar(cId).catch(() => {})}
+                  onClick={() => handleDesactivar(cId)}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Desactivar
                 </button>
                 <button
                   type="button"
-                  onClick={() => categorias.restaurar(cId).catch(() => {})}
+                  onClick={() => handleRestaurar(cId)}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Restaurar
                 </button>
                 <button
                   type="button"
-                  onClick={() => categorias.remove(cId).catch(() => {})}
+                  onClick={() => handleEliminar(cId)}
                   className="rounded border border-error px-2 py-1 text-xs text-error"
                 >
                   Eliminar
@@ -273,15 +340,18 @@ export function Component() {
           }
         >
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!subNombre.trim()) return;
-              categorias
-                .crearSubcategoria(getEntityId(selectedCat), {
+              try {
+                await categorias.crearSubcategoria(getEntityId(selectedCat), {
                   nombre: subNombre.trim(),
-                })
-                .then(() => setSubNombre(""))
-                .catch(() => {});
+                });
+                showSuccess("Subcategoría creada correctamente");
+                setSubNombre("");
+              } catch (err) {
+                showError("Error al crear subcategoría", extractErrorMessage(err));
+              }
             }}
             className="flex gap-2"
           >
@@ -294,7 +364,8 @@ export function Component() {
             />
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={categorias.mutating || categorias.loading}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
               Crear subcategoría
             </button>

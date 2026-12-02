@@ -14,6 +14,12 @@ import {
   validarConfirmacionRemito,
 } from "@/domain";
 import {
+  confirmAction,
+  confirmDelete,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
+import {
   extractErrorMessage,
   formatDateValue,
   getEntityId,
@@ -133,9 +139,16 @@ export function Component() {
       );
       return;
     }
+    const ok = await confirmAction({
+      title: "¿Confirmar remito?",
+      text: "Esta acción impactará los movimientos patrimoniales y no podrá revertirse.",
+      confirmText: "Sí, confirmar",
+    });
+    if (!ok) return;
     try {
       await remito.confirmar(id, {});
       await movimientos.fetchPorRemito(id);
+      showSuccess("Remito confirmado");
     } catch {
       // Error gestionado por el hook.
     }
@@ -150,9 +163,18 @@ export function Component() {
       );
       return;
     }
+    const ok = await confirmAction({
+      title: "¿Anular remito?",
+      text: "El remito quedará anulado permanentemente.",
+      confirmText: "Sí, anular",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await remito.anular(id, { motivoAnulacion: motivoAnulacion.trim() });
       setMotivoAnulacion("");
+      showSuccess("Remito anulado");
     } catch {
       // Error gestionado por el hook.
     }
@@ -446,7 +468,16 @@ export function Component() {
               ? (r) => (
                   <button
                     type="button"
-                    onClick={() => detalles.remove(getEntityId(r)).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmDelete("este detalle del remito");
+                      if (!ok) return;
+                      try {
+                        await detalles.remove(getEntityId(r));
+                        showSuccess("Detalle quitado");
+                      } catch {
+                        showError("Error al quitar detalle");
+                      }
+                    }}
                     className="rounded border border-error px-2 py-1 text-xs text-error"
                   >
                     Quitar

@@ -34,6 +34,7 @@ import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import { confirmAction, showSuccess, showError } from "../../utils/alerts";
 
 export function Component() {
   const { id } = useParams();
@@ -137,26 +138,42 @@ export function Component() {
     event.preventDefault();
     setFormError("");
     if (!nuevoEstado) return;
+    const ok = await confirmAction({
+      title: "¿Cambiar estado del bien?",
+      text: `El bien pasará al estado ${nuevoEstado}.`,
+      confirmText: "Sí, cambiar",
+    });
+    if (!ok) return;
     try {
       await bien.cambiarEstado(id, { estado: nuevoEstado });
+      showSuccess("Estado actualizado correctamente");
       setNuevoEstado("");
       await movimientos.fetchPorBien(id);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al cambiar estado", extractErrorMessage(err));
     }
   }
 
   async function handleDarDeBaja(event) {
     event.preventDefault();
     setFormError("");
+    const ok = await confirmAction({
+      title: "¿Dar de baja el bien?",
+      text: "Esta acción dará de baja patrimonial al bien.",
+      confirmText: "Sí, dar de baja",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await bien.darDeBaja(id, {
         ...(motivoBaja.trim() ? { motivo: motivoBaja.trim() } : {}),
       });
+      showSuccess("Bien dado de baja correctamente");
       setMotivoBaja("");
       await movimientos.fetchPorBien(id);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al dar de baja", extractErrorMessage(err));
     }
   }
 
@@ -202,11 +219,12 @@ export function Component() {
           ? { observaciones: asigFechas.observaciones.trim() }
           : {}),
       });
+      showSuccess("Asignación registrada correctamente");
       setDestinatarioId("");
       setAsigFechas({ fechaDesde: "", fechaHasta: "", observaciones: "" });
       await asignaciones.fetchPorBien(id);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al crear asignación", extractErrorMessage(err));
     }
   }
 
@@ -226,10 +244,11 @@ export function Component() {
           ? { descripcion: compForm.descripcion.trim() }
           : {}),
       });
+      showSuccess("Componente instalado correctamente");
       setCompForm({ bienComponenteId: "", descripcion: "" });
       await componentesPadre.fetchPorBienPadre(id);
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al instalar componente", extractErrorMessage(err));
     }
   }
 
@@ -253,10 +272,11 @@ export function Component() {
           ? { operadora: lineaForm.operadora.trim() }
           : {}),
       });
+      showSuccess("Línea móvil registrada correctamente");
       setLineaForm({ numeroLinea: "", numeroChip: "", operadora: "" });
       await lineasMoviles.fetchAll({ bienId: id });
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al registrar línea móvil", extractErrorMessage(err));
     }
   }
 
@@ -532,9 +552,25 @@ export function Component() {
               !r.fechaHasta ? (
                 <button
                   type="button"
-                  onClick={() =>
-                    asignaciones.finalizar(getEntityId(r), {}).catch(() => {})
-                  }
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Finalizar asignación?",
+                      text: "Se dará por finalizada esta asignación.",
+                      confirmText: "Sí, finalizar",
+                      icon: "warning",
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                      await asignaciones.finalizar(getEntityId(r), {});
+                      showSuccess("Asignación finalizada correctamente");
+                    } catch (err) {
+                      showError(
+                        "Error al finalizar asignación",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Finalizar asignación
@@ -639,14 +675,48 @@ export function Component() {
                 <>
                   <button
                     type="button"
-                    onClick={() => autorizaciones.activar(aId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Activar autorización?",
+                        text: "Se habilitará esta autorización de uso.",
+                        confirmText: "Sí, activar",
+                      });
+                      if (!ok) return;
+                      try {
+                        await autorizaciones.activar(aId);
+                        showSuccess("Autorización activada correctamente");
+                      } catch (err) {
+                        showError(
+                          "Error al activar autorización",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Activar
                   </button>
                   <button
                     type="button"
-                    onClick={() => autorizaciones.desactivar(aId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Desactivar autorización?",
+                        text: "Se deshabilitará esta autorización de uso.",
+                        confirmText: "Sí, desactivar",
+                        icon: "warning",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await autorizaciones.desactivar(aId);
+                        showSuccess("Autorización desactivada correctamente");
+                      } catch (err) {
+                        showError(
+                          "Error al desactivar autorización",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Desactivar
@@ -717,11 +787,25 @@ export function Component() {
                 !(r.fechaDesinstalacion || r.fechaHasta) ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      componentesPadre
-                        .desinstalar(getEntityId(r), {})
-                        .catch(() => {})
-                    }
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Desinstalar componente?",
+                        text: "Se registrará la desinstalación del componente.",
+                        confirmText: "Sí, desinstalar",
+                        icon: "warning",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await componentesPadre.desinstalar(getEntityId(r), {});
+                        showSuccess("Componente desinstalado correctamente");
+                      } catch (err) {
+                        showError(
+                          "Error al desinstalar componente",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Desinstalar
@@ -849,7 +933,23 @@ export function Component() {
                   {r.estado === "PENDIENTE" && (
                     <button
                       type="button"
-                      onClick={() => reparaciones.iniciar(rId, {}).catch(() => {})}
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Iniciar reparación?",
+                          text: "La orden de reparación pasará a estado EN_CURSO.",
+                          confirmText: "Sí, iniciar",
+                        });
+                        if (!ok) return;
+                        try {
+                          await reparaciones.iniciar(rId, {});
+                          showSuccess("Reparación iniciada correctamente");
+                        } catch (err) {
+                          showError(
+                            "Error al iniciar reparación",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
                       className="rounded border border-outline px-2 py-1 text-xs"
                     >
                       Iniciar
@@ -859,18 +959,48 @@ export function Component() {
                     <>
                       <button
                         type="button"
-                        onClick={() =>
-                          reparaciones.finalizar(rId, {}).catch(() => {})
-                        }
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: "¿Finalizar reparación?",
+                            text: "Se marcará la reparación como finalizada.",
+                            confirmText: "Sí, finalizar",
+                          });
+                          if (!ok) return;
+                          try {
+                            await reparaciones.finalizar(rId, {});
+                            showSuccess("Reparación finalizada correctamente");
+                          } catch (err) {
+                            showError(
+                              "Error al finalizar reparación",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        }}
                         className="rounded border border-outline px-2 py-1 text-xs"
                       >
                         Finalizar
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          reparaciones.cancelar(rId, {}).catch(() => {})
-                        }
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: "¿Cancelar reparación?",
+                            text: "Se cancelará esta orden de reparación.",
+                            confirmText: "Sí, cancelar",
+                            icon: "warning",
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await reparaciones.cancelar(rId, {});
+                            showSuccess("Reparación cancelada correctamente");
+                          } catch (err) {
+                            showError(
+                              "Error al cancelar reparación",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        }}
                         className="rounded border border-error px-2 py-1 text-xs text-error"
                       >
                         Cancelar
@@ -952,14 +1082,48 @@ export function Component() {
                 <>
                   <button
                     type="button"
-                    onClick={() => lineasMoviles.activar(lId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Activar línea móvil?",
+                        text: "Se habilitará esta línea móvil.",
+                        confirmText: "Sí, activar",
+                      });
+                      if (!ok) return;
+                      try {
+                        await lineasMoviles.activar(lId);
+                        showSuccess("Línea móvil activada correctamente");
+                      } catch (err) {
+                        showError(
+                          "Error al activar línea móvil",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Activar
                   </button>
                   <button
                     type="button"
-                    onClick={() => lineasMoviles.desactivar(lId).catch(() => {})}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Desactivar línea móvil?",
+                        text: "Se deshabilitará esta línea móvil.",
+                        confirmText: "Sí, desactivar",
+                        icon: "warning",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await lineasMoviles.desactivar(lId);
+                        showSuccess("Línea móvil desactivada correctamente");
+                      } catch (err) {
+                        showError(
+                          "Error al desactivar línea móvil",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
                     className="rounded border border-outline px-2 py-1 text-xs"
                   >
                     Desactivar

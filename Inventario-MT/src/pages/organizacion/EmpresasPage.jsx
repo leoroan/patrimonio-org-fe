@@ -13,6 +13,13 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
 
 const INITIAL_FORM = {
   nombre: "",
@@ -215,6 +222,8 @@ export function Component() {
           emptyMessage="No se encontraron empresas registradas."
           renderActions={(row) => {
             const id = getEntityId(row);
+            const estaActivo = row.activo !== false;
+            const estaEliminado = Boolean(row.deletedAt || row.eliminado);
             return (
               <>
                 <Link
@@ -230,34 +239,85 @@ export function Component() {
                 >
                   Editar
                 </button>
+                {!estaActivo && !estaEliminado && (
                 <button
                   type="button"
-                  onClick={() => empresa.activar(id).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Activar empresa?",
+                      confirmText: "Sí, activar",
+                    });
+                    if (!ok) return;
+                    try {
+                      await empresa.activar(id);
+                      showSuccess("Empresa activada");
+                    } catch (err) {
+                      showError("Error al activar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Activar
                 </button>
+                )}
+                {estaActivo && !estaEliminado && (
                 <button
                   type="button"
-                  onClick={() => empresa.desactivar(id).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Desactivar empresa?",
+                      confirmText: "Sí, desactivar",
+                      icon: "warning",
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                      await empresa.desactivar(id);
+                      showSuccess("Empresa desactivada");
+                    } catch (err) {
+                      showError("Error al desactivar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Desactivar
                 </button>
+                )}
+                {estaEliminado ? (
                 <button
                   type="button"
-                  onClick={() => empresa.restaurar(id).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmRestore("esta empresa");
+                    if (!ok) return;
+                    try {
+                      await empresa.restaurar(id);
+                      showSuccess("Empresa restaurada");
+                    } catch (err) {
+                      showError("Error al restaurar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Restaurar
                 </button>
+                ) : (
                 <button
                   type="button"
-                  onClick={() => empresa.remove(id).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmDelete("esta empresa");
+                    if (!ok) return;
+                    try {
+                      await empresa.remove(id);
+                      showSuccess("Empresa eliminada");
+                    } catch (err) {
+                      showError("Error al eliminar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-error px-2 py-1 text-xs text-error"
                 >
                   Eliminar
                 </button>
+                )}
               </>
             );
           }}

@@ -30,6 +30,22 @@ export function formatEstadoActivo(entity) {
 export function extractErrorMessage(error) {
   if (!error) return "";
   if (typeof error === "string") return error;
+
+  const details = Array.isArray(error?.details)
+    ? error.details
+    : Array.isArray(error?.payload?.details)
+      ? error.payload.details
+      : [];
+
+  if (details.length > 0) {
+    const detailMessages = details
+      .map((d) => (typeof d === "string" ? d : d?.message || d?.field))
+      .filter(Boolean);
+    if (detailMessages.length > 0) {
+      return detailMessages.join(" · ");
+    }
+  }
+
   return error?.message || "No se pudo completar la operación.";
 }
 

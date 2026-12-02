@@ -13,6 +13,13 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
 
 export function Component() {
   const ubicaciones = useUbicacion({ autoFetch: true });
@@ -200,6 +207,8 @@ export function Component() {
           rows={ubicaciones.data}
           renderActions={(r) => {
             const uId = getEntityId(r);
+            const estaActivo = r.activo !== false;
+            const estaEliminado = Boolean(r.deletedAt || r.eliminado);
             return (
               <>
                 <button
@@ -209,34 +218,85 @@ export function Component() {
                 >
                   Especializar / inspeccionar
                 </button>
+                {!estaActivo && !estaEliminado && (
                 <button
                   type="button"
-                  onClick={() => ubicaciones.activar(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Activar ubicación?",
+                      confirmText: "Sí, activar",
+                    });
+                    if (!ok) return;
+                    try {
+                      await ubicaciones.activar(uId);
+                      showSuccess("Ubicación activada");
+                    } catch (err) {
+                      showError("Error al activar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Activar
                 </button>
+                )}
+                {estaActivo && !estaEliminado && (
                 <button
                   type="button"
-                  onClick={() => ubicaciones.desactivar(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Desactivar ubicación?",
+                      confirmText: "Sí, desactivar",
+                      icon: "warning",
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                      await ubicaciones.desactivar(uId);
+                      showSuccess("Ubicación desactivada");
+                    } catch (err) {
+                      showError("Error al desactivar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Desactivar
                 </button>
+                )}
+                {estaEliminado ? (
                 <button
                   type="button"
-                  onClick={() => ubicaciones.restaurar(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmRestore("esta ubicación");
+                    if (!ok) return;
+                    try {
+                      await ubicaciones.restaurar(uId);
+                      showSuccess("Ubicación restaurada");
+                    } catch (err) {
+                      showError("Error al restaurar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Restaurar
                 </button>
+                ) : (
                 <button
                   type="button"
-                  onClick={() => ubicaciones.remove(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmDelete("esta ubicación");
+                    if (!ok) return;
+                    try {
+                      await ubicaciones.remove(uId);
+                      showSuccess("Ubicación eliminada");
+                    } catch (err) {
+                      showError("Error al eliminar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-error px-2 py-1 text-xs text-error"
                 >
                   Eliminar
                 </button>
+                )}
               </>
             );
           }}

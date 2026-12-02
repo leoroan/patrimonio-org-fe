@@ -55,10 +55,12 @@ export function useCrud(
   const [pagination, setPagination] = useState(null);
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [mutating, setMutating] = useState(false);
   const [error, setError] = useState(null);
 
   const requestsRef = useRef(new Set());
   const mountedRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
 
   const canGetAll = typeof service?.getAll === "function";
   const canGetById = typeof service?.getById === "function";
@@ -96,12 +98,17 @@ export function useCrud(
     requestsRef.current.add(controller);
 
     if (mountedRef.current) {
-      setLoading(true);
+      setMutating(true);
+      if (!hasLoadedOnceRef.current && !options.silent) {
+        setLoading(true);
+      }
       setError(null);
     }
 
     try {
-      return await operation(controller.signal);
+      const result = await operation(controller.signal);
+      hasLoadedOnceRef.current = true;
+      return result;
     } catch (requestError) {
       if (requestError?.name !== "AbortError" && mountedRef.current) {
         setError(requestError);
@@ -113,7 +120,11 @@ export function useCrud(
       requestsRef.current.delete(controller);
 
       if (mountedRef.current) {
-        setLoading(requestsRef.current.size > 0);
+        const hasPending = requestsRef.current.size > 0;
+        setMutating(hasPending);
+        if (!hasPending) {
+          setLoading(false);
+        }
       }
     }
   }, []);
@@ -142,6 +153,17 @@ export function useCrud(
     [runRequest],
   );
 
+  // Refresca silenciosamente la colección usando el método configurado.
+  const refreshList = useCallback(() => {
+    const fetcher = service?.[fetchMethod];
+    if (typeof fetcher === "function") {
+      return fetchListWith((signal) => fetcher({}, { signal }), {
+        silent: true,
+      }).catch(() => {});
+    }
+    return Promise.resolve();
+  }, [fetchListWith, fetchMethod, service]);
+
   // Ejecuta una mutación puntual sobre un registro y sincroniza data e item cuando devuelve entidad.
   const mutateItemWith = useCallback(
     (id, mutatorFn, options = {}) =>
@@ -162,9 +184,10 @@ export function useCrud(
           );
         }
 
+        await refreshList();
         return result;
       }, options),
-    [runRequest],
+    [refreshList, runRequest],
   );
 
   // Agrega un registro creado por una subruta jerárquica del mismo tipo de colección.
@@ -207,7 +230,7 @@ export function useCrud(
     [runRequest, service],
   );
 
-  // Crea un registro y agrega el resultado devuelto a la colección local.
+  // Crea un registro y sincroniza la colección con el servidor.
   const create = useCallback(
     (payload, options = {}) =>
       runRequest(async (signal) => {
@@ -217,9 +240,10 @@ export function useCrud(
           setData((current) => [...current, result]);
         }
 
+        await refreshList();
         return result;
       }, options),
-    [runRequest, service],
+    [refreshList, runRequest, service],
   );
 
   // Actualiza la colección y el elemento seleccionado cuando coinciden sus identificadores.
@@ -229,14 +253,23 @@ export function useCrud(
         id,
         (signal) => service.update(id, payload, { ...options, signal }),
         options,
-      ),
-    [mutateItemWith, service],
+      ).then(async (result) => {
+        await refreshList();
+        return result;
+      }),
+    [mutateItemWith, refreshList, service],
   );
 
-  // Elimina el elemento local después de que el servidor confirme la operación.
+  // Elimina el elemento local después de desactivarlo (si aplica) y confirmar la baja en el servidor.
   const remove = useCallback(
     (id, options = {}) =>
       runRequest(async (signal) => {
+        if (typeof service?.desactivar === "function") {
+          await service
+            .desactivar(id, { ...options, signal })
+            .catch(() => {});
+        }
+
         const result = await service.remove(id, { ...options, signal });
 
         if (mountedRef.current) {
@@ -251,9 +284,10 @@ export function useCrud(
           );
         }
 
+        await refreshList();
         return result;
       }, options),
-    [runRequest, service],
+    [refreshList, runRequest, service],
   );
 
   // Restaura un elemento eliminado lógicamente y actualiza o reincorpora el registro en memoria.
@@ -282,9 +316,10 @@ export function useCrud(
           );
         }
 
+        await refreshList();
         return result;
       }, options),
-    [runRequest, service],
+    [refreshList, runRequest, service],
   );
 
   // La carga automática es optativa y respeta el método de consulta configurado por cada recurso.
@@ -303,6 +338,7 @@ export function useCrud(
     pagination,
     item,
     loading,
+    mutating,
     error,
     execute,
     fetchListWith,

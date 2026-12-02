@@ -13,6 +13,13 @@ import {
   getEntityId,
 } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
@@ -219,21 +226,52 @@ export function Component() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => usuarios.rehabilitar(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Rehabilitar usuario?",
+                      text: "Se rehabilitará el acceso del usuario.",
+                      confirmText: "Sí, rehabilitar",
+                    });
+                    if (!ok) return;
+                    try {
+                      await usuarios.rehabilitar(uId);
+                      showSuccess("Usuario rehabilitado");
+                    } catch (err) {
+                      showError("Error al rehabilitar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Rehabilitar
                 </button>
                 <button
                   type="button"
-                  onClick={() => usuarios.restaurar(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmRestore("este usuario");
+                    if (!ok) return;
+                    try {
+                      await usuarios.restaurar(uId);
+                      showSuccess("Usuario restaurado");
+                    } catch (err) {
+                      showError("Error al restaurar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-outline px-2 py-1 text-xs"
                 >
                   Restaurar
                 </button>
                 <button
                   type="button"
-                  onClick={() => usuarios.remove(uId).catch(() => {})}
+                  onClick={async () => {
+                    const ok = await confirmDelete("este usuario");
+                    if (!ok) return;
+                    try {
+                      await usuarios.remove(uId);
+                      showSuccess("Usuario eliminado");
+                    } catch (err) {
+                      showError("Error al eliminar", extractErrorMessage(err));
+                    }
+                  }}
                   className="rounded border border-error px-2 py-1 text-xs text-error"
                 >
                   Eliminar

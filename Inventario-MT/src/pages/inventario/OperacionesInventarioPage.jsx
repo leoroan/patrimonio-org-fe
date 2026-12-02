@@ -20,6 +20,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
+import { confirmAction, showSuccess, showError } from "../../utils/alerts";
 
 export function Component() {
   const asignaciones = useAsignacion();
@@ -135,9 +136,25 @@ export function Component() {
             renderActions={(r) => (
               <button
                 type="button"
-                onClick={() =>
-                  asignaciones.finalizar(getEntityId(r), {}).catch(() => {})
-                }
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: "¿Finalizar asignación?",
+                    text: "Se dará por finalizada esta asignación vigente.",
+                    confirmText: "Sí, finalizar",
+                    icon: "warning",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  try {
+                    await asignaciones.finalizar(getEntityId(r), {});
+                    showSuccess("Asignación finalizada correctamente");
+                  } catch (err) {
+                    showError(
+                      "Error al finalizar asignación",
+                      extractErrorMessage(err),
+                    );
+                  }
+                }}
                 className="rounded border border-outline px-2 py-1 text-xs"
               >
                 Finalizar

@@ -13,6 +13,13 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
 
 const INITIAL_FORM = {
   nombre: "",
@@ -56,23 +63,48 @@ export function Component() {
     event.preventDefault();
     setFormError("");
 
+    const empresaIdEfectiva =
+      form.empresaId ||
+      (empresas.data.length === 1 ? String(getEntityId(empresas.data[0])) : "");
+
+    if (!form.nombre.trim()) {
+      setFormError("El nombre de la dirección es obligatorio.");
+      return;
+    }
+
+    if (!empresaIdEfectiva) {
+      setFormError("Debe seleccionar una empresa para la dirección.");
+      return;
+    }
+
     if (!esJerarquiaValida(editId, form.direccionPadreId)) {
       setFormError("Una dirección no puede referenciarse a sí misma como dirección padre.");
       return;
     }
 
+    const ok = await confirmAction({
+      title: editId ? "¿Guardar cambios de la dirección?" : "¿Crear nueva dirección?",
+      confirmText: editId ? "Sí, guardar" : "Sí, crear",
+    });
+    if (!ok) return;
+
     const payload = {
       nombre: form.nombre.trim(),
       ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
-      ...(form.empresaId ? { empresaId: Number(form.empresaId) || form.empresaId } : {}),
+      empresaId: Number(empresaIdEfectiva) || empresaIdEfectiva,
       direccionPadreId: form.direccionPadreId
         ? Number(form.direccionPadreId) || form.direccionPadreId
         : null,
     };
 
     try {
-      if (editId) await direcciones.update(editId, payload);
-      else await direcciones.create(payload);
+      if (editId) {
+        await direcciones.update(editId, payload);
+        showSuccess("Dirección actualizada");
+      } else {
+        await direcciones.create(payload);
+        showSuccess("Dirección creada");
+      }
       setEditId(null);
       setForm(INITIAL_FORM);
     } catch {
@@ -136,11 +168,17 @@ export function Component() {
             />
           </label>
           <label className="space-y-1 text-xs">
-            <span>Empresa</span>
+            <span>Empresa *</span>
             <select
-              value={form.empresaId}
+              value={
+                form.empresaId ||
+                (empresas.data.length === 1
+                  ? String(getEntityId(empresas.data[0]))
+                  : "")
+              }
               onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
               className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              required
             >
               <option value="">Seleccionar...</option>
               {empresas.data.map((emp) => {
@@ -212,6 +250,8 @@ export function Component() {
           rows={direcciones.data}
           renderActions={(row) => {
             const id = getEntityId(row);
+            const estaActivo = row.activo !== false;
+            const estaEliminado = Boolean(row.deletedAt || row.eliminado);
             return (
               <>
                 <button
@@ -228,34 +268,85 @@ export function Component() {
                 >
                   Editar
                 </button>
-                <button
-                  type="button"
-                  onClick={() => direcciones.activar(id).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Activar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => direcciones.desactivar(id).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Desactivar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => direcciones.restaurar(id).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Restaurar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => direcciones.remove(id).catch(() => {})}
-                  className="rounded border border-error px-2 py-1 text-xs text-error"
-                >
-                  Eliminar
-                </button>
+                {!estaActivo && !estaEliminado && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Activar dirección?",
+                        confirmText: "Sí, activar",
+                      });
+                      if (!ok) return;
+                      try {
+                        await direcciones.activar(id);
+                        showSuccess("Dirección activada");
+                      } catch (err) {
+                        showError("Error al activar", extractErrorMessage(err));
+                      }
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Activar
+                  </button>
+                )}
+                {estaActivo && !estaEliminado && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "¿Desactivar dirección?",
+                        confirmText: "Sí, desactivar",
+                        icon: "warning",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await direcciones.desactivar(id);
+                        showSuccess("Dirección desactivada");
+                      } catch (err) {
+                        showError("Error al desactivar", extractErrorMessage(err));
+                      }
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Desactivar
+                  </button>
+                )}
+                {estaEliminado ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmRestore("esta dirección");
+                      if (!ok) return;
+                      try {
+                        await direcciones.restaurar(id);
+                        showSuccess("Dirección restaurada");
+                      } catch (err) {
+                        showError("Error al restaurar", extractErrorMessage(err));
+                      }
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Restaurar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmDelete("esta dirección");
+                      if (!ok) return;
+                      try {
+                        await direcciones.remove(id);
+                        showSuccess("Dirección eliminada");
+                      } catch (err) {
+                        showError("Error al eliminar", extractErrorMessage(err));
+                      }
+                    }}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
+                )}
               </>
             );
           }}
@@ -278,13 +369,27 @@ export function Component() {
         >
           <div className="grid gap-4 md:grid-cols-2">
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!subNombre.trim()) return;
-                direcciones
-                  .crearSubdireccion(selectedId, { nombre: subNombre.trim() })
-                  .then(() => setSubNombre(""))
-                  .catch(() => {});
+                const ok = await confirmAction({
+                  title: "¿Crear subdirección hija?",
+                  confirmText: "Sí, crear",
+                });
+                if (!ok) return;
+                try {
+                  await direcciones.crearSubdireccion(selectedId, {
+                    nombre: subNombre.trim(),
+                  });
+                  setSubNombre("");
+                  await Promise.all([
+                    direcciones.fetchEstructura(selectedId),
+                    direcciones.fetchAll({}, { silent: true }),
+                  ]);
+                  showSuccess("Subdirección creada");
+                } catch (err) {
+                  showError("Error al crear subdirección", extractErrorMessage(err));
+                }
               }}
               className="space-y-2 rounded border border-outline-variant p-3"
             >
