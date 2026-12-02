@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useMovimientoBien } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { ESTADOS_BIEN, TIPOS_OPERACION_PATRIMONIAL } from "@/domain";
 import {
   extractErrorMessage,
@@ -27,6 +28,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const movimientos = useMovimientoBien({ autoFetch: true });
   const [filtroBienId, setFiltroBienId] = useState("");
   const [filtroRemitoId, setFiltroRemitoId] = useState("");
@@ -139,10 +141,11 @@ export function Component() {
         </div>
       </SectionCard>
 
-      <SectionCard
-        title="Registrar movimiento patrimonial (POST /movimientobien/nuevo)"
-        subtitle="Una vez asentado, el movimiento no puede editarse ni borrarse."
-      >
+      {can("crear") && (
+        <SectionCard
+          title="Registrar movimiento patrimonial (POST /movimientobien/nuevo)"
+          subtitle="Una vez asentado, el movimiento no puede editarse ni borrarse."
+        >
         <form onSubmit={handleCrear} className="grid gap-2 md:grid-cols-4">
           <input
             placeholder="Bien ID *"
@@ -231,6 +234,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Historial de movimientos (solo lectura)">
         <DataTable

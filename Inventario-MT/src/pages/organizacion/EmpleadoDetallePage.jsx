@@ -11,6 +11,7 @@ import {
   useResponsabilidadOficina,
   useUsuario,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { sonFechasCoherentes } from "@/domain";
 import {
   extractErrorMessage,
@@ -27,6 +28,7 @@ import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
 
 export function Component() {
+  const { can } = useAuth();
   const { id } = useParams();
   const empleado = useEmpleado();
   const adscripciones = useAdscripcionEmpleado();
@@ -226,10 +228,11 @@ export function Component() {
           title="Adscripciones organizacionales"
           subtitle="Regla de dominio: cada empleado mantiene como máximo una adscripción vigente sin fechaHasta."
         >
-          <form
-            onSubmit={handleCrearAdscripcion}
-            className="grid gap-2 md:grid-cols-5"
-          >
+          {can("crear") && (
+            <form
+              onSubmit={handleCrearAdscripcion}
+              className="grid gap-2 md:grid-cols-5"
+            >
             <select
               value={adsForm.direccionId}
               onChange={(e) =>
@@ -288,6 +291,7 @@ export function Component() {
               Registrar adscripción
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -333,10 +337,11 @@ export function Component() {
           title="Responsabilidades formales sobre oficinas"
           subtitle="Designación formal de responsable de oficina con control de fechas"
         >
-          <form
-            onSubmit={handleCrearResponsabilidad}
-            className="grid gap-2 md:grid-cols-4"
-          >
+          {can("crear") && (
+            <form
+              onSubmit={handleCrearResponsabilidad}
+              className="grid gap-2 md:grid-cols-4"
+            >
             <select
               value={respForm.oficinaId}
               onChange={(e) =>
@@ -382,6 +387,7 @@ export function Component() {
               Designar responsable
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[

@@ -6,6 +6,7 @@ import {
   useRemito,
   useRemitoDetalle,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   ESTADOS_BIEN,
   obtenerErroresRemitoDetalle,
@@ -43,6 +44,7 @@ const INITIAL_DETALLE = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const remito = useRemito();
@@ -239,31 +241,36 @@ export function Component() {
           </dl>
         )}
 
-        {esPendiente && (
+        {esPendiente && can("crear") && (
           <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-3">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleConfirmar}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-              >
-                Confirmar remito ({detalles.data.length} renglones)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  remito
-                    .remove(id)
-                    .then(() => navigate("/trazabilidad/remitos"))
-                    .catch(() => {})
-                }
-                className="rounded border border-error px-3 py-1.5 text-xs text-error"
-              >
-                Eliminar borrador
-              </button>
+              {can("editar") && (
+                <button
+                  type="button"
+                  onClick={handleConfirmar}
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  Confirmar remito ({detalles.data.length} renglones)
+                </button>
+              )}
+              {can("borrar") && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    remito
+                      .remove(id)
+                      .then(() => navigate("/trazabilidad/remitos"))
+                      .catch(() => {})
+                  }
+                  className="rounded border border-error px-3 py-1.5 text-xs text-error"
+                >
+                  Eliminar borrador
+                </button>
+              )}
             </div>
 
-            <form
+            {can("editar") && (
+              <form
               onSubmit={(e) => {
                 e.preventDefault();
                 remito
@@ -287,8 +294,10 @@ export function Component() {
                 Guardar
               </button>
             </form>
+            )}
 
-            <form onSubmit={handleAnular} className="flex gap-2">
+            {can("borrar") && (
+              <form onSubmit={handleAnular} className="flex gap-2">
               <input
                 placeholder="Motivo de anulación *"
                 value={motivoAnulacion}
@@ -303,6 +312,7 @@ export function Component() {
                 Anular
               </button>
             </form>
+            )}
           </div>
         )}
       </SectionCard>
@@ -311,7 +321,7 @@ export function Component() {
         title="Renglones de detalle (RemitoDetalle)"
         subtitle="Valida campos requeridos por tipoOperacion y coherencia de origen/destino y asignaciones"
       >
-        {esPendiente && (
+        {esPendiente && can("crear") && (
           <form
             onSubmit={handleAgregarDetalle}
             className="grid gap-2 md:grid-cols-4"
@@ -464,7 +474,7 @@ export function Component() {
           ]}
           rows={detalles.data}
           renderActions={
-            esPendiente
+            esPendiente && can("borrar")
               ? (r) => (
                   <button
                     type="button"

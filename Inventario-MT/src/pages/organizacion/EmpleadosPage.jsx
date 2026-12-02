@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
@@ -31,6 +32,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const empleados = useEmpleado({ autoFetch: true });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -135,10 +137,11 @@ export function Component() {
       />
       {empleados.loading && <LoadingSpinner label="Procesando empleados..." />}
 
-      <SectionCard
-        title={editId ? `Editar empleado #${editId}` : "Nuevo empleado"}
-        subtitle="Valida no autorreferencia en superiorId"
-      >
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={editId ? `Editar empleado #${editId}` : "Nuevo empleado"}
+          subtitle="Valida no autorreferencia en superiorId"
+        >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-3">
           <label className="space-y-1 text-xs">
             <span>Nombre *</span>
@@ -223,6 +226,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de empleados">
         <DataTable
@@ -255,14 +259,16 @@ export function Component() {
                 >
                   Legajo integral
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => handleEditar(row)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Editar
-                </button>
-                {!estaActivo && !estaEliminado && (
+                {can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(row)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {can("borrar-empleado") && !estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -283,7 +289,7 @@ export function Component() {
                     Activar
                   </button>
                 )}
-                {estaActivo && !estaEliminado && (
+                {can("borrar-empleado") && estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -309,7 +315,7 @@ export function Component() {
                     Desactivar
                   </button>
                 )}
-                {estaEliminado ? (
+                {can("borrar-empleado") && (estaEliminado ? (
                   <button
                     type="button"
                     onClick={async () => {
@@ -349,7 +355,7 @@ export function Component() {
                   >
                     Eliminar
                   </button>
-                )}
+                ))}
               </>
             );
           }}

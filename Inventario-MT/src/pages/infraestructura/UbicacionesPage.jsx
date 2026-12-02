@@ -1,6 +1,7 @@
 // Gestión transversal de ubicaciones: filtro por tipo/edificio y especialización contextual.
 import { useState } from "react";
 import { useEdificio, useUbicacion } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { TIPOS_UBICACION } from "@/domain";
 import {
   extractErrorMessage,
@@ -22,6 +23,7 @@ import {
 } from "@/utils/alerts";
 
 export function Component() {
+  const { can } = useAuth();
   const ubicaciones = useUbicacion({ autoFetch: true });
   const edificios = useEdificio({ autoFetch: true });
 
@@ -141,7 +143,8 @@ export function Component() {
         </form>
       </SectionCard>
 
-      <SectionCard title="Nueva ubicación física">
+      {can("crear") && (
+        <SectionCard title="Nueva ubicación física">
         <form
           onSubmit={handleCrearUbicacion}
           className="grid gap-2 md:grid-cols-5"
@@ -194,6 +197,7 @@ export function Component() {
           </button>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de ubicaciones">
         <DataTable
@@ -218,7 +222,7 @@ export function Component() {
                 >
                   Especializar / inspeccionar
                 </button>
-                {!estaActivo && !estaEliminado && (
+                {can("borrar") && !estaActivo && !estaEliminado && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -239,7 +243,7 @@ export function Component() {
                   Activar
                 </button>
                 )}
-                {estaActivo && !estaEliminado && (
+                {can("borrar") && estaActivo && !estaEliminado && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -262,7 +266,7 @@ export function Component() {
                   Desactivar
                 </button>
                 )}
-                {estaEliminado ? (
+                {can("borrar") && (estaEliminado ? (
                 <button
                   type="button"
                   onClick={async () => {
@@ -296,7 +300,7 @@ export function Component() {
                 >
                   Eliminar
                 </button>
-                )}
+                ))}
               </>
             );
           }}
@@ -317,7 +321,7 @@ export function Component() {
           }
         >
           <div className="grid gap-3 md:grid-cols-2">
-            {selectedUbicacion.tipo === "OFICINA" && (
+            {can("crear") && selectedUbicacion.tipo === "OFICINA" && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -362,7 +366,7 @@ export function Component() {
               </form>
             )}
 
-            {selectedUbicacion.tipo === "DEPOSITO" && (
+            {can("crear") && selectedUbicacion.tipo === "DEPOSITO" && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -394,8 +398,9 @@ export function Component() {
               </form>
             )}
 
-            <form
-              onSubmit={(e) => {
+            {can("crear") && (
+              <form
+                onSubmit={(e) => {
                 e.preventDefault();
                 ubicaciones
                   .crearBien(selId, {
@@ -461,6 +466,7 @@ export function Component() {
                 </button>
               </div>
             </form>
+            )}
           </div>
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">

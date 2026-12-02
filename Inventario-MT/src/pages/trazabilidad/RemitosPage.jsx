@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado, useRemito } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -23,6 +24,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const remitos = useRemito({ autoFetch: true });
   const empleados = useEmpleado({ autoFetch: true });
   const [form, setForm] = useState(INITIAL_FORM);
@@ -87,7 +89,8 @@ export function Component() {
       <ErrorMessage message={extractErrorMessage(remitos.error)} />
       {remitos.loading && <LoadingSpinner label="Consultando remitos..." />}
 
-      <SectionCard title="Emitir borrador de remito (PENDIENTE)">
+      {can("crear") && (
+        <SectionCard title="Emitir borrador de remito (PENDIENTE)">
         <form onSubmit={handleCrear} className="grid gap-3 md:grid-cols-5">
           <input
             placeholder="Número de remito *"
@@ -155,6 +158,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de remitos">
         <DataTable

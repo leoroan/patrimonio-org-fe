@@ -7,7 +7,8 @@ const RESOURCE_PATH = "/usuario";
 // La ruta del perfil identifica al usuario desde la cookie, por eso no recibe un id del navegador.
 export const usuarioService = Object.freeze({
   ...createCrudService(RESOURCE_PATH, { paranoid: true }),
-  getPerfil: (options = {}) => api.get(`${RESOURCE_PATH}/perfil`, options),
+  getPerfil: (options = {}) =>
+    api.get(`${RESOURCE_PATH}/perfil?scope=withPermisosScope`, options),
   deshabilitar: (id, options = {}) =>
     api.put(`${RESOURCE_PATH}/deshabilitar/${encodeURIComponent(id)}`, undefined, options),
   rehabilitar: (id, options = {}) =>

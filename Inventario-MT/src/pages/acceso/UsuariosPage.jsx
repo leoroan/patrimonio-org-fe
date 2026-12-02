@@ -7,6 +7,7 @@ import {
   useUsuario,
   useUsuarioRol,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -33,6 +34,7 @@ const INITIAL_USER_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const usuarios = useUsuario({ autoFetch: true });
   const empleados = useEmpleado({ autoFetch: true });
   const roles = useRol({ autoFetch: true });
@@ -115,10 +117,11 @@ export function Component() {
       )}
       {usuarios.loading && <LoadingSpinner label="Procesando usuarios..." />}
 
-      <SectionCard
-        title={editId ? `Editar usuario #${editId}` : "Alta de usuario"}
-        subtitle="Relación 1:1 obligatoria con un Empleado registrado"
-      >
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={editId ? `Editar usuario #${editId}` : "Alta de usuario"}
+          subtitle="Relación 1:1 obligatoria con un Empleado registrado"
+        >
         <form onSubmit={handleSubmitUsuario} className="grid gap-3 md:grid-cols-4">
           <input
             placeholder="Nombre de usuario *"
@@ -180,6 +183,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de usuarios">
         <DataTable
@@ -210,14 +214,18 @@ export function Component() {
                 >
                   Roles ({usuarioRoles.data.filter((x) => String(x.usuarioId) === String(uId)).length})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleEditar(r)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Editar
-                </button>
-                <button
+                {can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(r)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {can("borrar-empleado") && (
+                  <>
+                    <button
                   type="button"
                   onClick={() => usuarios.deshabilitar(uId).catch(() => {})}
                   className="rounded border border-outline px-2 py-1 text-xs"
@@ -276,6 +284,8 @@ export function Component() {
                 >
                   Eliminar
                 </button>
+                  </>
+                )}
               </>
             );
           }}
@@ -296,8 +306,9 @@ export function Component() {
             </button>
           }
         >
-          <form
-            onSubmit={(e) => {
+          {can("crear") && (
+            <form
+              onSubmit={(e) => {
               e.preventDefault();
               if (!rolAsignarId) return;
               usuarioRoles
@@ -333,6 +344,7 @@ export function Component() {
               Asignar rol
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[

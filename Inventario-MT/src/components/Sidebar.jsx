@@ -7,45 +7,45 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   {
     label: "Organización",
     links: [
-      { to: "/organizacion/empresas", label: "Empresas" },
-      { to: "/organizacion/direcciones", label: "Direcciones" },
-      { to: "/organizacion/empleados", label: "Empleados" },
+      { to: "/organizacion/empresas", label: "Empresas", permiso: "leer" },
+      { to: "/organizacion/direcciones", label: "Direcciones", permiso: "leer" },
+      { to: "/organizacion/empleados", label: "Empleados", permiso: "leer" },
     ],
   },
   {
     label: "Infraestructura",
     links: [
-      { to: "/infraestructura/edificios", label: "Edificios" },
-      { to: "/infraestructura/ubicaciones", label: "Ubicaciones" },
+      { to: "/infraestructura/edificios", label: "Edificios", permiso: "leer" },
+      { to: "/infraestructura/ubicaciones", label: "Ubicaciones", permiso: "leer" },
     ],
   },
   {
     label: "Inventario",
     links: [
-      { to: "/inventario/categorias", label: "Categorías de bien" },
-      { to: "/inventario/bienes", label: "Bienes patrimoniales" },
-      { to: "/inventario/operaciones", label: "Operaciones vigentes" },
+      { to: "/inventario/categorias", label: "Categorías de bien", permiso: "leer" },
+      { to: "/inventario/bienes", label: "Bienes patrimoniales", permiso: "leer" },
+      { to: "/inventario/operaciones", label: "Operaciones vigentes", permiso: "leer" },
     ],
   },
   {
     label: "Trazabilidad",
     links: [
-      { to: "/trazabilidad/remitos", label: "Remitos" },
-      { to: "/trazabilidad/movimientos", label: "Movimientos" },
+      { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },
+      { to: "/trazabilidad/movimientos", label: "Movimientos", permiso: "leer" },
     ],
   },
   {
     label: "Acceso y auditoría",
     links: [
-      { to: "/acceso/usuarios", label: "Usuarios" },
-      { to: "/acceso/roles", label: "Roles y permisos" },
-      { to: "/acceso/auditoria", label: "Auditoría" },
+      { to: "/acceso/usuarios", label: "Usuarios", permiso: "leer" },
+      { to: "/acceso/roles", label: "Roles y permisos", permiso: "leer" },
+      { to: "/acceso/auditoria", label: "Auditoría", permiso: "leer" },
     ],
   },
 ]);
 
 export default function Sidebar() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, can } = useAuth();
 
   function linkClass({ isActive }) {
     return `flex items-center gap-2 rounded border border-transparent px-3 py-2 text-xs font-medium transition-colors ${
@@ -93,21 +93,26 @@ export default function Sidebar() {
               </NavLink>
             </div>
 
-            {SUBDOMAIN_GROUPS.map((group) => (
-              <div
-                key={group.label}
-                className="space-y-1 border-t border-outline-variant pt-2"
-              >
-                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                  {group.label}
-                </p>
-                {group.links.map((item) => (
-                  <NavLink key={item.to} to={item.to} className={linkClass}>
-                    {item.label}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
+            {SUBDOMAIN_GROUPS.map((group) => {
+              const visibleLinks = group.links.filter((item) => can(item.permiso));
+              if (visibleLinks.length === 0) return null;
+
+              return (
+                <div
+                  key={group.label}
+                  className="space-y-1 border-t border-outline-variant pt-2"
+                >
+                  <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                    {group.label}
+                  </p>
+                  {visibleLinks.map((item) => (
+                    <NavLink key={item.to} to={item.to} className={linkClass}>
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </div>
+              );
+            })}
 
             <div className="border-t border-outline-variant pt-2">
               <Form method="post" action="/logout">

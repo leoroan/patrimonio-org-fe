@@ -1,6 +1,7 @@
 // Bitácora técnica inmutable de auditoría: filtros por entidad/acción/usuario e inspección de valores anteriores/nuevos.
 import { useState } from "react";
 import { useAuditoria } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -16,6 +17,7 @@ import JsonPreview from "@/components/base/JsonPreview";
 import { showSuccess, showError } from "../../utils/alerts";
 
 export function Component() {
+  const { can } = useAuth();
   const auditoria = useAuditoria({ autoFetch: true });
 
   const [filtros, setFiltros] = useState({
@@ -217,62 +219,64 @@ export function Component() {
         </SectionCard>
       )}
 
-      <details className="rounded border border-outline bg-surface p-4">
-        <summary className="cursor-pointer text-xs font-semibold">
-          Registro manual de evento de prueba (POST /auditoria/nuevo)
-        </summary>
-        <form
-          onSubmit={handleCrearEventoManual}
-          className="mt-3 grid gap-2 md:grid-cols-4"
-        >
-          <input
-            placeholder="Tipo de entidad *"
-            value={manualForm.entidadTipo}
-            onChange={(e) =>
-              setManualForm({ ...manualForm, entidadTipo: e.target.value })
-            }
-            className="h-8 rounded border border-outline px-2 text-xs"
-            required
-          />
-          <input
-            placeholder="Entidad ID"
-            value={manualForm.entidadId}
-            onChange={(e) =>
-              setManualForm({ ...manualForm, entidadId: e.target.value })
-            }
-            className="h-8 rounded border border-outline px-2 text-xs"
-          />
-          <input
-            placeholder="Acción *"
-            value={manualForm.accion}
-            onChange={(e) =>
-              setManualForm({ ...manualForm, accion: e.target.value })
-            }
-            className="h-8 rounded border border-outline px-2 text-xs"
-            required
-          />
-          <input
-            placeholder='Valores nuevos JSON (ej. {"estado":"OK"})'
-            value={manualForm.valoresNuevosText}
-            onChange={(e) =>
-              setManualForm({
-                ...manualForm,
-                valoresNuevosText: e.target.value,
-              })
-            }
-            className="h-8 rounded border border-outline px-2 font-mono text-xs"
-          />
-          <div className="md:col-span-4">
-            <button
-              type="submit"
-              disabled={auditoria.mutating}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-            >
-              Registrar entrada de auditoría
-            </button>
-          </div>
-        </form>
-      </details>
+      {can("crear") && (
+        <details className="rounded border border-outline bg-surface p-4">
+          <summary className="cursor-pointer text-xs font-semibold">
+            Registro manual de evento de prueba (POST /auditoria/nuevo)
+          </summary>
+          <form
+            onSubmit={handleCrearEventoManual}
+            className="mt-3 grid gap-2 md:grid-cols-4"
+          >
+            <input
+              placeholder="Tipo de entidad *"
+              value={manualForm.entidadTipo}
+              onChange={(e) =>
+                setManualForm({ ...manualForm, entidadTipo: e.target.value })
+              }
+              className="h-8 rounded border border-outline px-2 text-xs"
+              required
+            />
+            <input
+              placeholder="Entidad ID"
+              value={manualForm.entidadId}
+              onChange={(e) =>
+                setManualForm({ ...manualForm, entidadId: e.target.value })
+              }
+              className="h-8 rounded border border-outline px-2 text-xs"
+            />
+            <input
+              placeholder="Acción *"
+              value={manualForm.accion}
+              onChange={(e) =>
+                setManualForm({ ...manualForm, accion: e.target.value })
+              }
+              className="h-8 rounded border border-outline px-2 text-xs"
+              required
+            />
+            <input
+              placeholder='Valores nuevos JSON (ej. {"estado":"OK"})'
+              value={manualForm.valoresNuevosText}
+              onChange={(e) =>
+                setManualForm({
+                  ...manualForm,
+                  valoresNuevosText: e.target.value,
+                })
+              }
+              className="h-8 rounded border border-outline px-2 font-mono text-xs"
+            />
+            <div className="md:col-span-4">
+              <button
+                type="submit"
+                disabled={auditoria.mutating}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+              >
+                Registrar entrada de auditoría
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
     </div>
   );
 }

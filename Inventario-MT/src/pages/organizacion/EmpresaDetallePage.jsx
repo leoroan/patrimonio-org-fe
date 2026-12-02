@@ -7,6 +7,7 @@ import {
   useEdificio,
   useEmpresa,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -21,6 +22,7 @@ import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
 
 export function Component() {
+  const { can } = useAuth();
   const { id } = useParams();
   const empresa = useEmpresa();
   const direcciones = useDireccion();
@@ -187,7 +189,8 @@ export function Component() {
             </Link>
           }
         >
-          <form onSubmit={handleCrearDireccion} className="flex flex-wrap gap-2">
+          {can("crear") && (
+            <form onSubmit={handleCrearDireccion} className="flex flex-wrap gap-2">
             <input
               placeholder="Nombre de la dirección *"
               value={dirForm.nombre}
@@ -208,6 +211,7 @@ export function Component() {
               Agregar dirección
             </button>
           </form>
+          )}
           <DataTable
             columns={[
               { key: "id", label: "ID", render: (r) => getEntityId(r) },
@@ -229,7 +233,8 @@ export function Component() {
           title="Edificios de la empresa"
           subtitle="Creación anidada mediante POST /empresa/:id/edificios"
         >
-          <form onSubmit={handleCrearEdificio} className="flex flex-wrap gap-2">
+          {can("crear") && (
+            <form onSubmit={handleCrearEdificio} className="flex flex-wrap gap-2">
             <input
               placeholder="Nombre del edificio *"
               value={ediForm.nombre}
@@ -252,6 +257,7 @@ export function Component() {
               Agregar edificio
             </button>
           </form>
+          )}
           <DataTable
             columns={[
               { key: "id", label: "ID", render: (r) => getEntityId(r) },
@@ -289,7 +295,8 @@ export function Component() {
             </Link>
           }
         >
-          <form onSubmit={handleCrearCategoria} className="flex flex-wrap gap-2">
+          {can("crear") && (
+            <form onSubmit={handleCrearCategoria} className="flex flex-wrap gap-2">
             <input
               placeholder="Nombre de categoría *"
               value={catForm.nombre}
@@ -312,6 +319,7 @@ export function Component() {
               Agregar categoría
             </button>
           </form>
+          )}
           <DataTable
             columns={[
               { key: "id", label: "ID", render: (r) => getEntityId(r) },

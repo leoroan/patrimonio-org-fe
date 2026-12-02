@@ -1,6 +1,7 @@
 // Gestión de direcciones: jerarquía recursiva (direccionPadreId) y creación contextual de hijos.
 import { useState } from "react";
 import { useDireccion, useEmpresa } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
@@ -29,6 +30,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const direcciones = useDireccion({ autoFetch: true });
   const empresas = useEmpresa({ autoFetch: true });
 
@@ -145,10 +147,11 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(direcciones.error)} />
       {direcciones.loading && <LoadingSpinner label="Actualizando direcciones..." />}
 
-      <SectionCard
-        title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
-        subtitle="Valida ausencia de autorreferencia jerárquica"
-      >
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
+          subtitle="Valida ausencia de autorreferencia jerárquica"
+        >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <label className="space-y-1 text-xs">
             <span>Nombre *</span>
@@ -233,6 +236,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de direcciones">
         <DataTable
@@ -261,14 +265,16 @@ export function Component() {
                 >
                   Operar hijos
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleEditar(row)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Editar
-                </button>
-                {!estaActivo && !estaEliminado && (
+                {can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(row)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {can("borrar") && !estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -289,7 +295,7 @@ export function Component() {
                     Activar
                   </button>
                 )}
-                {estaActivo && !estaEliminado && (
+                {can("borrar") && estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -312,7 +318,7 @@ export function Component() {
                     Desactivar
                   </button>
                 )}
-                {estaEliminado ? (
+                {can("borrar") && (estaEliminado ? (
                   <button
                     type="button"
                     onClick={async () => {
@@ -346,7 +352,7 @@ export function Component() {
                   >
                     Eliminar
                   </button>
-                )}
+                ))}
               </>
             );
           }}
@@ -367,7 +373,8 @@ export function Component() {
             </button>
           }
         >
-          <div className="grid gap-4 md:grid-cols-2">
+          {can("crear") && (
+            <div className="grid gap-4 md:grid-cols-2">
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -537,6 +544,7 @@ export function Component() {
               </div>
             </form>
           </div>
+          )}
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">
             <JsonPreview label="Estructura de dirección" data={direcciones.estructura} />

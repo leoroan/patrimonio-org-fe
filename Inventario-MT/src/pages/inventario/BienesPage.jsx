@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useBien, useCategoriaBien, useUbicacion } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   getEntityId,
@@ -32,6 +33,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const bienes = useBien({ autoFetch: true });
   const categorias = useCategoriaBien({ autoFetch: true });
   const ubicaciones = useUbicacion({ autoFetch: true });
@@ -158,10 +160,11 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(bienes.error)} />
       {bienes.loading && <LoadingSpinner label="Consultando bienes..." />}
 
-      <SectionCard
-        title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
-        subtitle="Valida que atributosEspecificos sea un objeto JSON clave-valor"
-      >
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
+          subtitle="Valida que atributosEspecificos sea un objeto JSON clave-valor"
+        >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input
             placeholder="N.º patrimonio *"
@@ -271,6 +274,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de bienes">
         <DataTable
@@ -310,27 +314,33 @@ export function Component() {
                 >
                   Ficha 360°
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => handleEditar(r)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Editar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleRestaurar(bId)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Restaurar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleEliminar(bId)}
-                  className="rounded border border-error px-2 py-1 text-xs text-error"
-                >
-                  Eliminar
-                </button>
+                {can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(r)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {can("borrar") && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleRestaurar(bId)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Restaurar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEliminar(bId)}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
+                  </>
+                )}
               </>
             );
           }}

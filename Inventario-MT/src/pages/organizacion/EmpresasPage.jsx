@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useEmpresa } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { esCuitValido } from "@/domain";
 import {
   extractErrorMessage,
@@ -29,6 +30,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const empresa = useEmpresa({ autoFetch: true });
   const [modoFiltro, setModoFiltro] = useState("activas");
   const [editId, setEditId] = useState(null);
@@ -151,10 +153,11 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(empresa.error)} />
       {empresa.loading && <LoadingSpinner label="Procesando empresas..." />}
 
-      <SectionCard
-        title={editId ? `Editar empresa #${editId}` : "Nueva empresa"}
-        subtitle="Validación previa de CUIT en cliente antes de enviar al servidor"
-      >
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={editId ? `Editar empresa #${editId}` : "Nueva empresa"}
+          subtitle="Validación previa de CUIT en cliente antes de enviar al servidor"
+        >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <label className="space-y-1 text-xs">
             <span>Nombre *</span>
@@ -214,6 +217,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de empresas">
         <DataTable
@@ -232,14 +236,16 @@ export function Component() {
                 >
                   Estructura y detalle
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => handleEditar(row)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Editar
-                </button>
-                {!estaActivo && !estaEliminado && (
+                {can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(row)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {can("borrar") && !estaActivo && !estaEliminado && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -260,7 +266,7 @@ export function Component() {
                   Activar
                 </button>
                 )}
-                {estaActivo && !estaEliminado && (
+                {can("borrar") && estaActivo && !estaEliminado && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -283,7 +289,7 @@ export function Component() {
                   Desactivar
                 </button>
                 )}
-                {estaEliminado ? (
+                {can("borrar") && (estaEliminado ? (
                 <button
                   type="button"
                   onClick={async () => {
@@ -317,7 +323,7 @@ export function Component() {
                 >
                   Eliminar
                 </button>
-                )}
+                ))}
               </>
             );
           }}

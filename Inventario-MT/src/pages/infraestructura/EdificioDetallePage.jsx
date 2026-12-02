@@ -9,6 +9,7 @@ import {
   useResponsabilidadOficina,
   useUbicacion,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { TIPOS_UBICACION } from "@/domain";
 import {
   confirmAction,
@@ -30,6 +31,7 @@ import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
 
 export function Component() {
+  const { can } = useAuth();
   const { id } = useParams();
   const edificio = useEdificio();
   const ubicaciones = useUbicacion();
@@ -197,10 +199,11 @@ export function Component() {
           title="Ubicaciones físicas del edificio"
           subtitle="POST /edificio/:id/ubicaciones · Tipos admitidos: EDIFICIO, OFICINA, DEPOSITO"
         >
-          <form
-            onSubmit={handleCrearUbicacion}
-            className="grid gap-2 md:grid-cols-5"
-          >
+          {can("crear") && (
+            <form
+              onSubmit={handleCrearUbicacion}
+              className="grid gap-2 md:grid-cols-5"
+            >
             <input
               placeholder="Nombre de ubicación *"
               value={ubiForm.nombre}
@@ -238,6 +241,7 @@ export function Component() {
               Crear ubicación
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -258,10 +262,11 @@ export function Component() {
             title="Oficinas del edificio"
             subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
           >
-            <form
-              onSubmit={handleCrearOficina}
-              className="grid gap-2 md:grid-cols-4"
-            >
+            {can("crear") && (
+              <form
+                onSubmit={handleCrearOficina}
+                className="grid gap-2 md:grid-cols-4"
+              >
               <input
                 placeholder="Nombre de oficina *"
                 value={ofiForm.nombre}
@@ -314,6 +319,7 @@ export function Component() {
                 Crear oficina
               </button>
             </form>
+            )}
 
             <DataTable
               columns={[
@@ -335,11 +341,13 @@ export function Component() {
                     >
                       Responsables
                     </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmAction({
-                          title: "¿Activar oficina?",
+                    {can("borrar") && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: "¿Activar oficina?",
                           confirmText: "Sí, activar",
                         });
                         if (!ok) return;
@@ -375,6 +383,8 @@ export function Component() {
                     >
                       Desactivar
                     </button>
+                      </>
+                    )}
                   </>
                 );
               }}
@@ -422,10 +432,11 @@ export function Component() {
           title="Depósitos de resguardo"
           subtitle="Especializa una Ubicación de tipo DEPOSITO. Resguarda bienes disponibles o en tránsito, pero no es destinatario de asignaciones."
         >
-          <form
-            onSubmit={handleCrearDeposito}
-            className="grid gap-2 md:grid-cols-4"
-          >
+          {can("crear") && (
+            <form
+              onSubmit={handleCrearDeposito}
+              className="grid gap-2 md:grid-cols-4"
+            >
             <input
               placeholder="Nombre del depósito *"
               value={depForm.nombre}
@@ -468,6 +479,7 @@ export function Component() {
               Crear depósito
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -488,11 +500,13 @@ export function Component() {
                   >
                     Ver stock / dependencias
                   </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Activar depósito?",
+                  {can("borrar") && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: "¿Activar depósito?",
                         confirmText: "Sí, activar",
                       });
                       if (!ok) return;
@@ -528,6 +542,8 @@ export function Component() {
                   >
                     Desactivar
                   </button>
+                    </>
+                  )}
                 </>
               );
             }}

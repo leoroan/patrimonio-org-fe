@@ -13,6 +13,7 @@ import {
   useOficina,
   useReparacionBien,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   esJerarquiaValida,
   sonFechasCoherentes,
@@ -37,6 +38,7 @@ import JsonPreview from "@/components/base/JsonPreview";
 import { confirmAction, showSuccess, showError } from "../../utils/alerts";
 
 export function Component() {
+  const { can } = useAuth();
   const { id } = useParams();
   const bien = useBien();
   const asignaciones = useAsignacion();
@@ -379,9 +381,10 @@ export function Component() {
               </dl>
             )}
 
-            {transicionesPermitidas.length > 0 && (
+            {transicionesPermitidas.length > 0 && (can("editar") || can("borrar")) && (
               <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-2">
-                <form onSubmit={handleCambiarEstado} className="flex gap-2">
+                {can("editar") && (
+                  <form onSubmit={handleCambiarEstado} className="flex gap-2">
                   <select
                     value={nuevoEstado}
                     onChange={(e) => setNuevoEstado(e.target.value)}
@@ -402,8 +405,10 @@ export function Component() {
                     Aplicar estado
                   </button>
                 </form>
+                )}
 
-                <form onSubmit={handleDarDeBaja} className="flex gap-2">
+                {can("borrar") && (
+                  <form onSubmit={handleDarDeBaja} className="flex gap-2">
                   <input
                     placeholder="Motivo de baja definitiva"
                     value={motivoBaja}
@@ -417,6 +422,7 @@ export function Component() {
                     Dar de baja
                   </button>
                 </form>
+                )}
               </div>
             )}
           </SectionCard>
@@ -443,10 +449,11 @@ export function Component() {
           title="Asignaciones de tenencia"
           subtitle="Exclusividad mutua estricta (XOR): cada asignación se dirige a un Empleado, una Oficina o una Dirección."
         >
-          <form
-            onSubmit={handleCrearAsignacion}
-            className="grid gap-2 md:grid-cols-5"
-          >
+          {can("crear") && (
+            <form
+              onSubmit={handleCrearAsignacion}
+              className="grid gap-2 md:grid-cols-5"
+            >
             <select
               value={tipoDestinatario}
               onChange={(e) => {
@@ -521,6 +528,7 @@ export function Component() {
               Asignar custodia
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -549,7 +557,7 @@ export function Component() {
             ]}
             rows={asignaciones.data}
             renderActions={(r) =>
-              !r.fechaHasta ? (
+              !r.fechaHasta && can("editar") ? (
                 <button
                   type="button"
                   onClick={async () => {
@@ -586,10 +594,11 @@ export function Component() {
           title="Autorizaciones operativas de uso"
           subtitle="Permite que empleados utilicen el bien sin alterar quién detenta la asignación patrimonial"
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              autorizaciones
+          {can("crear") && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                autorizaciones
                 .create({
                   bienId: Number(id) || id,
                   empleadoId: Number(autForm.empleadoId) || autForm.empleadoId,
@@ -656,6 +665,7 @@ export function Component() {
               Otorgar autorización
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -671,7 +681,7 @@ export function Component() {
             rows={autorizacionesBien}
             renderActions={(r) => {
               const aId = getEntityId(r);
-              return (
+              return can("borrar") ? (
                 <>
                   <button
                     type="button"
@@ -722,7 +732,7 @@ export function Component() {
                     Desactivar
                   </button>
                 </>
-              );
+              ) : null;
             }}
           />
         </SectionCard>
@@ -734,10 +744,11 @@ export function Component() {
             title="Componentes instalados en este bien (bien padre)"
             subtitle="Valida ausencia de auto-instalación (bienPadreId !== bienComponenteId)"
           >
-            <form
-              onSubmit={handleCrearComponente}
-              className="grid gap-2 md:grid-cols-3"
-            >
+            {can("crear") && (
+              <form
+                onSubmit={handleCrearComponente}
+                className="grid gap-2 md:grid-cols-3"
+              >
               <input
                 placeholder="ID del bien componente *"
                 value={compForm.bienComponenteId}
@@ -762,6 +773,7 @@ export function Component() {
                 Instalar componente
               </button>
             </form>
+            )}
 
             <DataTable
               columns={[
@@ -843,10 +855,11 @@ export function Component() {
           title="Órdenes de reparación del bien"
           subtitle="Ciclo técnico: PENDIENTE -> EN_CURSO (iniciar) -> FINALIZADA o CANCELADA"
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              reparaciones
+          {can("crear") && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                reparaciones
                 .create({
                   bienId: Number(id) || id,
                   motivo: repForm.motivo.trim(),
@@ -909,6 +922,7 @@ export function Component() {
               Abrir reparación
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -1019,10 +1033,11 @@ export function Component() {
           title="Líneas móviles asociadas"
           subtitle="Requiere informar al menos número de línea o número de chip"
         >
-          <form
-            onSubmit={handleCrearLineaMovil}
-            className="grid gap-2 md:grid-cols-4"
-          >
+          {can("crear") && (
+            <form
+              onSubmit={handleCrearLineaMovil}
+              className="grid gap-2 md:grid-cols-4"
+            >
             <input
               placeholder="Número de línea"
               value={lineaForm.numeroLinea}
@@ -1054,6 +1069,7 @@ export function Component() {
               Vincular línea
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[

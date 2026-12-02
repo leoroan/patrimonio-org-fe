@@ -1,6 +1,7 @@
 // Administración de roles, catálogo de permisos y matriz N:N RolPermiso.
 import { useState } from "react";
 import { usePermiso, useRol, useRolPermiso } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   formatBooleanFlag,
@@ -22,6 +23,7 @@ import {
 } from "../../utils/alerts";
 
 export function Component() {
+  const { can } = useAuth();
   const roles = useRol({ autoFetch: true });
   const permisos = usePermiso({ autoFetch: true });
   const rolPermisos = useRolPermiso({ autoFetch: true });
@@ -83,8 +85,9 @@ export function Component() {
             </>
           }
         >
-          <form
-            onSubmit={(e) => {
+          {can("crear") && (
+            <form
+              onSubmit={(e) => {
               e.preventDefault();
               roles
                 .create({
@@ -128,6 +131,7 @@ export function Component() {
               Crear rol
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -150,8 +154,10 @@ export function Component() {
                   >
                     Permisos
                   </button>
-                  <button
-                    type="button"
+                  {can("borrar") && (
+                    <>
+                      <button
+                        type="button"
                     onClick={async () => {
                       const ok = await confirmAction({
                         title: "¿Activar rol?",
@@ -236,6 +242,8 @@ export function Component() {
                   >
                     Eliminar
                   </button>
+                    </>
+                  )}
                 </>
               );
             }}
@@ -243,8 +251,9 @@ export function Component() {
         </SectionCard>
 
         <SectionCard title="Catálogo de permisos">
-          <form
-            onSubmit={(e) => {
+          {can("crear") && (
+            <form
+              onSubmit={(e) => {
               e.preventDefault();
               permisos
                 .create({
@@ -307,6 +316,7 @@ export function Component() {
               Crear permiso
             </button>
           </form>
+          )}
 
           <div className="flex gap-2 pt-2">
             <input
@@ -376,8 +386,9 @@ export function Component() {
             </button>
           }
         >
-          <form
-            onSubmit={(e) => {
+          {can("crear") && (
+            <form
+              onSubmit={(e) => {
               e.preventDefault();
               if (!permisoAsignarId) return;
               rolPermisos
@@ -422,6 +433,7 @@ export function Component() {
               Vincular permiso
             </button>
           </form>
+          )}
 
           <DataTable
             columns={[
@@ -439,8 +451,9 @@ export function Component() {
               },
             ]}
             rows={permisosDelRol}
-            renderActions={(r) => (
-              <button
+            renderActions={(r) =>
+              can("borrar") ? (
+                <button
                 type="button"
                 onClick={async () => {
                   const ok = await confirmAction({
@@ -465,7 +478,8 @@ export function Component() {
               >
                 Revocar
               </button>
-            )}
+              ) : null
+            }
           />
 
           <JsonPreview

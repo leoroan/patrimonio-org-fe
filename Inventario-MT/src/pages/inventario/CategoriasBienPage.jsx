@@ -1,6 +1,7 @@
 // Clasificador jerárquico de categorías de bien: distingue categoría general y subcategoría/tipo.
 import { useState } from "react";
 import { useCategoriaBien, useEmpresa } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
 import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
@@ -30,6 +31,7 @@ const INITIAL_FORM = {
 };
 
 export function Component() {
+  const { can } = useAuth();
   const categorias = useCategoriaBien({ autoFetch: true });
   const empresas = useEmpresa({ autoFetch: true });
 
@@ -179,9 +181,10 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(categorias.error)} />
       {categorias.loading && <LoadingSpinner label="Actualizando clasificador..." />}
 
-      <SectionCard
-        title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
-      >
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
+        >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
           <input
             placeholder="Nombre *"
@@ -257,6 +260,7 @@ export function Component() {
           </div>
         </form>
       </SectionCard>
+      )}
 
       <SectionCard title="Listado de categorías">
         <DataTable
@@ -285,41 +289,47 @@ export function Component() {
                 >
                   Subcategorías / árbol
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleEditar(r)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Editar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleActivar(cId)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Activar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDesactivar(cId)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Desactivar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleRestaurar(cId)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Restaurar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleEliminar(cId)}
-                  className="rounded border border-error px-2 py-1 text-xs text-error"
-                >
-                  Eliminar
-                </button>
+                {can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(r)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {can("borrar") && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleActivar(cId)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Activar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDesactivar(cId)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Desactivar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRestaurar(cId)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Restaurar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEliminar(cId)}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
+                  </>
+                )}
               </>
             );
           }}
@@ -339,8 +349,9 @@ export function Component() {
             </button>
           }
         >
-          <form
-            onSubmit={async (e) => {
+          {can("crear") && (
+            <form
+              onSubmit={async (e) => {
               e.preventDefault();
               if (!subNombre.trim()) return;
               try {
@@ -370,6 +381,7 @@ export function Component() {
               Crear subcategoría
             </button>
           </form>
+          )}
           <div className="grid gap-3 pt-2 md:grid-cols-2">
             <JsonPreview label="Estructura" data={categorias.estructura} />
             <JsonPreview label="Dependencias" data={categorias.dependencias} />

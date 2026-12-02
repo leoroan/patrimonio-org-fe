@@ -274,17 +274,17 @@ Esto significa, en la práctica:
 
 Además, la forma de `permissions` **no está definida**: `can()` intenta adivinar entre 5 formatos distintos. Eso indica que el contrato con el backend nunca se cerró.
 
-### 7.3 Cómo debería quedar (propuesta, a validar con lo que vos querés)
+### 7.3 Estado actual: Implementado
 
-Tres niveles, de menos a más granular, todos usando la misma fuente (`permissions` del perfil):
+Se implementaron los tres niveles usando la misma fuente (`permissions: string[]` normalizado desde `GET /usuario/perfil?scope=withPermisosScope` en `authService.getSession()`, sin respaldo en `sessionStorage`):
 
 | Nivel | Dónde | Qué hace |
 |---|---|---|
-| **Ruta** | `loader` de cada ruta (o un `handle: { permiso: "bien:leer" }` leído por `protectedLoader`) | Si no tiene permiso → redirect a una página 403. Evita entrar por URL. |
-| **Menú** | `SUBDOMAIN_GROUPS` en `Sidebar` con un campo `permiso` por link | Oculta lo que no puede usar. |
-| **Acción** | Pages: `{can("empresa:crear") && <button>…}` | Oculta/deshabilita botones. |
+| **Ruta** | `handle: { permiso }` en `router.jsx` leído por `protectedLoader` | Si no tiene permiso → redirect a `/403` (`Forbidden.jsx`). Evita entrar por URL. |
+| **Menú** | `SUBDOMAIN_GROUPS` en `Sidebar.jsx` con campo `permiso` por link | Oculta los links y grupos que el usuario no puede usar. |
+| **Acción** | Pages: `{can("crear") && <button>…}`, `can("editar")`, `can("borrar")` / `can("borrar-empleado")` | Oculta botones de creación, edición y borrado según permisos. |
 
-Y del lado del contrato: que `/usuario/perfil` devuelva siempre `permissions: string[]` (lista plana de códigos, ya resueltos desde los roles del usuario). Con eso `can()` se reduce a `permissions.includes(p)` y desaparece el respaldo en `sessionStorage` (deja de ser necesario).
+Con esto, `can(permission)` en `useAuth.js` se reduce a `permissions.includes(permission)`.
 
 ---
 
