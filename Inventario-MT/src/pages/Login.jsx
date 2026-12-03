@@ -33,7 +33,7 @@ export async function loader() {
     }
     throw error;
   }
-  if (session) throw redirect("/perfil");
+  if (session) throw redirect("/");
   return null;
 }
 
@@ -53,7 +53,7 @@ export async function action({ request }) {
     await authService.login({ username, password });
     const destination = isInternalRedirect(redirectTo, url.origin)
       ? redirectTo
-      : "/perfil";
+      : "/";
     return redirect(destination);
   } catch (error) {
     const message =

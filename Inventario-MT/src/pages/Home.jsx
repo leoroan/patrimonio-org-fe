@@ -1,31 +1,137 @@
-// Página pública inicial: explica el propósito de esta base sin depender de un backend externo.
+// Página inicial: muestra bienvenida y atajos frecuentes si hay sesión, o acceso al sistema si es visitante.
 import { Link } from "react-router";
+import { useAuth } from "@/hooks/useAuth";
+import SectionCard from "@/components/base/SectionCard";
+
+const ATAJOS = Object.freeze([
+  {
+    to: "/inventario/bienes",
+    titulo: "Bienes patrimoniales",
+    descripcion: "Consultá y registrá el inventario de bienes.",
+    icono: "bi-box-seam",
+    permiso: "leer",
+  },
+  {
+    to: "/trazabilidad/remitos",
+    titulo: "Remitos",
+    descripcion: "Emití y seguí comprobantes de entrega o traslado.",
+    icono: "bi-file-earmark-text",
+    permiso: "leer",
+  },
+  {
+    to: "/organizacion/empleados",
+    titulo: "Empleados",
+    descripcion: "Gestioná el personal y sus asignaciones.",
+    icono: "bi-people",
+    permiso: "leer",
+  },
+  {
+    to: "/infraestructura/edificios",
+    titulo: "Edificios y oficinas",
+    descripcion: "Administrá sedes, oficinas y depósitos.",
+    icono: "bi-building",
+    permiso: "leer",
+  },
+  {
+    to: "/trazabilidad/movimientos",
+    titulo: "Movimientos",
+    descripcion: "Revisá el historial de movimientos de cada bien.",
+    icono: "bi-arrow-left-right",
+    permiso: "leer",
+  },
+  {
+    to: "/perfil",
+    titulo: "Tu perfil",
+    descripcion: "Consultá tus datos de cuenta y permisos.",
+    icono: "bi-person-circle",
+    permiso: null,
+  },
+]);
 
 export function Component() {
+  const { isAuthenticated, user, can } = useAuth();
+  const nombre = user?.empleado?.nombre ?? user?.nombre ?? user?.username;
+  const atajosVisibles = ATAJOS.filter((item) => !item.permiso || can(item.permiso));
+
   return (
-    <section className="space-y-5">
-      <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-        Inventario MT
-      </p>
-      <h1 className="text-3xl font-semibold text-on-surface">Bienvenido</h1>
-      <p className="max-w-2xl text-sm text-on-surface-variant">
-        Esta base incluye una vista pública y una sección protegida que organiza
-        los cinco subdominios patrimoniales y sus veintiséis recursos.
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Link
-          to="/panel"
-          className="inline-flex h-10 items-center justify-center rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+    <div className="space-y-6">
+      <section className="space-y-4 rounded border border-outline bg-surface p-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+          Sistema de gestión patrimonial
+        </p>
+        <h1 className="text-3xl font-semibold text-on-surface">
+          {isAuthenticated && nombre ? `Hola, ${nombre}` : "Bienvenido a Inventario MT"}
+        </h1>
+        <p className="max-w-2xl text-sm text-on-surface-variant">
+          {isAuthenticated
+            ? "Desde acá podés acceder rápido a las tareas más habituales o abrir el panel completo."
+            : "Centralizá el registro de bienes patrimoniales, sus ubicaciones físicas, responsables asignados y remitos de movimiento."}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          {isAuthenticated ? (
+            <>
+              <Link
+                to="/panel"
+                className="inline-flex h-10 items-center justify-center rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                Ir al panel principal
+              </Link>
+              <Link
+                to="/perfil"
+                className="inline-flex h-10 items-center justify-center rounded border border-outline bg-surface px-4 text-xs font-semibold text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                Ver mi perfil
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="inline-flex h-10 items-center justify-center rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                Ingresar al sistema
+              </Link>
+              <Link
+                to="/about"
+                className="inline-flex h-10 items-center justify-center rounded border border-outline bg-surface px-4 text-xs font-semibold text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                Conocer más
+              </Link>
+            </>
+          )}
+        </div>
+      </section>
+
+      {isAuthenticated && (
+        <SectionCard
+          title="Atajos frecuentes"
+          subtitle="Accesos directos a las secciones más utilizadas."
         >
-          Ir al panel de dominio
-        </Link>
-        <Link
-          to="/about"
-          className="inline-flex h-10 items-center justify-center rounded border border-outline bg-surface px-4 text-xs font-semibold text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
-        >
-          Conocer más
-        </Link>
-      </div>
-    </section>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {atajosVisibles.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="group flex items-start gap-3 rounded border border-outline-variant bg-surface-container-low p-3.5 transition-colors hover:border-outline hover:bg-surface-container"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`bi ${item.icono} mt-0.5 text-base text-primary`}
+                />
+                <div>
+                  <p className="text-sm font-semibold text-on-surface group-hover:text-primary">
+                    {item.titulo}
+                  </p>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    {item.descripcion}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </SectionCard>
+      )}
+    </div>
   );
 }

@@ -1,128 +1,155 @@
-// Panel central de navegación y mapa de fronteras funcionales de los 5 subdominios y 26 modelos.
+// Panel principal: accesos directos a las áreas de gestión en lenguaje claro y según permisos.
 import { Link } from "react-router";
-import { SUBDOMINIOS } from "@/domain";
+import { useAuth } from "@/hooks/useAuth";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 
-const SUBDOMAIN_LINKS = Object.freeze({
-  organizacion: [
-    { to: "/organizacion/empresas", label: "Empresas y estructura raíz" },
-    { to: "/organizacion/direcciones", label: "Direcciones y jerarquía" },
-    { to: "/organizacion/empleados", label: "Empleados, adscripciones y responsabilidades" },
-  ],
-  infraestructura: [
-    { to: "/infraestructura/edificios", label: "Edificios, oficinas y depósitos" },
-    { to: "/infraestructura/ubicaciones", label: "Ubicaciones físicas tipificadas" },
-  ],
-  inventario: [
-    { to: "/inventario/categorias", label: "Categorías y subcategorías de bien" },
-    { to: "/inventario/bienes", label: "Bienes patrimoniales (ficha integral)" },
-    { to: "/inventario/operaciones", label: "Operaciones vigentes de inventario" },
-  ],
-  trazabilidad: [
-    { to: "/trazabilidad/remitos", label: "Remitos y renglones de detalle" },
-    { to: "/trazabilidad/movimientos", label: "Movimientos históricos de bienes" },
-  ],
-  acceso: [
-    { to: "/acceso/usuarios", label: "Usuarios, sesiones y roles asignados" },
-    { to: "/acceso/roles", label: "Roles, permisos y matriz de acceso" },
-    { to: "/acceso/auditoria", label: "Auditoría técnica inmutable" },
-  ],
-});
+const AREAS = Object.freeze([
+  {
+    clave: "organizacion",
+    titulo: "Organización",
+    descripcion: "Administrá empresas, direcciones y el personal de la institución.",
+    icono: "bi-diagram-3",
+    enlaces: [
+      { to: "/organizacion/empresas", label: "Empresas", permiso: "leer" },
+      { to: "/organizacion/direcciones", label: "Direcciones", permiso: "leer" },
+      { to: "/organizacion/empleados", label: "Empleados", permiso: "leer" },
+    ],
+  },
+  {
+    clave: "infraestructura",
+    titulo: "Infraestructura",
+    descripcion: "Gestioná edificios, oficinas, depósitos y ubicaciones físicas.",
+    icono: "bi-building",
+    enlaces: [
+      { to: "/infraestructura/edificios", label: "Edificios", permiso: "leer" },
+      { to: "/infraestructura/ubicaciones", label: "Ubicaciones", permiso: "leer" },
+    ],
+  },
+  {
+    clave: "inventario",
+    titulo: "Inventario",
+    descripcion: "Registrá categorías, bienes patrimoniales y operaciones vigentes.",
+    icono: "bi-box-seam",
+    enlaces: [
+      { to: "/inventario/categorias", label: "Categorías de bien", permiso: "leer" },
+      { to: "/inventario/bienes", label: "Bienes patrimoniales", permiso: "leer" },
+      { to: "/inventario/operaciones", label: "Operaciones vigentes", permiso: "leer" },
+    ],
+  },
+  {
+    clave: "trazabilidad",
+    titulo: "Trazabilidad",
+    descripcion: "Emití remitos y consultá el historial de movimientos de cada bien.",
+    icono: "bi-arrow-left-right",
+    enlaces: [
+      { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },
+      { to: "/trazabilidad/movimientos", label: "Movimientos", permiso: "leer" },
+    ],
+  },
+  {
+    clave: "acceso",
+    titulo: "Acceso y auditoría",
+    descripcion: "Administrá usuarios, roles de acceso y el registro de actividad.",
+    icono: "bi-shield-lock",
+    enlaces: [
+      { to: "/acceso/usuarios", label: "Usuarios", permiso: "leer" },
+      { to: "/acceso/roles", label: "Roles y permisos", permiso: "leer" },
+      { to: "/acceso/auditoria", label: "Auditoría", permiso: "leer" },
+    ],
+  },
+]);
 
-const FRONTERAS_DOMINIO = Object.freeze([
+const PASOS_USO = Object.freeze([
   {
-    titulo: "Adscripción de Empleado frente a Responsabilidad de Oficina",
+    titulo: "1. Estructura y lugares",
     detalle:
-      "La adscripción indica dónde presta funciones el empleado (admite como máximo una vigente); la responsabilidad designa formalmente quién responde por una oficina.",
+      "Cargá primero las empresas, direcciones, edificios y oficinas o depósitos donde se van a ubicar los bienes.",
   },
   {
-    titulo: "Ubicación física frente a Oficina y Depósito",
+    titulo: "2. Bienes y responsables",
     detalle:
-      "Ubicación es la base espacial tipificada (EDIFICIO, OFICINA o DEPOSITO). Oficina y Depósito especializan esa ubicación; un depósito resguarda stock pero no recibe asignaciones.",
+      "Registrá los bienes patrimoniales por categoría y asignalos a un empleado, oficina o dirección.",
   },
   {
-    titulo: "Asignación frente a Autorización de Uso",
+    titulo: "3. Remitos y seguimiento",
     detalle:
-      "La asignación define la tenencia formal con destinatario exclusivo (empleado, oficina o dirección). La autorización habilita el uso operativo por empleados sin transferir tenencia.",
-  },
-  {
-    titulo: "Remito frente a Movimiento de Bien y Auditoría",
-    detalle:
-      "El remito es el comprobante documental (PENDIENTE, CONFIRMADO, ANULADO); el movimiento es el evento patrimonial inmutable sobre el bien; la auditoría registra cambios técnicos de entidades.",
+      "Documentá cada entrega o traslado con un remito y consultá en todo momento el historial de movimientos.",
   },
 ]);
 
 export function Component() {
-  const subdominiosLista = Object.values(SUBDOMINIOS);
+  const { user, can } = useAuth();
+  const nombre = user?.empleado?.nombre ?? user?.nombre ?? user?.username;
+
+  const areasVisibles = AREAS.map((area) => ({
+    ...area,
+    enlaces: area.enlaces.filter((item) => can(item.permiso)),
+  })).filter((area) => area.enlaces.length > 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        subdomain="Arquitectura funcional"
-        title="Panel de subdominios patrimoniales"
-        description="Acceso estructurado a los 5 subdominios y 26 recursos del sistema, manteniendo las fronteras relacionales del modelo de datos."
+        subdomain="Inicio rápido"
+        title={nombre ? `Bienvenido, ${nombre}` : "Panel principal"}
+        description="Seleccioná un área para consultar o gestionar la información del sistema."
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {subdominiosLista.map((sub) => {
-          const enlaces = SUBDOMAIN_LINKS[sub.clave] ?? [];
-          return (
+      {areasVisibles.length === 0 ? (
+        <SectionCard title="Sin accesos habilitados">
+          <p className="text-sm text-on-surface-variant">
+            Tu usuario todavía no tiene permisos asignados para acceder a los módulos.
+            Consultá con un administrador si necesitás acceso.
+          </p>
+        </SectionCard>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {areasVisibles.map((area) => (
             <SectionCard
-              key={sub.clave}
-              title={`${sub.etiqueta} (${sub.recursos.length} modelos)`}
-              subtitle={`Subdominio: ${sub.clave}`}
+              key={area.clave}
+              title={
+                <span className="flex items-center gap-2">
+                  <span aria-hidden="true" className={`bi ${area.icono} text-primary`} />
+                  {area.titulo}
+                </span>
+              }
+              subtitle={area.descripcion}
             >
-              <ul className="space-y-1 text-xs text-on-surface-variant">
-                {sub.recursos.map((recurso) => (
-                  <li key={recurso.clave}>
-                    <strong className="text-on-surface">{recurso.nombre}</strong>{" "}
-                    <span>({recurso.ruta})</span>
-                    {recurso.paranoid ? " · borrado lógico" : ""}
-                    {recurso.inmutable ? " · inmutable" : ""}
-                  </li>
-                ))}
-              </ul>
               <nav
-                aria-label={`Vistas de ${sub.etiqueta}`}
-                className="flex flex-wrap gap-2 border-t border-outline-variant pt-3"
+                aria-label={`Accesos de ${area.titulo}`}
+                className="flex flex-wrap gap-2 pt-1"
               >
-                {enlaces.map((item) => (
+                {area.enlaces.map((item) => (
                   <Link
                     key={item.to}
                     to={item.to}
-                    className="rounded border border-outline bg-surface-container-low px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary-container"
+                    className="rounded border border-outline bg-surface-container-low px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary-container"
                   >
                     {item.label}
                   </Link>
                 ))}
               </nav>
             </SectionCard>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       <SectionCard
-        title="Fronteras semánticas del dominio"
-        subtitle="Reglas estructurales representadas en las vistas relacionales"
+        title="¿Cómo funciona el sistema?"
+        subtitle="Resumen rápido del flujo de trabajo habitual."
       >
-        <dl className="grid gap-3 md:grid-cols-2">
-          {FRONTERAS_DOMINIO.map((item) => (
+        <div className="grid gap-3 md:grid-cols-3">
+          {PASOS_USO.map((paso) => (
             <div
-              key={item.titulo}
+              key={paso.titulo}
               className="rounded border border-outline-variant bg-surface-container-low p-3"
             >
-              <dt className="text-xs font-semibold text-on-surface">
-                {item.titulo}
-              </dt>
-              <dd className="mt-1 text-xs text-on-surface-variant">
-                {item.detalle}
-              </dd>
+              <h3 className="text-xs font-semibold text-on-surface">{paso.titulo}</h3>
+              <p className="mt-1 text-xs text-on-surface-variant">{paso.detalle}</p>
             </div>
           ))}
-        </dl>
+        </div>
       </SectionCard>
     </div>
   );
 }
-

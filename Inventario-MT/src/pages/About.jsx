@@ -1,16 +1,107 @@
-// Página pública que resume las decisiones técnicas de la aplicación.
+// Página pública informativa: explica qué es el sistema, para qué sirve y su estado de desarrollo.
+import { Link } from "react-router";
+import SectionCard from "@/components/base/SectionCard";
+
+const BENEFICIOS = Object.freeze([
+  {
+    icono: "bi-box-seam",
+    titulo: "Inventario centralizado",
+    detalle:
+      "Reúne todos los bienes patrimoniales por categoría, estado y características en un único registro actualizado.",
+  },
+  {
+    icono: "bi-geo-alt",
+    titulo: "Ubicación y responsables",
+    detalle:
+      "Permite saber en qué edificio, oficina o depósito se encuentra cada bien y quién tiene su tenencia o autorización de uso.",
+  },
+  {
+    icono: "bi-file-earmark-check",
+    titulo: "Trazabilidad con remitos",
+    detalle:
+      "Documenta entregas, traslados y devoluciones mediante remitos, conservando el historial completo de movimientos.",
+  },
+  {
+    icono: "bi-shield-check",
+    titulo: "Acceso según rol",
+    detalle:
+      "Cada usuario ve y opera únicamente sobre las secciones y acciones habilitadas para su rol.",
+  },
+]);
+
 export const About = () => {
   return (
-    <section className="space-y-5">
-      <h1 className="text-3xl font-semibold text-on-surface">
-        Acerca de esta aplicación
-      </h1>
-      <p className="max-w-2xl text-sm text-on-surface-variant">
-        La base usa React Router en modo data y se comunica con la API mediante
-        un cliente compartido. La autenticación se apoya en cookies protegidas
-        por el backend.
-      </p>
-    </section>
+    <div className="space-y-6">
+      <section className="space-y-4 rounded border border-outline bg-surface p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Inventario MT
+          </p>
+          <span className="rounded bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-primary">
+            En desarrollo
+          </span>
+        </div>
+
+        <h1 className="text-3xl font-semibold text-on-surface">
+          Acerca del sistema
+        </h1>
+        <p className="max-w-2xl text-sm text-on-surface-variant">
+          Inventario MT es la plataforma para administrar el patrimonio de la
+          institución de forma ordenada y transparente. Reemplaza planillas
+          dispersas por un registro unificado de bienes, lugares, personal y
+          comprobantes de movimiento.
+        </p>
+
+        <div className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
+          <strong className="text-on-surface">Estado del proyecto:</strong> esta
+          aplicación se encuentra actualmente en desarrollo activo. Es posible que
+          se incorporen mejoras, ajustes visuales o nuevas funcionalidades de
+          forma progresiva.
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center justify-center rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            Volver al inicio
+          </Link>
+          <Link
+            to="/panel"
+            className="inline-flex h-10 items-center justify-center rounded border border-outline bg-surface px-4 text-xs font-semibold text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            Ir al panel principal
+          </Link>
+        </div>
+      </section>
+
+      <SectionCard
+        title="¿Para qué sirve y por qué se usa?"
+        subtitle="Principales objetivos del sistema en la gestión diaria."
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {BENEFICIOS.map((item) => (
+            <div
+              key={item.titulo}
+              className="flex items-start gap-3 rounded border border-outline-variant bg-surface-container-low p-3.5"
+            >
+              <span
+                aria-hidden="true"
+                className={`bi ${item.icono} mt-0.5 text-base text-primary`}
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-on-surface">
+                  {item.titulo}
+                </h2>
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  {item.detalle}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+    </div>
   );
 };
 
