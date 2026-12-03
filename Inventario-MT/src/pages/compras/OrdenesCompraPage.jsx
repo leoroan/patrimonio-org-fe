@@ -245,6 +245,7 @@ export function Component() {
               ? `Editar orden de compra #${editId}`
               : "Nueva orden de compra"
           }
+          focusKey={editId}
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <select

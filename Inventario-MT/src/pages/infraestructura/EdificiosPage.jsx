@@ -102,6 +102,7 @@ export function Component() {
       {(editId ? can("editar") : can("crear")) && (
         <SectionCard
           title={editId ? `Editar edificio #${editId}` : "Nuevo edificio"}
+          focusKey={editId}
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
           <label className="space-y-1 text-xs">

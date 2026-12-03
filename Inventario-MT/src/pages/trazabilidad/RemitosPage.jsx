@@ -137,6 +137,7 @@ export function Component() {
               ? `Editar remito #${editId} (PENDIENTE)`
               : "Emitir borrador de remito (PENDIENTE)"
           }
+          focusKey={editId}
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input

@@ -151,6 +151,7 @@ export function Component() {
         <SectionCard
           title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
           subtitle="Valida ausencia de autorreferencia jerárquica"
+          focusKey={editId}
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <label className="space-y-1 text-xs">
@@ -363,6 +364,7 @@ export function Component() {
         <SectionCard
           title={`Panel relacional: ${selectedRow.nombre} (#${selectedId})`}
           subtitle="Subrutas anidadas de Dirección"
+          focusKey={selectedId || selectedRow.nombre}
           actions={
             <button
               type="button"

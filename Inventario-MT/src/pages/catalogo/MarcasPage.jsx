@@ -151,7 +151,10 @@ export function Component() {
       {marcas.loading && <LoadingSpinner label="Actualizando marcas..." />}
 
       {(editId ? can("editar") : can("crear")) && (
-        <SectionCard title={editId ? `Editar marca #${editId}` : "Nueva marca"}>
+        <SectionCard
+          title={editId ? `Editar marca #${editId}` : "Nueva marca"}
+          focusKey={editId}
+        >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <input
               placeholder="Nombre *"

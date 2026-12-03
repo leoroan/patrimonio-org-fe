@@ -314,6 +314,7 @@ export function Component() {
         <SectionCard
           title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
           subtitle="Completá los datos del activo y agregá atributos técnicos opcionales si corresponde."
+          focusKey={editId}
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input

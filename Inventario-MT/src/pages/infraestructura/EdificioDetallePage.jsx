@@ -403,6 +403,7 @@ export function Component() {
           {selectedOficina && (
             <SectionCard
               title={`Responsables de oficina: ${selectedOficina.nombre}`}
+              focusKey={selectedOficina.id ?? selectedOficina.nombre}
               actions={
                 <button
                   type="button"

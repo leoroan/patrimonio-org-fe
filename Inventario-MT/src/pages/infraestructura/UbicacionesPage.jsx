@@ -310,6 +310,7 @@ export function Component() {
       {selectedUbicacion && (
         <SectionCard
           title={`Operaciones contextuales: ${selectedUbicacion.nombre} (${selectedUbicacion.tipo})`}
+          focusKey={selectedUbicacion.id ?? selectedUbicacion.nombre}
           actions={
             <button
               type="button"

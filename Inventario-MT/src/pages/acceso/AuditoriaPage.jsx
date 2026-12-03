@@ -194,6 +194,7 @@ export function Component() {
       {selectedLog && (
         <SectionCard
           title={`Detalle de evento de auditoría #${getEntityId(selectedLog)}`}
+          focusKey={getEntityId(selectedLog) || true}
           actions={
             <button
               type="button"

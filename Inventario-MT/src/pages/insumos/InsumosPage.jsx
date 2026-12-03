@@ -367,6 +367,7 @@ export function Component() {
       {(editId ? can("editar") : can("crear")) && (
         <SectionCard
           title={editId ? `Editar insumo #${editId}` : "Nuevo insumo"}
+          focusKey={editId}
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <input
@@ -681,6 +682,7 @@ export function Component() {
         <SectionCard
           title={`Compatibilidades de ${selectedInsumo.codigo} — ${selectedInsumo.nombre}`}
           subtitle={`${compatibilidades.data.length} modelos compatibles`}
+          focusKey={selectedInsumo.id ?? selectedInsumo.codigo}
           actions={
             <button
               type="button"

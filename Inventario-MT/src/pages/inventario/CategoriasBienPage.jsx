@@ -535,6 +535,7 @@ export function Component() {
       {(editId ? can("editar") : can("crear")) && (
         <SectionCard
           title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
+          focusKey={editId}
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-6">
             <input
@@ -681,6 +682,7 @@ export function Component() {
       {selectedCat && (
         <SectionCard
           title={`Detalle jerárquico: ${selectedCat.nombre}`}
+          focusKey={selectedCat.id ?? selectedCat.nombre}
           subtitle={
             selectedCat.categoriaPadreId
               ? `Subcategoría de ${getNombrePadre(selectedCat.categoriaPadreId)}`

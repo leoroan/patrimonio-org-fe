@@ -379,6 +379,7 @@ export function Component() {
         <SectionCard
           title={`Matriz de permisos del rol: ${selectedRol.nombre} (#${selRolId})`}
           subtitle="Vínculo RolPermiso: alta y revocación directa"
+          focusKey={selRolId || selectedRol.nombre}
           actions={
             <button
               type="button"

@@ -157,6 +157,7 @@ export function Component() {
         <SectionCard
           title={editId ? `Editar empresa #${editId}` : "Nueva empresa"}
           subtitle="Validación previa de CUIT en cliente antes de enviar al servidor"
+          focusKey={editId}
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <label className="space-y-1 text-xs">

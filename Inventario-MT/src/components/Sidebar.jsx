@@ -8,7 +8,11 @@ const SUBDOMAIN_GROUPS = Object.freeze([
     label: "Organización",
     links: [
       { to: "/organizacion/empresas", label: "Empresas", permiso: "leer" },
-      { to: "/organizacion/direcciones", label: "Direcciones", permiso: "leer" },
+      {
+        to: "/organizacion/direcciones",
+        label: "Direcciones",
+        permiso: "leer",
+      },
       { to: "/organizacion/empleados", label: "Empleados", permiso: "leer" },
     ],
   },
@@ -16,15 +20,31 @@ const SUBDOMAIN_GROUPS = Object.freeze([
     label: "Infraestructura",
     links: [
       { to: "/infraestructura/edificios", label: "Edificios", permiso: "leer" },
-      { to: "/infraestructura/ubicaciones", label: "Ubicaciones", permiso: "leer" },
+      {
+        to: "/infraestructura/ubicaciones",
+        label: "Ubicaciones",
+        permiso: "leer",
+      },
     ],
   },
   {
     label: "Inventario",
     links: [
-      { to: "/inventario/categorias", label: "Categorías de bien", permiso: "leer" },
-      { to: "/inventario/bienes", label: "Bienes patrimoniales", permiso: "leer" },
-      { to: "/inventario/operaciones", label: "Operaciones vigentes", permiso: "leer" },
+      {
+        to: "/inventario/categorias",
+        label: "Categorías de bien",
+        permiso: "leer",
+      },
+      {
+        to: "/inventario/bienes",
+        label: "Bienes patrimoniales",
+        permiso: "leer",
+      },
+      {
+        to: "/inventario/operaciones",
+        label: "Operaciones vigentes",
+        permiso: "leer",
+      },
     ],
   },
   {
@@ -38,23 +58,39 @@ const SUBDOMAIN_GROUPS = Object.freeze([
     label: "Compras",
     links: [
       { to: "/compras/proveedores", label: "Proveedores", permiso: "leer" },
-      { to: "/compras/ordenes-compra", label: "Órdenes de compra", permiso: "leer" },
+      {
+        to: "/compras/ordenes-compra",
+        label: "Órdenes de compra",
+        permiso: "leer",
+      },
     ],
   },
   {
     label: "Insumos",
     links: [
-      { to: "/insumos/catalogo", label: "Catálogo de insumos", permiso: "leer" },
+      {
+        to: "/insumos/catalogo",
+        label: "Catálogo de insumos",
+        permiso: "leer",
+      },
       { to: "/insumos/stock", label: "Stock de insumos", permiso: "leer" },
       { to: "/insumos/remitos", label: "Remitos de insumos", permiso: "leer" },
-      { to: "/insumos/movimientos", label: "Movimientos de insumos", permiso: "leer" },
+      {
+        to: "/insumos/movimientos",
+        label: "Movimientos de insumos",
+        permiso: "leer",
+      },
     ],
   },
   {
     label: "Trazabilidad",
     links: [
       { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },
-      { to: "/trazabilidad/movimientos", label: "Movimientos", permiso: "leer" },
+      {
+        to: "/trazabilidad/movimientos",
+        label: "Movimientos",
+        permiso: "leer",
+      },
     ],
   },
   {
@@ -84,7 +120,10 @@ export default function Sidebar() {
       className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-outline bg-surface md:flex"
     >
       <div className="flex items-center gap-2 bg-primary px-5 py-4 text-sm font-semibold text-on-primary">
-        <span aria-hidden="true" className="bi bi-building size-5 shrink-0 text-white" />
+        <span
+          aria-hidden="true"
+          className="bi bi-building size-5 shrink-0 text-white"
+        />
         {env.appName}
       </div>
 
@@ -98,7 +137,10 @@ export default function Sidebar() {
             Inicio
           </NavLink>
           <NavLink to="/about" className={linkClass}>
-            <span aria-hidden="true" className="bi bi-info-circle-fill shrink-0" />
+            <span
+              aria-hidden="true"
+              className="bi bi-info-circle-fill shrink-0"
+            />
             Acerca de
           </NavLink>
         </div>
@@ -111,13 +153,18 @@ export default function Sidebar() {
                 Panel de dominio
               </NavLink>
               <NavLink to="/perfil" className={linkClass}>
-                <span aria-hidden="true" className="bi bi-person-fill shrink-0" />
+                <span
+                  aria-hidden="true"
+                  className="bi bi-person-fill shrink-0"
+                />
                 Perfil
               </NavLink>
             </div>
 
             {SUBDOMAIN_GROUPS.map((group) => {
-              const visibleLinks = group.links.filter((item) => can(item.permiso));
+              const visibleLinks = group.links.filter((item) =>
+                can(item.permiso),
+              );
               if (visibleLinks.length === 0) return null;
 
               return (
@@ -155,7 +202,10 @@ export default function Sidebar() {
         ) : (
           <div className="border-t border-outline-variant pt-2">
             <NavLink to="/login" className={linkClass}>
-              <span aria-hidden="true" className="bi bi-box-arrow-in-right shrink-0" />
+              <span
+                aria-hidden="true"
+                className="bi bi-box-arrow-in-right shrink-0"
+              />
               Ingresar
             </NavLink>
           </div>

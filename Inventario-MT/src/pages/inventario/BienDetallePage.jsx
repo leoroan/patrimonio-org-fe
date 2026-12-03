@@ -21,6 +21,7 @@ import {
 } from "@/hooks";
 import { bienService } from "@/services/inventario/bienService";
 import { useAuth } from "@/hooks/useAuth";
+import { useAutoFocusSection } from "@/hooks/useAutoFocusSection";
 import {
   esJerarquiaValida,
   sonFechasCoherentes,
@@ -200,6 +201,8 @@ export function Component() {
   const [insumosError, setInsumosError] = useState(null);
 
   const [editingBien, setEditingBien] = useState(false);
+  const { ref: editFormRef, isHighlighted: isEditFormHighlighted } =
+    useAutoFocusSection(editingBien, { block: "start" });
   const [editForm, setEditForm] = useState({
     numeroPatrimonio: "",
     mtEquipo: "",
@@ -916,8 +919,12 @@ export function Component() {
 
             {editingBien && can("editar") && (
               <form
+                ref={editFormRef}
+                tabIndex={-1}
                 onSubmit={handleGuardarEdicion}
-                className="grid gap-3 border-t border-outline-variant pt-4 md:grid-cols-4"
+                className={`scroll-mt-20 grid gap-3 rounded border-t border-outline-variant pt-4 outline-none transition-shadow md:grid-cols-4 ${
+                  isEditFormHighlighted ? "ring-2 ring-primary/50" : ""
+                }`}
               >
                 <div className="md:col-span-4">
                   <h4 className="text-xs font-semibold text-on-surface">

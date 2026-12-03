@@ -121,74 +121,80 @@ export function Component() {
         <SectionCard
           title={editId ? `Editar usuario #${editId}` : "Alta de usuario"}
           subtitle="Relación 1:1 obligatoria con un Empleado registrado"
+          focusKey={editId}
         >
-        <form onSubmit={handleSubmitUsuario} className="grid gap-3 md:grid-cols-4">
-          <input
-            placeholder="Nombre de usuario *"
-            value={form.username}
-            onChange={(e) => setForm({ ...form, username: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
-          />
-          <input
-            type="email"
-            placeholder="Correo electrónico *"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
-          />
-          <input
-            type="password"
-            placeholder={editId ? "Nueva contraseña (opcional)" : "Contraseña inicial"}
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <select
-            value={form.empleadoId}
-            onChange={(e) => setForm({ ...form, empleadoId: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
+          <form
+            onSubmit={handleSubmitUsuario}
+            className="grid gap-3 md:grid-cols-4"
           >
-            <option value="">Empleado vinculado (1:1) *</option>
-            {empleados.data.map((emp) => {
-              const eId = getEntityId(emp);
-              return (
-                <option key={eId} value={eId}>
-                  {emp.apellido}, {emp.nombre} (#{eId})
-                </option>
-              );
-            })}
-          </select>
-          <div className="flex gap-2 md:col-span-4">
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            <input
+              placeholder="Nombre de usuario *"
+              value={form.username}
+              onChange={(e) => setForm({ ...form, username: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              type="email"
+              placeholder="Correo electrónico *"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              type="password"
+              placeholder={
+                editId ? "Nueva contraseña (opcional)" : "Contraseña inicial"
+              }
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <select
+              value={form.empleadoId}
+              onChange={(e) => setForm({ ...form, empleadoId: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
             >
-              {editId ? "Guardar usuario" : "Crear usuario"}
-            </button>
-            {editId && (
+              <option value="">Empleado vinculado (1:1) *</option>
+              {empleados.data.map((emp) => {
+                const eId = getEntityId(emp);
+                return (
+                  <option key={eId} value={eId}>
+                    {emp.apellido}, {emp.nombre} (#{eId})
+                  </option>
+                );
+              })}
+            </select>
+            <div className="flex gap-2 md:col-span-4">
               <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_USER_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
               >
-                Cancelar
+                {editId ? "Guardar usuario" : "Crear usuario"}
               </button>
-            )}
-          </div>
-        </form>
-      </SectionCard>
+              {editId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditId(null);
+                    setForm(INITIAL_USER_FORM);
+                  }}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+        </SectionCard>
       )}
 
       <SectionCard title="Listado de usuarios">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
+            { key: "#", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "username",
               label: "Usuario",
@@ -212,7 +218,13 @@ export function Component() {
                   onClick={() => setSelectedUser(r)}
                   className="rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Roles ({usuarioRoles.data.filter((x) => String(x.usuarioId) === String(uId)).length})
+                  Roles (
+                  {
+                    usuarioRoles.data.filter(
+                      (x) => String(x.usuarioId) === String(uId),
+                    ).length
+                  }
+                  )
                 </button>
                 {can("editar") && (
                   <button
@@ -226,64 +238,73 @@ export function Component() {
                 {can("borrar-empleado") && (
                   <>
                     <button
-                  type="button"
-                  onClick={() => usuarios.deshabilitar(uId).catch(() => {})}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Deshabilitar
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await confirmAction({
-                      title: "¿Rehabilitar usuario?",
-                      text: "Se rehabilitará el acceso del usuario.",
-                      confirmText: "Sí, rehabilitar",
-                    });
-                    if (!ok) return;
-                    try {
-                      await usuarios.rehabilitar(uId);
-                      showSuccess("Usuario rehabilitado");
-                    } catch (err) {
-                      showError("Error al rehabilitar", extractErrorMessage(err));
-                    }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Rehabilitar
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await confirmRestore("este usuario");
-                    if (!ok) return;
-                    try {
-                      await usuarios.restaurar(uId);
-                      showSuccess("Usuario restaurado");
-                    } catch (err) {
-                      showError("Error al restaurar", extractErrorMessage(err));
-                    }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Restaurar
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await confirmDelete("este usuario");
-                    if (!ok) return;
-                    try {
-                      await usuarios.remove(uId);
-                      showSuccess("Usuario eliminado");
-                    } catch (err) {
-                      showError("Error al eliminar", extractErrorMessage(err));
-                    }
-                  }}
-                  className="rounded border border-error px-2 py-1 text-xs text-error"
-                >
-                  Eliminar
-                </button>
+                      type="button"
+                      onClick={() => usuarios.deshabilitar(uId).catch(() => {})}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Deshabilitar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Rehabilitar usuario?",
+                          text: "Se rehabilitará el acceso del usuario.",
+                          confirmText: "Sí, rehabilitar",
+                        });
+                        if (!ok) return;
+                        try {
+                          await usuarios.rehabilitar(uId);
+                          showSuccess("Usuario rehabilitado");
+                        } catch (err) {
+                          showError(
+                            "Error al rehabilitar",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Rehabilitar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmRestore("este usuario");
+                        if (!ok) return;
+                        try {
+                          await usuarios.restaurar(uId);
+                          showSuccess("Usuario restaurado");
+                        } catch (err) {
+                          showError(
+                            "Error al restaurar",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Restaurar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmDelete("este usuario");
+                        if (!ok) return;
+                        try {
+                          await usuarios.remove(uId);
+                          showSuccess("Usuario eliminado");
+                        } catch (err) {
+                          showError(
+                            "Error al eliminar",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
                   </>
                 )}
               </>
@@ -296,6 +317,7 @@ export function Component() {
         <SectionCard
           title={`Roles asignados a ${selectedUser.username || selectedUser.email} (#${selUserId})`}
           subtitle="Tabla intermedia UsuarioRol: solo admite alta (create) y revocación (remove)"
+          focusKey={selUserId || selectedUser.username || selectedUser.email}
           actions={
             <button
               type="button"
@@ -309,41 +331,41 @@ export function Component() {
           {can("crear") && (
             <form
               onSubmit={(e) => {
-              e.preventDefault();
-              if (!rolAsignarId) return;
-              usuarioRoles
-                .create({
-                  usuarioId: Number(selUserId) || selUserId,
-                  rolId: Number(rolAsignarId) || rolAsignarId,
-                })
-                .then(() => setRolAsignarId(""))
-                .catch(() => {});
-            }}
-            className="flex gap-2"
-          >
-            <select
-              value={rolAsignarId}
-              onChange={(e) => setRolAsignarId(e.target.value)}
-              className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-              required
+                e.preventDefault();
+                if (!rolAsignarId) return;
+                usuarioRoles
+                  .create({
+                    usuarioId: Number(selUserId) || selUserId,
+                    rolId: Number(rolAsignarId) || rolAsignarId,
+                  })
+                  .then(() => setRolAsignarId(""))
+                  .catch(() => {});
+              }}
+              className="flex gap-2"
             >
-              <option value="">Seleccionar rol para asignar *</option>
-              {roles.data.map((rol) => {
-                const rId = getEntityId(rol);
-                return (
-                  <option key={rId} value={rId}>
-                    {rol.nombre} (#{rId})
-                  </option>
-                );
-              })}
-            </select>
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              Asignar rol
-            </button>
-          </form>
+              <select
+                value={rolAsignarId}
+                onChange={(e) => setRolAsignarId(e.target.value)}
+                className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              >
+                <option value="">Seleccionar rol para asignar *</option>
+                {roles.data.map((rol) => {
+                  const rId = getEntityId(rol);
+                  return (
+                    <option key={rId} value={rId}>
+                      {rol.nombre} (#{rId})
+                    </option>
+                  );
+                })}
+              </select>
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Asignar rol
+              </button>
+            </form>
           )}
 
           <DataTable
@@ -365,7 +387,9 @@ export function Component() {
             renderActions={(r) => (
               <button
                 type="button"
-                onClick={() => usuarioRoles.remove(getEntityId(r)).catch(() => {})}
+                onClick={() =>
+                  usuarioRoles.remove(getEntityId(r)).catch(() => {})
+                }
                 className="rounded border border-error px-2 py-1 text-xs text-error"
               >
                 Revocar rol
@@ -377,11 +401,14 @@ export function Component() {
 
       <details className="rounded border border-outline bg-surface p-4">
         <summary className="cursor-pointer text-sm font-semibold">
-          Operaciones auxiliares de credenciales y sesión (/usuario/* y /session/register)
+          Operaciones auxiliares de credenciales y sesión (/usuario/* y
+          /session/register)
         </summary>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <div className="space-y-2 rounded border border-outline-variant p-3">
-            <p className="text-xs font-semibold">Verificación y recuperación por correo</p>
+            <p className="text-xs font-semibold">
+              Verificación y recuperación por correo
+            </p>
             <input
               type="email"
               placeholder="Correo de la cuenta"
@@ -426,7 +453,9 @@ export function Component() {
                       email: emailFlujo.trim(),
                     })
                     .then(() =>
-                      setMensajeOperacion("Enlace de contraseña inicial reenviado."),
+                      setMensajeOperacion(
+                        "Enlace de contraseña inicial reenviado.",
+                      ),
                     )
                     .catch(() => {})
                 }
@@ -450,7 +479,9 @@ export function Component() {
             }}
             className="space-y-2 rounded border border-outline-variant p-3"
           >
-            <p className="text-xs font-semibold">Cambiar contraseña de sesión actual</p>
+            <p className="text-xs font-semibold">
+              Cambiar contraseña de sesión actual
+            </p>
             <input
               type="password"
               placeholder="Contraseña actual *"
@@ -490,14 +521,18 @@ export function Component() {
                 })
                 .then(() => {
                   setRegistroForm({ username: "", email: "", password: "" });
-                  setMensajeOperacion("Registro vía /session/register completado.");
+                  setMensajeOperacion(
+                    "Registro vía /session/register completado.",
+                  );
                   return usuarios.fetchAll();
                 })
                 .catch(() => {});
             }}
             className="space-y-2 rounded border border-outline-variant p-3"
           >
-            <p className="text-xs font-semibold">Registro de sesión (/session/register)</p>
+            <p className="text-xs font-semibold">
+              Registro de sesión (/session/register)
+            </p>
             <input
               placeholder="Usuario *"
               value={registroForm.username}

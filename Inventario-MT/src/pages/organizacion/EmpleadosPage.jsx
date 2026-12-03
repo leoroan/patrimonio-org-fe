@@ -73,7 +73,9 @@ export function Component() {
     }
 
     const ok = await confirmAction({
-      title: editId ? "¿Guardar cambios del empleado?" : "¿Crear nuevo empleado?",
+      title: editId
+        ? "¿Guardar cambios del empleado?"
+        : "¿Crear nuevo empleado?",
       confirmText: editId ? "Sí, guardar" : "Sí, crear",
     });
     if (!ok) return;
@@ -141,91 +143,96 @@ export function Component() {
         <SectionCard
           title={editId ? `Editar empleado #${editId}` : "Nuevo empleado"}
           subtitle="Valida no autorreferencia en superiorId"
+          focusKey={editId}
         >
-        <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-3">
-          <label className="space-y-1 text-xs">
-            <span>Nombre *</span>
-            <input
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-              required
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span>Apellido *</span>
-            <input
-              value={form.apellido}
-              onChange={(e) => setForm({ ...form, apellido: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-              required
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span>Legajo</span>
-            <input
-              value={form.legajo}
-              onChange={(e) => setForm({ ...form, legajo: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span>Documento</span>
-            <input
-              value={form.dni}
-              onChange={(e) => setForm({ ...form, documento: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span>Correo electrónico</span>
-            <input
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span>Superior jerárquico</span>
-            <select
-              value={form.superiorId}
-              onChange={(e) => setForm({ ...form, superiorId: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-            >
-              <option value="">Sin superior asignado</option>
-              {empleados.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.apellido}, {emp.nombre} (#{eId})
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-          <div className="flex gap-2 md:col-span-3">
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              {editId ? "Guardar cambios" : "Registrar empleado"}
-            </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+          <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-3">
+            <label className="space-y-1 text-xs">
+              <span>Nombre *</span>
+              <input
+                value={form.nombre}
+                onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                required
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span>Apellido *</span>
+              <input
+                value={form.apellido}
+                onChange={(e) => setForm({ ...form, apellido: e.target.value })}
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                required
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span>Legajo</span>
+              <input
+                value={form.legajo}
+                onChange={(e) => setForm({ ...form, legajo: e.target.value })}
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span>Documento</span>
+              <input
+                value={form.dni}
+                onChange={(e) =>
+                  setForm({ ...form, documento: e.target.value })
+                }
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span>Correo electrónico</span>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span>Superior jerárquico</span>
+              <select
+                value={form.superiorId}
+                onChange={(e) =>
+                  setForm({ ...form, superiorId: e.target.value })
+                }
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
               >
-                Cancelar
+                <option value="">Sin superior asignado</option>
+                {empleados.data.map((emp) => {
+                  const eId = getEntityId(emp);
+                  return (
+                    <option key={eId} value={eId}>
+                      {emp.apellido}, {emp.nombre} (#{eId})
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <div className="flex gap-2 md:col-span-3">
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                {editId ? "Guardar cambios" : "Registrar empleado"}
               </button>
-            )}
-          </div>
-        </form>
-      </SectionCard>
+              {editId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditId(null);
+                    setForm(INITIAL_FORM);
+                  }}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+        </SectionCard>
       )}
 
       <SectionCard title="Listado de empleados">
@@ -257,7 +264,7 @@ export function Component() {
                   to={`/organizacion/empleados/${id}`}
                   className="rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Legajo integral
+                  Legajo
                 </Link>
                 {can("editar") && (
                   <button
@@ -315,47 +322,48 @@ export function Component() {
                     Desactivar
                   </button>
                 )}
-                {can("borrar-empleado") && (estaEliminado ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmRestore("este empleado");
-                      if (!ok) return;
-                      try {
-                        await empleados.restaurar(id);
-                        showSuccess("Empleado restaurado");
-                      } catch (err) {
-                        showError(
-                          "Error al restaurar",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Restaurar
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmDelete("este empleado");
-                      if (!ok) return;
-                      try {
-                        await empleados.remove(id);
-                        showSuccess("Empleado eliminado");
-                      } catch (err) {
-                        showError(
-                          "Error al eliminar",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                ))}
+                {can("borrar-empleado") &&
+                  (estaEliminado ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmRestore("este empleado");
+                        if (!ok) return;
+                        try {
+                          await empleados.restaurar(id);
+                          showSuccess("Empleado restaurado");
+                        } catch (err) {
+                          showError(
+                            "Error al restaurar",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Restaurar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmDelete("este empleado");
+                        if (!ok) return;
+                        try {
+                          await empleados.remove(id);
+                          showSuccess("Empleado eliminado");
+                        } catch (err) {
+                          showError(
+                            "Error al eliminar",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
+                  ))}
               </>
             );
           }}

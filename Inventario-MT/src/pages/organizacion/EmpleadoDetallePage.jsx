@@ -93,7 +93,9 @@ export function Component() {
     event.preventDefault();
     setFormError("");
     if (!sonFechasCoherentes(adsForm.fechaDesde, adsForm.fechaHasta)) {
-      setFormError("La fecha de fin no puede ser anterior a la fecha de inicio.");
+      setFormError(
+        "La fecha de fin no puede ser anterior a la fecha de inicio.",
+      );
       return;
     }
     try {
@@ -124,7 +126,9 @@ export function Component() {
     event.preventDefault();
     setFormError("");
     if (!sonFechasCoherentes(respForm.fechaDesde, respForm.fechaHasta)) {
-      setFormError("La fecha de fin no puede ser anterior a la fecha de inicio.");
+      setFormError(
+        "La fecha de fin no puede ser anterior a la fecha de inicio.",
+      );
       return;
     }
     try {
@@ -233,64 +237,64 @@ export function Component() {
               onSubmit={handleCrearAdscripcion}
               className="grid gap-2 md:grid-cols-5"
             >
-            <select
-              value={adsForm.direccionId}
-              onChange={(e) =>
-                setAdsForm({ ...adsForm, direccionId: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            >
-              <option value="">Dirección *</option>
-              {direcciones.data.map((d) => {
-                const dId = getEntityId(d);
-                return (
-                  <option key={dId} value={dId}>
-                    {d.nombre} (#{dId})
-                  </option>
-                );
-              })}
-            </select>
-            <select
-              value={adsForm.oficinaId}
-              onChange={(e) =>
-                setAdsForm({ ...adsForm, oficinaId: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Oficina (opcional)</option>
-              {oficinas.data.map((o) => {
-                const oId = getEntityId(o);
-                return (
-                  <option key={oId} value={oId}>
-                    {o.nombre} (#{oId})
-                  </option>
-                );
-              })}
-            </select>
-            <input
-              placeholder="Función / rol operativo"
-              value={adsForm.funcion}
-              onChange={(e) =>
-                setAdsForm({ ...adsForm, funcion: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              type="date"
-              value={adsForm.fechaDesde}
-              onChange={(e) =>
-                setAdsForm({ ...adsForm, fechaDesde: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              Registrar adscripción
-            </button>
-          </form>
+              <select
+                value={adsForm.direccionId}
+                onChange={(e) =>
+                  setAdsForm({ ...adsForm, direccionId: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              >
+                <option value="">Dirección *</option>
+                {direcciones.data.map((d) => {
+                  const dId = getEntityId(d);
+                  return (
+                    <option key={dId} value={dId}>
+                      {d.nombre} (#{dId})
+                    </option>
+                  );
+                })}
+              </select>
+              <select
+                value={adsForm.oficinaId}
+                onChange={(e) =>
+                  setAdsForm({ ...adsForm, oficinaId: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              >
+                <option value="">Oficina (opcional)</option>
+                {oficinas.data.map((o) => {
+                  const oId = getEntityId(o);
+                  return (
+                    <option key={oId} value={oId}>
+                      {o.nombre} (#{oId})
+                    </option>
+                  );
+                })}
+              </select>
+              <input
+                placeholder="Función / rol operativo"
+                value={adsForm.funcion}
+                onChange={(e) =>
+                  setAdsForm({ ...adsForm, funcion: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <input
+                type="date"
+                value={adsForm.fechaDesde}
+                onChange={(e) =>
+                  setAdsForm({ ...adsForm, fechaDesde: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Registrar adscripción
+              </button>
+            </form>
           )}
 
           <DataTable
@@ -342,51 +346,51 @@ export function Component() {
               onSubmit={handleCrearResponsabilidad}
               className="grid gap-2 md:grid-cols-4"
             >
-            <select
-              value={respForm.oficinaId}
-              onChange={(e) =>
-                setRespForm({ ...respForm, oficinaId: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            >
-              <option value="">Oficina *</option>
-              {oficinas.data.map((o) => {
-                const oId = getEntityId(o);
-                return (
-                  <option key={oId} value={oId}>
-                    {o.nombre} (#{oId})
-                  </option>
-                );
-              })}
-            </select>
-            <input
-              placeholder="Cargo de responsabilidad *"
-              value={respForm.cargoResponsabilidad}
-              onChange={(e) =>
-                setRespForm({
-                  ...respForm,
-                  cargoResponsabilidad: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              type="date"
-              value={respForm.fechaDesde}
-              onChange={(e) =>
-                setRespForm({ ...respForm, fechaDesde: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              Designar responsable
-            </button>
-          </form>
+              <select
+                value={respForm.oficinaId}
+                onChange={(e) =>
+                  setRespForm({ ...respForm, oficinaId: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              >
+                <option value="">Oficina *</option>
+                {oficinas.data.map((o) => {
+                  const oId = getEntityId(o);
+                  return (
+                    <option key={oId} value={oId}>
+                      {o.nombre} (#{oId})
+                    </option>
+                  );
+                })}
+              </select>
+              <input
+                placeholder="Cargo de responsabilidad *"
+                value={respForm.cargoResponsabilidad}
+                onChange={(e) =>
+                  setRespForm({
+                    ...respForm,
+                    cargoResponsabilidad: e.target.value,
+                  })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <input
+                type="date"
+                value={respForm.fechaDesde}
+                onChange={(e) =>
+                  setRespForm({ ...respForm, fechaDesde: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Designar responsable
+              </button>
+            </form>
           )}
 
           <DataTable
