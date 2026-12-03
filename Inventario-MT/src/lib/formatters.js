@@ -4,6 +4,37 @@ export function getEntityId(entity) {
   return entity?.id ?? entity?._id ?? "";
 }
 
+export function formatBienOption(bien) {
+  const id = getEntityId(bien);
+  const mt = bien?.mtEquipo ?? bien?.mt_equipo ?? "";
+  const patrimonio = bien?.numeroPatrimonio ?? bien?.numero_patrimonio ?? "";
+  const desc = bien?.descripcion || bien?.nombre || "";
+  const serie = bien?.numeroSerie ?? bien?.numero_serie ?? "";
+
+  const mtStr = String(mt).trim();
+  const patStr = String(patrimonio).trim();
+  const serieStr = String(serie).trim();
+
+  const mtLabel = mtStr ? (/^mt/i.test(mtStr) ? mtStr : `MT: ${mtStr}`) : "";
+  const patLabel = patStr ? `Pat. ${patStr}` : "";
+  const idPart = [mtLabel, patLabel].filter(Boolean).join(" · ");
+  const label = [idPart, desc].filter(Boolean).join(" — ") || `Bien #${id}`;
+
+  const sublabel = [
+    mtStr ? `MT: ${mtStr}` : "",
+    patStr ? `Patrimonio: ${patStr}` : "",
+    serieStr ? `Serie: ${serieStr}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return {
+    value: String(id),
+    label,
+    sublabel,
+  };
+}
+
 export function formatDateValue(value) {
   if (!value) return "—";
   const text = String(value);

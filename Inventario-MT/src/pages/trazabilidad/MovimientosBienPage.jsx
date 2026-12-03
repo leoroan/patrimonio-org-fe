@@ -15,6 +15,7 @@ import {
 } from "@/domain";
 import {
   extractErrorMessage,
+  formatBienOption,
   formatDateValue,
   getEntityId,
 } from "@/lib/formatters";
@@ -23,6 +24,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import { showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
@@ -77,6 +79,11 @@ export function Component() {
     for (const b of bienes.data) map.set(String(getEntityId(b)), b);
     return map;
   }, [bienes.data]);
+
+  const bienOptions = useMemo(
+    () => bienes.data.map(formatBienOption),
+    [bienes.data],
+  );
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -149,11 +156,12 @@ export function Component() {
             }}
             className="flex gap-2"
           >
-            <input
-              placeholder="Filtrar por Bien ID"
+            <SearchableSelect
               value={filtroBienId}
-              onChange={(e) => setFiltroBienId(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setFiltroBienId(val)}
+              options={bienOptions}
+              placeholder="Filtrar por MT equipo, patrimonio o descripción..."
+              className="w-72"
             />
             <button
               type="submit"
@@ -204,11 +212,11 @@ export function Component() {
           subtitle="Una vez asentado, el movimiento no puede editarse ni borrarse."
         >
         <form onSubmit={handleCrear} className="grid gap-2 md:grid-cols-4">
-          <input
-            placeholder="Bien ID *"
+          <SearchableSelect
             value={form.bienId}
-            onChange={(e) => setForm({ ...form, bienId: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            onChange={(val) => setForm({ ...form, bienId: val })}
+            options={bienOptions}
+            placeholder="Bien * (MT equipo, patrimonio o descripción)"
             required
           />
           <select

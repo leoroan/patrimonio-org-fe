@@ -12,6 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
+  formatBienOption,
   formatEstadoActivo,
   getEntityId,
 } from "@/lib/formatters";
@@ -143,20 +144,7 @@ export function Component() {
   );
 
   const bienOptions = useMemo(
-    () =>
-      bienes.data.map((b) => {
-        const id = getEntityId(b);
-        const label =
-          [b.numeroPatrimonio, b.descripcion || b.nombre]
-            .filter(Boolean)
-            .join(" — ") || `Bien #${id}`;
-        const sublabel = b.numeroSerie ? `S/N: ${b.numeroSerie}` : "";
-        return {
-          value: String(id),
-          label,
-          sublabel,
-        };
-      }),
+    () => bienes.data.map(formatBienOption),
     [bienes.data],
   );
 
@@ -811,7 +799,7 @@ export function Component() {
                         placeholder={
                           catalogsLoading
                             ? "Cargando bienes..."
-                            : "Buscar por patrimonio, descripción o serie..."
+                            : "Buscar por MT equipo, patrimonio o descripción..."
                         }
                         disabled={catalogsLoading}
                         required

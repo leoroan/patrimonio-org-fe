@@ -24,6 +24,7 @@ import {
 } from "@/utils/alerts";
 import {
   extractErrorMessage,
+  formatBienOption,
   formatDateValue,
   getEntityId,
 } from "@/lib/formatters";
@@ -32,6 +33,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import SearchableSelect from "@/components/base/SearchableSelect";
 
 const INITIAL_DETALLE = {
   bienId: "",
@@ -60,6 +62,11 @@ export function Component() {
     for (const b of bienes.data) map.set(String(getEntityId(b)), b);
     return map;
   }, [bienes.data]);
+
+  const bienOptions = useMemo(
+    () => bienes.data.map(formatBienOption),
+    [bienes.data],
+  );
 
   const ubicacionMap = useMemo(() => {
     const map = new Map();
@@ -378,13 +385,13 @@ export function Component() {
             onSubmit={handleAgregarDetalle}
             className="grid gap-2 md:grid-cols-4"
           >
-            <input
-              placeholder="Bien ID *"
+            <SearchableSelect
               value={detalleForm.bienId}
-              onChange={(e) =>
-                setDetalleForm({ ...detalleForm, bienId: e.target.value })
+              onChange={(val) =>
+                setDetalleForm({ ...detalleForm, bienId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={bienOptions}
+              placeholder="Bien * (MT equipo, patrimonio o descripción)"
               required
             />
             <select
