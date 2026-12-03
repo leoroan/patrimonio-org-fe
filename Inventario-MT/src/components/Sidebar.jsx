@@ -1,4 +1,5 @@
-// Menú lateral fijo (escritorio): agrupa la navegación protegida según los 5 subdominios del sistema.
+// Menú lateral fijo (escritorio) y cajón deslizable (móvil/tablet): agrupa la navegación protegida según los subdominios del sistema.
+import { useEffect } from "react";
 import { Form, NavLink } from "react-router";
 import { env } from "@/lib/env";
 import { useAuth } from "@/hooks/useAuth";
@@ -103,8 +104,21 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
 ]);
 
-export default function Sidebar() {
+export default function Sidebar({ mobileOpen = false, onClose }) {
   const { isAuthenticated, can } = useAuth();
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        onClose?.();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen, onClose]);
 
   function linkClass({ isActive }) {
     return `flex items-center gap-2 rounded border border-transparent px-3 py-2 text-xs font-medium transition-colors ${
@@ -115,102 +129,132 @@ export default function Sidebar() {
   }
 
   return (
-    <aside
-      aria-label="Navegación lateral"
-      className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-outline bg-surface md:flex"
-    >
-      <div className="flex items-center gap-2 bg-primary px-5 py-4 text-sm font-semibold text-on-primary">
-        <span
+    <>
+      {mobileOpen && (
+        <div
           aria-hidden="true"
-          className="bi bi-building size-5 shrink-0 text-white"
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
         />
-        {env.appName}
-      </div>
+      )}
 
-      <nav
-        className="flex-1 space-y-3 overflow-y-auto px-3 py-3"
-        aria-label="Menú principal"
+      <aside
+        aria-label="Navegación lateral"
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-outline bg-surface transition-transform duration-200 ease-in-out lg:z-20 lg:translate-x-0 ${
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
       >
-        <div className="space-y-1">
-          <NavLink to="/" end className={linkClass}>
-            <span aria-hidden="true" className="bi bi-house-fill shrink-0" />
-            Inicio
-          </NavLink>
-          <NavLink to="/about" className={linkClass}>
+        <div className="flex items-center justify-between gap-2 bg-primary px-5 py-4 text-sm font-semibold text-on-primary">
+          <div className="flex items-center gap-2">
             <span
               aria-hidden="true"
-              className="bi bi-info-circle-fill shrink-0"
+              className="bi bi-building size-5 shrink-0 text-white"
             />
-            Acerca de
-          </NavLink>
+            {env.appName}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar menú"
+            className="flex h-8 w-8 items-center justify-center rounded text-lg leading-none text-on-primary hover:bg-white/15 focus-ring focus-visible:ring-2 focus-visible:ring-white lg:hidden"
+          >
+            &times;
+          </button>
         </div>
 
-        {isAuthenticated ? (
-          <>
-            <div className="space-y-1 border-t border-outline-variant pt-2">
-              <NavLink to="/panel" className={linkClass}>
-                <span aria-hidden="true" className="bi bi-grid-fill shrink-0" />
-                Panel de dominio
-              </NavLink>
-              <NavLink to="/perfil" className={linkClass}>
-                <span
-                  aria-hidden="true"
-                  className="bi bi-person-fill shrink-0"
-                />
-                Perfil
-              </NavLink>
-            </div>
-
-            {SUBDOMAIN_GROUPS.map((group) => {
-              const visibleLinks = group.links.filter((item) =>
-                can(item.permiso),
-              );
-              if (visibleLinks.length === 0) return null;
-
-              return (
-                <div
-                  key={group.label}
-                  className="space-y-1 border-t border-outline-variant pt-2"
-                >
-                  <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                    {group.label}
-                  </p>
-                  {visibleLinks.map((item) => (
-                    <NavLink key={item.to} to={item.to} className={linkClass}>
-                      {item.label}
-                    </NavLink>
-                  ))}
-                </div>
-              );
-            })}
-
-            <div className="border-t border-outline-variant pt-2">
-              <Form method="post" action="/logout">
-                <button
-                  type="submit"
-                  className="w-full rounded border border-outline bg-surface px-3 py-2 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="bi bi-box-arrow-right mr-1.5"
-                  />
-                  Salir
-                </button>
-              </Form>
-            </div>
-          </>
-        ) : (
-          <div className="border-t border-outline-variant pt-2">
-            <NavLink to="/login" className={linkClass}>
+        <nav
+          className="flex-1 space-y-3 overflow-y-auto px-3 py-3"
+          aria-label="Menú principal"
+        >
+          <div className="space-y-1">
+            <NavLink to="/" end className={linkClass} onClick={onClose}>
+              <span aria-hidden="true" className="bi bi-house-fill shrink-0" />
+              Inicio
+            </NavLink>
+            <NavLink to="/about" className={linkClass} onClick={onClose}>
               <span
                 aria-hidden="true"
-                className="bi bi-box-arrow-in-right shrink-0"
+                className="bi bi-info-circle-fill shrink-0"
               />
-              Ingresar
+              Acerca de
             </NavLink>
           </div>
-        )}
-      </nav>
-    </aside>
+
+          {isAuthenticated ? (
+            <>
+              <div className="space-y-1 border-t border-outline-variant pt-2">
+                <NavLink to="/panel" className={linkClass} onClick={onClose}>
+                  <span
+                    aria-hidden="true"
+                    className="bi bi-grid-fill shrink-0"
+                  />
+                  Panel de dominio
+                </NavLink>
+                <NavLink to="/perfil" className={linkClass} onClick={onClose}>
+                  <span
+                    aria-hidden="true"
+                    className="bi bi-person-fill shrink-0"
+                  />
+                  Perfil
+                </NavLink>
+              </div>
+
+              {SUBDOMAIN_GROUPS.map((group) => {
+                const visibleLinks = group.links.filter((item) =>
+                  can(item.permiso),
+                );
+                if (visibleLinks.length === 0) return null;
+
+                return (
+                  <div
+                    key={group.label}
+                    className="space-y-1 border-t border-outline-variant pt-2"
+                  >
+                    <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                      {group.label}
+                    </p>
+                    {visibleLinks.map((item) => (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={linkClass}
+                        onClick={onClose}
+                      >
+                        {item.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                );
+              })}
+
+              <div className="border-t border-outline-variant pt-2">
+                <Form method="post" action="/logout">
+                  <button
+                    type="submit"
+                    className="w-full rounded border border-outline bg-surface px-3 py-2 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="bi bi-box-arrow-right mr-1.5"
+                    />
+                    Salir
+                  </button>
+                </Form>
+              </div>
+            </>
+          ) : (
+            <div className="border-t border-outline-variant pt-2">
+              <NavLink to="/login" className={linkClass} onClick={onClose}>
+                <span
+                  aria-hidden="true"
+                  className="bi bi-box-arrow-in-right shrink-0"
+                />
+                Ingresar
+              </NavLink>
+            </div>
+          )}
+        </nav>
+      </aside>
+    </>
   );
 }
