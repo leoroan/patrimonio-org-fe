@@ -27,9 +27,27 @@ export function formatEstadoActivo(entity) {
   return entity.estado ?? "Registrado";
 }
 
+const TECHNICAL_ERROR_PREFIXES =
+  /^(?:SequelizeValidationError|SequelizeUniqueConstraintError|SequelizeForeignKeyConstraintError|SequelizeDatabaseError|notNull Violation|Validation error)\s*:\s*/i;
+
+function sanitizeErrorMessage(raw) {
+  if (!raw) return "";
+  return String(raw)
+    .split(/\r?\n/)
+    .map((line) => {
+      let cleaned = line.trim();
+      while (TECHNICAL_ERROR_PREFIXES.test(cleaned)) {
+        cleaned = cleaned.replace(TECHNICAL_ERROR_PREFIXES, "").trim();
+      }
+      return cleaned;
+    })
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function extractErrorMessage(error) {
   if (!error) return "";
-  if (typeof error === "string") return error;
+  if (typeof error === "string") return sanitizeErrorMessage(error);
 
   const details = Array.isArray(error?.details)
     ? error.details
@@ -39,14 +57,18 @@ export function extractErrorMessage(error) {
 
   if (details.length > 0) {
     const detailMessages = details
-      .map((d) => (typeof d === "string" ? d : d?.message || d?.field))
+      .map((d) =>
+        sanitizeErrorMessage(typeof d === "string" ? d : d?.message || d?.field),
+      )
       .filter(Boolean);
     if (detailMessages.length > 0) {
       return detailMessages.join(" · ");
     }
   }
 
-  return error?.message || "No se pudo completar la operación.";
+  return (
+    sanitizeErrorMessage(error?.message) || "No se pudo completar la operación."
+  );
 }
 
 export function parsePlainJsonObject(rawText) {

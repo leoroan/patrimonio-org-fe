@@ -1,0 +1,413 @@
+// Gestión de órdenes de compra: alta, edición, cierre y anulación con control de estado VIGENTE.
+import { useState } from "react";
+import { useEmpresa, useOrdenCompra, useProveedor } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  ESTADO_ORDEN_COMPRA,
+  ESTADO_ORDEN_COMPRA_BADGE_CLASSES,
+  ESTADO_ORDEN_COMPRA_LABELS,
+} from "@/domain";
+import {
+  extractErrorMessage,
+  formatDateValue,
+  getEntityId,
+} from "@/lib/formatters";
+import ErrorMessage from "@/components/ErrorMessage";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import PageHeader from "@/components/base/PageHeader";
+import SectionCard from "@/components/base/SectionCard";
+import DataTable from "@/components/base/DataTable";
+import {
+  confirmAction,
+  confirmDelete,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
+
+const INITIAL_FORM = {
+  empresaId: "",
+  proveedorId: "",
+  numero: "",
+  fecha: "",
+  expediente: "",
+  descripcion: "",
+  observaciones: "",
+};
+
+export function Component() {
+  const { can } = useAuth();
+  const ordenes = useOrdenCompra({ autoFetch: true });
+  const empresas = useEmpresa({ autoFetch: true });
+  const proveedores = useProveedor({ autoFetch: true });
+
+  const [editId, setEditId] = useState(null);
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [formError, setFormError] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState("");
+
+  function handleEditar(row) {
+    setEditId(getEntityId(row));
+    setForm({
+      empresaId: String(row.empresaId ?? ""),
+      proveedorId: String(row.proveedorId ?? ""),
+      numero: row.numero ?? "",
+      fecha: row.fecha ? String(row.fecha).slice(0, 10) : "",
+      expediente: row.expediente ?? "",
+      descripcion: row.descripcion ?? "",
+      observaciones: row.observaciones ?? "",
+    });
+    setFormError("");
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setFormError("");
+
+    const numero = form.numero.trim();
+    if (!numero) {
+      setFormError("El número de orden de compra es obligatorio.");
+      return;
+    }
+
+    const payload = {
+      empresaId: Number(form.empresaId) || form.empresaId,
+      proveedorId: Number(form.proveedorId) || form.proveedorId,
+      numero,
+      ...(form.fecha ? { fecha: form.fecha } : {}),
+      ...(form.expediente.trim() ? { expediente: form.expediente.trim() } : {}),
+      ...(form.descripcion.trim()
+        ? { descripcion: form.descripcion.trim() }
+        : {}),
+      ...(form.observaciones.trim()
+        ? { observaciones: form.observaciones.trim() }
+        : {}),
+    };
+
+    try {
+      if (editId) await ordenes.update(editId, payload);
+      else await ordenes.create(payload);
+      showSuccess(
+        editId
+          ? "Orden de compra actualizada correctamente"
+          : "Orden de compra creada correctamente",
+      );
+      setEditId(null);
+      setForm(INITIAL_FORM);
+    } catch (err) {
+      showError("Error al guardar orden de compra", extractErrorMessage(err));
+    }
+  }
+
+  function handleFiltroEstado(estado) {
+    setFiltroEstado(estado);
+    if (!estado) {
+      ordenes.fetchAll().catch(() => {});
+      return;
+    }
+    ordenes.fetchPorEstado(estado).catch(() => {});
+  }
+
+  async function handleCerrar(id) {
+    const ok = await confirmAction({
+      title: "¿Cerrar orden de compra?",
+      text: "Una vez cerrada no podrá editarse ni anularse.",
+      confirmText: "Sí, cerrar",
+      icon: "question",
+    });
+    if (!ok) return;
+    try {
+      await ordenes.cerrar(id);
+      showSuccess("Orden de compra cerrada correctamente");
+    } catch (err) {
+      showError("Error al cerrar orden de compra", extractErrorMessage(err));
+    }
+  }
+
+  async function handleAnular(id) {
+    const ok = await confirmAction({
+      title: "¿Anular orden de compra?",
+      text: "Esta acción marcará la orden como ANULADA y no podrá revertirse.",
+      confirmText: "Sí, anular",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await ordenes.anular(id);
+      showSuccess("Orden de compra anulada correctamente");
+    } catch (err) {
+      showError("Error al anular orden de compra", extractErrorMessage(err));
+    }
+  }
+
+  async function handleEliminar(id) {
+    const ok = await confirmDelete("esta orden de compra");
+    if (!ok) return;
+    try {
+      await ordenes.remove(id);
+      showSuccess("Orden de compra eliminada correctamente");
+    } catch (err) {
+      showError("Error al eliminar orden de compra", extractErrorMessage(err));
+    }
+  }
+
+  function getEmpresaNombre(row) {
+    if (row.empresa?.nombre || row.empresa?.razonSocial) {
+      return row.empresa.nombre || row.empresa.razonSocial;
+    }
+    const found = empresas.data.find(
+      (e) => String(getEntityId(e)) === String(row.empresaId),
+    );
+    return (
+      found?.nombre ||
+      found?.razonSocial ||
+      (row.empresaId ? `#${row.empresaId}` : "—")
+    );
+  }
+
+  function getProveedorNombre(row) {
+    if (row.proveedor?.razonSocial || row.proveedor?.nombreFantasia) {
+      return row.proveedor.razonSocial || row.proveedor.nombreFantasia;
+    }
+    const found = proveedores.data.find(
+      (p) => String(getEntityId(p)) === String(row.proveedorId),
+    );
+    return (
+      found?.razonSocial ||
+      found?.nombreFantasia ||
+      (row.proveedorId ? `#${row.proveedorId}` : "—")
+    );
+  }
+
+  function renderEstadoBadge(row) {
+    const estado = row.estado || "VIGENTE";
+    const classes =
+      ESTADO_ORDEN_COMPRA_BADGE_CLASSES[estado] ||
+      "border border-outline bg-surface-container text-on-surface-variant";
+    const label = ESTADO_ORDEN_COMPRA_LABELS[estado] || estado;
+    return (
+      <span
+        className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${classes}`}
+      >
+        {label}
+      </span>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        subdomain="Compras"
+        title="Órdenes de compra"
+        description="Registro de órdenes de compra institucionales y seguimiento de su estado (VIGENTE, CERRADA o ANULADA)."
+        backTo="/panel"
+        backLabel="Panel de dominio"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => handleFiltroEstado("")}
+              className={`rounded border px-3 py-1.5 text-xs ${
+                filtroEstado === ""
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
+            >
+              Todas
+            </button>
+            {ESTADO_ORDEN_COMPRA.map((estado) => (
+              <button
+                key={estado}
+                type="button"
+                onClick={() => handleFiltroEstado(estado)}
+                className={`rounded border px-3 py-1.5 text-xs ${
+                  filtroEstado === estado
+                    ? "border-primary bg-primary-container font-semibold text-primary"
+                    : "border-outline bg-surface"
+                }`}
+              >
+                {ESTADO_ORDEN_COMPRA_LABELS[estado]}
+              </button>
+            ))}
+          </>
+        }
+      />
+
+      <ErrorMessage message={formError || extractErrorMessage(ordenes.error)} />
+      {ordenes.loading && (
+        <LoadingSpinner label="Consultando órdenes de compra..." />
+      )}
+
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={
+            editId
+              ? `Editar orden de compra #${editId}`
+              : "Nueva orden de compra"
+          }
+        >
+          <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
+            <select
+              value={form.empresaId}
+              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            >
+              <option value="">Empresa *</option>
+              {empresas.data.map((emp) => {
+                const eId = getEntityId(emp);
+                return (
+                  <option key={eId} value={eId}>
+                    {emp.nombre || emp.razonSocial || `#${eId}`}
+                  </option>
+                );
+              })}
+            </select>
+            <select
+              value={form.proveedorId}
+              onChange={(e) =>
+                setForm({ ...form, proveedorId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            >
+              <option value="">Proveedor *</option>
+              {proveedores.data.map((prov) => {
+                const pId = getEntityId(prov);
+                return (
+                  <option key={pId} value={pId}>
+                    {prov.razonSocial || prov.nombreFantasia || `#${pId}`}
+                  </option>
+                );
+              })}
+            </select>
+            <input
+              placeholder="Número *"
+              value={form.numero}
+              onChange={(e) => setForm({ ...form, numero: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              type="date"
+              value={form.fecha}
+              onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <input
+              placeholder="Expediente"
+              value={form.expediente}
+              onChange={(e) => setForm({ ...form, expediente: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <input
+              placeholder="Descripción"
+              value={form.descripcion}
+              onChange={(e) =>
+                setForm({ ...form, descripcion: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-3"
+            />
+            <input
+              placeholder="Observaciones"
+              value={form.observaciones}
+              onChange={(e) =>
+                setForm({ ...form, observaciones: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-4"
+            />
+            <div className="flex gap-2 md:col-span-4">
+              <button
+                type="submit"
+                disabled={ordenes.mutating || ordenes.loading}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+              >
+                {editId ? "Guardar cambios" : "Crear orden de compra"}
+              </button>
+              {editId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditId(null);
+                    setForm(INITIAL_FORM);
+                    setFormError("");
+                  }}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+        </SectionCard>
+      )}
+
+      <SectionCard title="Listado de órdenes de compra">
+        <DataTable
+          columns={[
+            { key: "id", label: "ID", render: (r) => getEntityId(r) },
+            { key: "numero", label: "Número" },
+            {
+              key: "fecha",
+              label: "Fecha",
+              render: (r) => (r.fecha ? formatDateValue(r.fecha) : "—"),
+            },
+            { key: "empresa", label: "Empresa", render: getEmpresaNombre },
+            { key: "proveedor", label: "Proveedor", render: getProveedorNombre },
+            {
+              key: "expediente",
+              label: "Expediente",
+              render: (r) => r.expediente || "—",
+            },
+            { key: "estado", label: "Estado", render: renderEstadoBadge },
+          ]}
+          rows={ordenes.data}
+          renderActions={(r) => {
+            const id = getEntityId(r);
+            const esVigente = r.estado === "VIGENTE";
+            if (!esVigente) return null;
+
+            return (
+              <>
+                {can("editar") && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleEditar(r)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCerrar(id)}
+                      className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                    >
+                      Cerrar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAnular(id)}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Anular
+                    </button>
+                  </>
+                )}
+                {can("borrar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminar(id)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
+                )}
+              </>
+            );
+          }}
+        />
+      </SectionCard>
+    </div>
+  );
+}

@@ -215,7 +215,7 @@ export function Component() {
         }
       >
         {reg && (
-          <dl className="grid gap-3 text-xs md:grid-cols-4">
+          <dl className="grid gap-3 text-xs md:grid-cols-3">
             <div>
               <dt className="text-on-surface-variant">Número</dt>
               <dd className="font-medium">{reg.numero || "—"}</dd>
@@ -231,6 +231,17 @@ export function Component() {
               <dd className="font-medium">
                 {reg.empleadoEmisorId ?? "—"} / {reg.empleadoReceptorId ?? "—"}
               </dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Orden de compra</dt>
+              <dd className="font-medium">
+                {reg.ordenCompra?.numero ||
+                  (reg.ordenCompraId ? `#${reg.ordenCompraId}` : "—")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Remito proveedor</dt>
+              <dd className="font-medium">{reg.remitoProveedor || "—"}</dd>
             </div>
             <div>
               <dt className="text-on-surface-variant">Observaciones</dt>

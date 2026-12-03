@@ -8,6 +8,11 @@ export const categoriaBienService = Object.freeze({
   ...createCrudService(RESOURCE_PATH, { paranoid: true }),
   getActivas: (params = {}, options = {}) =>
     api.get(`${RESOURCE_PATH}/activas${serializeParams(params)}`, options),
+  getPorNaturaleza: (naturaleza, params = {}, options = {}) =>
+    api.get(
+      `${RESOURCE_PATH}/naturaleza/${encodeURIComponent(naturaleza)}${serializeParams(params)}`,
+      options,
+    ),
   getEstructura: (id, options = {}) =>
     api.get(`${RESOURCE_PATH}/${encodeURIComponent(id)}/estructura`, options),
   getDependencias: (id, options = {}) =>

@@ -32,6 +32,26 @@ export const TIPOS_OPERACION_PATRIMONIAL = Object.freeze([
   "BAJA",
 ]);
 
+export const TIPOS_OPERACION_PATRIMONIAL_LABELS = Object.freeze({
+  ALTA: "Alta",
+  ASIGNACION: "Asignación",
+  DEVOLUCION: "Devolución",
+  TRASLADO: "Traslado",
+  CAMBIO_ESTADO: "Cambio de estado",
+  BAJA: "Baja",
+});
+
+export const TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES = Object.freeze({
+  ALTA: "border border-primary/30 bg-primary-container text-primary",
+  ASIGNACION: "border border-secondary/30 bg-secondary/10 text-secondary",
+  DEVOLUCION: "border border-tertiary/30 bg-tertiary/10 text-tertiary",
+  TRASLADO:
+    "border border-outline bg-surface-container text-on-surface-variant",
+  CAMBIO_ESTADO:
+    "border border-outline bg-surface-container-high text-on-surface",
+  BAJA: "border border-error/30 bg-error/10 text-error",
+});
+
 export const ESTADOS_REPARACION = Object.freeze([
   "PENDIENTE",
   "EN_CURSO",
@@ -44,6 +64,203 @@ export const TIPOS_DESTINATARIO_ASIGNACION = Object.freeze([
   "OFICINA",
   "DIRECCION",
 ]);
+
+export const NATURALEZA_CATEGORIA = Object.freeze([
+  "PATRIMONIAL",
+  "CONSUMIBLE",
+  "MIXTA",
+]);
+
+export const NATURALEZA_CATEGORIA_LABELS = Object.freeze({
+  PATRIMONIAL: "Patrimonial",
+  CONSUMIBLE: "Consumible",
+  MIXTA: "Mixta",
+});
+
+export const NATURALEZA_CATEGORIA_OPTIONS = Object.freeze(
+  NATURALEZA_CATEGORIA.map((value) =>
+    Object.freeze({
+      value,
+      label: NATURALEZA_CATEGORIA_LABELS[value],
+    }),
+  ),
+);
+
+export const ESTADO_ORDEN_COMPRA = Object.freeze([
+  "VIGENTE",
+  "CERRADA",
+  "ANULADA",
+]);
+
+export const ESTADO_ORDEN_COMPRA_LABELS = Object.freeze({
+  VIGENTE: "Vigente",
+  CERRADA: "Cerrada",
+  ANULADA: "Anulada",
+});
+
+export const ESTADO_ORDEN_COMPRA_BADGE_CLASSES = Object.freeze({
+  VIGENTE: "border border-primary/30 bg-primary-container text-primary",
+  CERRADA:
+    "border border-outline bg-surface-container text-on-surface-variant",
+  ANULADA: "border border-error/30 bg-error/10 text-error",
+});
+
+export const TIPO_INSUMO = Object.freeze([
+  "GENERAL",
+  "TONER_CARTUCHO",
+  "LIBRERIA",
+  "MERCHANDISING",
+  "ACCESORIO_CONSUMIBLE",
+]);
+
+export const TIPO_INSUMO_LABELS = Object.freeze({
+  GENERAL: "General",
+  TONER_CARTUCHO: "Tóner / Cartucho",
+  LIBRERIA: "Librería",
+  MERCHANDISING: "Merchandising",
+  ACCESORIO_CONSUMIBLE: "Accesorio consumible",
+});
+
+export const TIPO_INSUMO_OPTIONS = Object.freeze(
+  TIPO_INSUMO.map((value) =>
+    Object.freeze({
+      value,
+      label: TIPO_INSUMO_LABELS[value],
+    }),
+  ),
+);
+
+export const TIPO_INSUMO_BADGE_CLASSES = Object.freeze({
+  GENERAL:
+    "border border-outline bg-surface-container text-on-surface-variant",
+  TONER_CARTUCHO:
+    "border border-primary/30 bg-primary-container text-primary",
+  LIBRERIA: "border border-secondary/30 bg-secondary/10 text-secondary",
+  MERCHANDISING: "border border-tertiary/30 bg-tertiary/10 text-tertiary",
+  ACCESORIO_CONSUMIBLE:
+    "border border-outline bg-surface-container-high text-on-surface",
+});
+
+export const TIPO_IMPRESION = Object.freeze(["BN", "COLOR", "AMBOS"]);
+
+export const TIPO_IMPRESION_LABELS = Object.freeze({
+  BN: "Blanco y negro",
+  COLOR: "Color",
+  AMBOS: "Ambos",
+});
+
+export const TIPO_IMPRESION_OPTIONS = Object.freeze(
+  TIPO_IMPRESION.map((value) =>
+    Object.freeze({
+      value,
+      label: TIPO_IMPRESION_LABELS[value],
+    }),
+  ),
+);
+
+export const TIPO_IMPRESION_BADGE_CLASSES = Object.freeze({
+  BN: "border border-outline bg-surface-container text-on-surface",
+  COLOR: "border border-primary/30 bg-primary-container text-primary",
+  AMBOS: "border border-secondary/30 bg-secondary/10 text-secondary",
+});
+
+export const TIPO_OPERACION_REMITO_INSUMO = Object.freeze([
+  "INGRESO",
+  "ENTREGA",
+  "TRASLADO",
+  "DEVOLUCION",
+  "BAJA",
+]);
+
+export const TIPO_OPERACION_REMITO_INSUMO_LABELS = Object.freeze({
+  INGRESO: "Ingreso",
+  ENTREGA: "Entrega",
+  TRASLADO: "Traslado",
+  DEVOLUCION: "Devolución",
+  BAJA: "Baja",
+});
+
+export const TIPO_OPERACION_REMITO_INSUMO_OPTIONS = Object.freeze(
+  TIPO_OPERACION_REMITO_INSUMO.map((value) =>
+    Object.freeze({
+      value,
+      label: TIPO_OPERACION_REMITO_INSUMO_LABELS[value],
+    }),
+  ),
+);
+
+export const TIPO_OPERACION_REMITO_INSUMO_BADGE_CLASSES = Object.freeze({
+  INGRESO: "border border-primary/30 bg-primary-container text-primary",
+  ENTREGA: "border border-secondary/30 bg-secondary/10 text-secondary",
+  TRASLADO:
+    "border border-outline bg-surface-container text-on-surface-variant",
+  DEVOLUCION: "border border-tertiary/30 bg-tertiary/10 text-tertiary",
+  BAJA: "border border-error/30 bg-error/10 text-error",
+});
+
+export const TIPO_MOVIMIENTO_INSUMO = Object.freeze([
+  "INGRESO",
+  "ENTREGA",
+  "TRASLADO",
+  "DEVOLUCION",
+  "BAJA",
+  "AJUSTE_POSITIVO",
+  "AJUSTE_NEGATIVO",
+]);
+
+export const TIPO_MOVIMIENTO_INSUMO_LABELS = Object.freeze({
+  INGRESO: "Ingreso",
+  ENTREGA: "Entrega",
+  TRASLADO: "Traslado",
+  DEVOLUCION: "Devolución",
+  BAJA: "Baja",
+  AJUSTE_POSITIVO: "Ajuste positivo",
+  AJUSTE_NEGATIVO: "Ajuste negativo",
+});
+
+export const TIPO_MOVIMIENTO_INSUMO_OPTIONS = Object.freeze(
+  TIPO_MOVIMIENTO_INSUMO.map((value) =>
+    Object.freeze({
+      value,
+      label: TIPO_MOVIMIENTO_INSUMO_LABELS[value],
+    }),
+  ),
+);
+
+export const TIPO_MOVIMIENTO_INSUMO_BADGE_CLASSES = Object.freeze({
+  INGRESO: "border border-primary/30 bg-primary-container text-primary",
+  ENTREGA: "border border-secondary/30 bg-secondary/10 text-secondary",
+  TRASLADO:
+    "border border-outline bg-surface-container text-on-surface-variant",
+  DEVOLUCION: "border border-tertiary/30 bg-tertiary/10 text-tertiary",
+  BAJA: "border border-error/30 bg-error/10 text-error",
+  AJUSTE_POSITIVO: "border border-primary/30 bg-primary-container text-primary",
+  AJUSTE_NEGATIVO: "border border-error/30 bg-error/10 text-error",
+});
+
+export const TIPO_AJUSTE_STOCK = Object.freeze([
+  "AJUSTE_POSITIVO",
+  "AJUSTE_NEGATIVO",
+]);
+
+export const TIPO_AJUSTE_STOCK_LABELS = Object.freeze({
+  AJUSTE_POSITIVO: "Ajuste positivo (+)",
+  AJUSTE_NEGATIVO: "Ajuste negativo (-)",
+});
+
+export const TIPO_AJUSTE_STOCK_OPTIONS = Object.freeze(
+  TIPO_AJUSTE_STOCK.map((value) =>
+    Object.freeze({
+      value,
+      label: TIPO_AJUSTE_STOCK_LABELS[value],
+    }),
+  ),
+);
+
+export const TIPO_AJUSTE_STOCK_BADGE_CLASSES = Object.freeze({
+  AJUSTE_POSITIVO: "border border-primary/30 bg-primary-container text-primary",
+  AJUSTE_NEGATIVO: "border border-error/30 bg-error/10 text-error",
+});
 
 // Agrupación de los 26 recursos del sistema por subdominio funcional.
 export const SUBDOMINIOS = Object.freeze({

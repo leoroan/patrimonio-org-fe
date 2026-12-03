@@ -1,18 +1,25 @@
 // Ficha 360° de bien patrimonial: estado, asignaciones XOR, autorizaciones, componentes, reparaciones, línea móvil e historial.
-import { useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router";
 import {
   useAsignacion,
   useAutorizacionUso,
   useBien,
+  useCategoriaBien,
   useComponenteBien,
   useDireccion,
   useEmpleado,
   useLineaMovilBien,
+  useMarca,
+  useModelo,
   useMovimientoBien,
   useOficina,
+  useOrdenCompra,
+  useProveedor,
   useReparacionBien,
+  useUbicacion,
 } from "@/hooks";
+import { bienService } from "@/services/inventario/bienService";
 import { useAuth } from "@/hooks/useAuth";
 import {
   esJerarquiaValida,
@@ -20,6 +27,8 @@ import {
   tieneContactoLineaMovil,
   tieneUnicoDestinatario,
   TIPOS_DESTINATARIO_ASIGNACION,
+  TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES,
+  TIPOS_OPERACION_PATRIMONIAL_LABELS,
   TRANSICIONES_ESTADO_BIEN,
 } from "@/domain";
 import {
@@ -34,8 +43,133 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
-import JsonPreview from "@/components/base/JsonPreview";
+import KeyValueEditor from "@/components/base/KeyValueEditor";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import { confirmAction, showSuccess, showError } from "../../utils/alerts";
+
+const ENVELOPE_KEYS = new Set([
+  "status",
+  "success",
+  "requester",
+  "message",
+  "error",
+  "errors",
+  "meta",
+  "code",
+  "timestamp",
+  "payload",
+]);
+
+const BIEN_DEP_LABELS = {
+  asignaciones: "Asignaciones",
+  autorizaciones: "Autorizaciones de uso",
+  autorizacionesUso: "Autorizaciones de uso",
+  componentes: "Componentes instalados",
+  componentesPadre: "Componentes instalados",
+  componentesHijo: "Instalado como componente en",
+  reparaciones: "Reparaciones",
+  lineasMoviles: "Líneas móviles",
+  movimientos: "Movimientos registrados",
+  remitos: "Remitos asociados",
+  insumos: "Insumos compatibles",
+  total: "Total de dependencias",
+  totalDependencias: "Total de dependencias",
+  puedeEliminar: "Puede eliminarse",
+};
+
+const BIEN_DEP_LINKS = {
+  asignaciones: { to: "/inventario/operaciones", label: "Ver operaciones" },
+  movimientos: { to: "/trazabilidad/movimientos", label: "Ver movimientos" },
+  remitos: { to: "/trazabilidad/remitos", label: "Ver remitos" },
+  reparaciones: { to: "/inventario/operaciones", label: "Ver operaciones" },
+  insumos: { to: "/inventario/insumos", label: "Ver insumos" },
+};
+
+function unwrapEnvelope(raw) {
+  let value = raw;
+  for (
+    let i = 0;
+    i < 4 && value && typeof value === "object" && !Array.isArray(value);
+    i += 1
+  ) {
+    if (Object.prototype.hasOwnProperty.call(value, "payload")) {
+      value = value.payload;
+    } else if (
+      Object.prototype.hasOwnProperty.call(value, "data") &&
+      (Object.prototype.hasOwnProperty.call(value, "status") ||
+        Object.prototype.hasOwnProperty.call(value, "requester"))
+    ) {
+      value = value.data;
+    } else {
+      break;
+    }
+  }
+  return value;
+}
+
+function parseAtributosEspecificos(raw) {
+  if (!raw) return null;
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    return Object.keys(raw).length > 0 ? raw : null;
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return Object.keys(parsed).length > 0 ? parsed : null;
+      }
+      return { notas: raw.trim() };
+    } catch {
+      return { notas: raw.trim() };
+    }
+  }
+  return null;
+}
+
+function formatKeyLabel(key) {
+  return (
+    BIEN_DEP_LABELS[key] ||
+    String(key)
+      .replace(/([A-Z])/g, " $1")
+      .replace(/[_-]+/g, " ")
+      .replace(/^./, (c) => c.toUpperCase())
+      .trim()
+  );
+}
+
+function formatReadableValue(val) {
+  if (val === null || val === undefined || val === "") return "—";
+  if (typeof val === "boolean") return val ? "Sí" : "No";
+  if (typeof val === "string" || typeof val === "number") return String(val);
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "Ninguno";
+    return val
+      .map((item) =>
+        typeof item === "object" && item
+          ? item.nombre ||
+            item.descripcion ||
+            item.numeroPatrimonio ||
+            item.codigo ||
+            `#${getEntityId(item)}`
+          : String(item),
+      )
+      .join(", ");
+  }
+  if (typeof val === "object") {
+    return (
+      val.nombre ||
+      val.descripcion ||
+      val.numeroPatrimonio ||
+      val.codigo ||
+      Object.entries(val)
+        .filter(([k, v]) => !ENVELOPE_KEYS.has(k) && v !== null && v !== undefined)
+        .map(([k, v]) => `${formatKeyLabel(k)}: ${formatReadableValue(v)}`)
+        .join(" · ") ||
+      "—"
+    );
+  }
+  return String(val);
+}
 
 export function Component() {
   const { can } = useAuth();
@@ -52,9 +186,34 @@ export function Component() {
   const empleados = useEmpleado({ autoFetch: true });
   const oficinas = useOficina({ autoFetch: true });
   const direcciones = useDireccion({ autoFetch: true });
+  const proveedores = useProveedor({ autoFetch: true });
+  const categorias = useCategoriaBien({ autoFetch: true });
+  const ubicaciones = useUbicacion({ autoFetch: true });
+  const marcas = useMarca({ autoFetch: true });
+  const modelos = useModelo({ autoFetch: true });
+  const ordenesCompra = useOrdenCompra({ autoFetch: true });
 
   const [activeTab, setActiveTab] = useState("ficha");
   const [formError, setFormError] = useState("");
+  const [insumosCompatibles, setInsumosCompatibles] = useState([]);
+  const [insumosLoading, setInsumosLoading] = useState(false);
+  const [insumosError, setInsumosError] = useState(null);
+
+  const [editingBien, setEditingBien] = useState(false);
+  const [editForm, setEditForm] = useState({
+    numeroPatrimonio: "",
+    mtEquipo: "",
+    descripcion: "",
+    marcaId: "",
+    modeloId: "",
+    numeroSerie: "",
+    categoriaGeneralId: "",
+    categoriaBienId: "",
+    ubicacionId: "",
+    ordenCompraId: "",
+    remitoProveedor: "",
+    atributosEspecificos: undefined,
+  });
 
   const [nuevoEstado, setNuevoEstado] = useState("");
   const [motivoBaja, setMotivoBaja] = useState("");
@@ -80,6 +239,7 @@ export function Component() {
 
   const [repForm, setRepForm] = useState({
     motivo: "",
+    proveedorId: "",
     proveedor: "",
     tecnicoId: "",
   });
@@ -111,6 +271,35 @@ export function Component() {
     fetchRepBien(id).catch(() => {});
     fetchLineasAll({ bienId: id }).catch(() => {});
     fetchMovBien(id).catch(() => {});
+
+    let cancelled = false;
+    setInsumosLoading(true);
+    setInsumosError(null);
+    bienService
+      .getInsumosCompatibles(id)
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.data)
+            ? res.data
+            : Array.isArray(res?.insumos)
+              ? res.insumos
+              : [];
+        setInsumosCompatibles(list);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setInsumosCompatibles([]);
+        setInsumosError(err);
+      })
+      .finally(() => {
+        if (!cancelled) setInsumosLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     id,
     fetchOne,
@@ -125,9 +314,268 @@ export function Component() {
     fetchMovBien,
   ]);
 
-  const reg = bien.item;
+  const reg = useMemo(() => unwrapEnvelope(bien.item), [bien.item]);
+  const estructuraData = useMemo(
+    () => unwrapEnvelope(bien.estructura),
+    [bien.estructura],
+  );
+  const dependenciasData = useMemo(
+    () => unwrapEnvelope(bien.dependencias),
+    [bien.dependencias],
+  );
   const estadoActual = reg?.estado ?? "DISPONIBLE";
   const transicionesPermitidas = TRANSICIONES_ESTADO_BIEN[estadoActual] ?? [];
+
+  const categoriaMap = useMemo(() => {
+    const map = new Map();
+    for (const c of categorias.data) map.set(String(getEntityId(c)), c);
+    return map;
+  }, [categorias.data]);
+
+  const marcaMap = useMemo(() => {
+    const map = new Map();
+    for (const m of marcas.data) map.set(String(getEntityId(m)), m);
+    return map;
+  }, [marcas.data]);
+
+  const modeloMap = useMemo(() => {
+    const map = new Map();
+    for (const m of modelos.data) map.set(String(getEntityId(m)), m);
+    return map;
+  }, [modelos.data]);
+
+  const ubicacionMap = useMemo(() => {
+    const map = new Map();
+    for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
+    return map;
+  }, [ubicaciones.data]);
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const e of empleados.data) map.set(String(getEntityId(e)), e);
+    return map;
+  }, [empleados.data]);
+
+  const oficinaMap = useMemo(() => {
+    const map = new Map();
+    for (const o of oficinas.data) map.set(String(getEntityId(o)), o);
+    return map;
+  }, [oficinas.data]);
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const d of direcciones.data) map.set(String(getEntityId(d)), d);
+    return map;
+  }, [direcciones.data]);
+
+  const categoriaActual = useMemo(() => {
+    if (!reg) return null;
+    const cat =
+      reg.categoriaBien ||
+      categoriaMap.get(String(reg.categoriaBienId ?? ""));
+    if (!cat) return null;
+    const padre = cat.categoriaPadreId
+      ? categoriaMap.get(String(cat.categoriaPadreId))
+      : null;
+    return { cat, padre };
+  }, [reg, categoriaMap]);
+
+  const marcaNombre = useMemo(() => {
+    if (!reg) return null;
+    return (
+      reg.marca?.nombre ||
+      (typeof reg.marca === "string" ? reg.marca : null) ||
+      marcaMap.get(String(reg.marcaId ?? ""))?.nombre ||
+      null
+    );
+  }, [reg, marcaMap]);
+
+  const modeloNombre = useMemo(() => {
+    if (!reg) return null;
+    return (
+      reg.modelo?.nombre ||
+      (typeof reg.modelo === "string" ? reg.modelo : null) ||
+      modeloMap.get(String(reg.modeloId ?? ""))?.nombre ||
+      null
+    );
+  }, [reg, modeloMap]);
+
+  const ubicacionActual = useMemo(() => {
+    if (!reg) return null;
+    return (
+      reg.ubicacion ||
+      ubicacionMap.get(String(reg.ubicacionId ?? "")) ||
+      null
+    );
+  }, [reg, ubicacionMap]);
+
+  const asignacionVigente = useMemo(() => {
+    const active = asignaciones.data.find((a) => !a.fechaHasta);
+    if (!active) return null;
+    if (active.empleadoId) {
+      const emp =
+        active.empleado || empleadoMap.get(String(active.empleadoId));
+      return {
+        label: emp
+          ? `${emp.apellido}, ${emp.nombre}`
+          : `Empleado #${active.empleadoId}`,
+        tipo: "Empleado",
+        to: `/organizacion/empleados`,
+      };
+    }
+    if (active.oficinaId) {
+      const ofi = active.oficina || oficinaMap.get(String(active.oficinaId));
+      return {
+        label: ofi?.nombre || `Oficina #${active.oficinaId}`,
+        tipo: "Oficina",
+        to: `/organizacion/oficinas`,
+      };
+    }
+    if (active.direccionId) {
+      const dir =
+        active.direccion || direccionMap.get(String(active.direccionId));
+      return {
+        label: dir?.nombre || `Dirección #${active.direccionId}`,
+        tipo: "Dirección",
+        to: `/organizacion/direcciones`,
+      };
+    }
+    return null;
+  }, [asignaciones.data, empleadoMap, oficinaMap, direccionMap]);
+
+  const atributosObj = useMemo(
+    () => parseAtributosEspecificos(reg?.atributosEspecificos),
+    [reg],
+  );
+
+  const categoriasGeneralesOptions = useMemo(
+    () =>
+      categorias.data
+        .filter((c) => !c.categoriaPadreId)
+        .map((c) => ({
+          value: String(getEntityId(c)),
+          label: c.nombre || `Categoría #${getEntityId(c)}`,
+          sublabel: [c.codigo, c.descripcion].filter(Boolean).join(" · "),
+        })),
+    [categorias.data],
+  );
+
+  const subcategoriasOptions = useMemo(() => {
+    if (!editForm.categoriaGeneralId) return [];
+    return categorias.data
+      .filter(
+        (c) =>
+          String(c.categoriaPadreId ?? "") ===
+          String(editForm.categoriaGeneralId),
+      )
+      .map((c) => ({
+        value: String(getEntityId(c)),
+        label: c.nombre || `Subcategoría #${getEntityId(c)}`,
+        sublabel: [c.codigo, c.descripcion].filter(Boolean).join(" · "),
+      }));
+  }, [categorias.data, editForm.categoriaGeneralId]);
+
+  const ubicacionesOptions = useMemo(
+    () =>
+      ubicaciones.data.map((u) => {
+        const uId = getEntityId(u);
+        return {
+          value: String(uId),
+          label: u.nombre || `Ubicación #${uId}`,
+          sublabel: [
+            u.tipo,
+            u.codigo,
+            u.oficina?.nombre,
+            u.edificio?.nombre,
+            `#${uId}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ubicaciones.data],
+  );
+
+  const modelosFiltrados = useMemo(() => {
+    if (!editForm.marcaId) return modelos.data;
+    return modelos.data.filter(
+      (m) => Number(m.marcaId) === Number(editForm.marcaId),
+    );
+  }, [modelos.data, editForm.marcaId]);
+
+  function handleOpenEdit() {
+    if (!reg) return;
+    const catId = String(reg.categoriaBienId ?? reg.categoriaBien?.id ?? "");
+    const catObj = categoriaMap.get(catId) || reg.categoriaBien;
+    const parentCatId = catObj?.categoriaPadreId
+      ? String(catObj.categoriaPadreId)
+      : catObj && !catObj.categoriaPadreId
+        ? catId
+        : "";
+    setEditForm({
+      numeroPatrimonio: reg.numeroPatrimonio ?? "",
+      mtEquipo: reg.mtEquipo ?? "",
+      descripcion: reg.descripcion ?? reg.nombre ?? "",
+      marcaId: String(reg.marcaId ?? reg.marca?.id ?? ""),
+      modeloId: String(reg.modeloId ?? reg.modelo?.id ?? ""),
+      numeroSerie: reg.numeroSerie ?? "",
+      categoriaGeneralId: parentCatId,
+      categoriaBienId: catObj?.categoriaPadreId ? catId : "",
+      ubicacionId: String(reg.ubicacionId ?? reg.ubicacion?.id ?? ""),
+      ordenCompraId: String(reg.ordenCompraId ?? reg.ordenCompra?.id ?? ""),
+      remitoProveedor: reg.remitoProveedor ?? "",
+      atributosEspecificos: parseAtributosEspecificos(reg.atributosEspecificos) ?? undefined,
+    });
+    setEditingBien(true);
+    setFormError("");
+  }
+
+  async function handleGuardarEdicion(event) {
+    event.preventDefault();
+    setFormError("");
+    if (!editForm.ubicacionId) {
+      setFormError("La ubicación actual del bien es obligatoria.");
+      return;
+    }
+    const atributosEspecificos =
+      editForm.atributosEspecificos &&
+      typeof editForm.atributosEspecificos === "object" &&
+      Object.keys(editForm.atributosEspecificos).length > 0
+        ? editForm.atributosEspecificos
+        : undefined;
+
+    const payload = {
+      numeroPatrimonio: editForm.numeroPatrimonio.trim(),
+      descripcion: editForm.descripcion.trim(),
+      ...(editForm.mtEquipo.trim() ? { mtEquipo: editForm.mtEquipo.trim() } : {}),
+      marcaId: editForm.marcaId ? Number(editForm.marcaId) : null,
+      modeloId: editForm.modeloId ? Number(editForm.modeloId) : null,
+      ...(editForm.numeroSerie.trim()
+        ? { numeroSerie: editForm.numeroSerie.trim() }
+        : {}),
+      categoriaBienId:
+        Number(editForm.categoriaBienId) || editForm.categoriaBienId,
+      ubicacionId: Number(editForm.ubicacionId) || editForm.ubicacionId,
+      ordenCompraId: editForm.ordenCompraId
+        ? Number(editForm.ordenCompraId)
+        : null,
+      remitoProveedor: editForm.remitoProveedor.trim() || null,
+      ...(atributosEspecificos !== undefined ? { atributosEspecificos } : {}),
+    };
+
+    try {
+      await bien.update(id, payload);
+      showSuccess("Bien actualizado correctamente");
+      setEditingBien(false);
+      await Promise.allSettled([
+        fetchOne(id),
+        fetchEstructura(id),
+        fetchDependencias(id),
+      ]);
+    } catch (err) {
+      showError("Error al actualizar bien", extractErrorMessage(err));
+    }
+  }
 
   const autorizacionesBien = autorizaciones.data.filter(
     (a) => !a.bienId || String(a.bienId) === String(id),
@@ -310,6 +758,11 @@ export function Component() {
       count: lineasBien.length,
     },
     {
+      key: "insumos",
+      label: "Insumos compatibles",
+      count: insumosCompatibles.length,
+    },
+    {
       key: "movimientos",
       label: "Historial de movimientos",
       count: movimientos.data.length,
@@ -357,90 +810,615 @@ export function Component() {
                 ? "El estado BAJA es terminal y no admite nuevas transiciones."
                 : `Transiciones permitidas: ${transicionesPermitidas.join(", ")}`
             }
+            actions={
+              can("editar") && reg ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    editingBien ? setEditingBien(false) : handleOpenEdit()
+                  }
+                  className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary"
+                >
+                  {editingBien ? "Cancelar edición" : "Editar bien"}
+                </button>
+              ) : null
+            }
           >
             {reg && (
-              <dl className="grid gap-3 text-xs md:grid-cols-4">
+              <dl className="grid gap-3 text-xs md:grid-cols-3">
                 <div>
-                  <dt className="text-on-surface-variant">N.º Patrimonio</dt>
+                  <dt className="text-on-surface-variant">Código patrimonial</dt>
                   <dd className="font-medium">{reg.numeroPatrimonio || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-on-surface-variant">MT Equipo</dt>
+                  <dd className="font-medium">{reg.mtEquipo || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-on-surface-variant">Número de serie</dt>
+                  <dd className="font-medium">{reg.numeroSerie || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-on-surface-variant">
+                    Categoría / Subcategoría
+                  </dt>
+                  <dd className="font-medium">
+                    {categoriaActual
+                      ? [categoriaActual.padre?.nombre, categoriaActual.cat?.nombre]
+                          .filter(Boolean)
+                          .join(" → ")
+                      : reg.categoriaBienId
+                        ? `Categoría #${reg.categoriaBienId}`
+                        : "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-on-surface-variant">Marca / Modelo</dt>
                   <dd className="font-medium">
-                    {[reg.marca, reg.modelo].filter(Boolean).join(" / ") || "—"}
+                    {[marcaNombre, modeloNombre].filter(Boolean).join(" / ") ||
+                      "—"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-on-surface-variant">Serie</dt>
-                  <dd className="font-medium">{reg.numeroSerie || "—"}</dd>
+                  <dt className="text-on-surface-variant">Ubicación actual</dt>
+                  <dd className="font-medium">
+                    {ubicacionActual
+                      ? `${ubicacionActual.nombre}${ubicacionActual.tipo ? ` (${ubicacionActual.tipo})` : ""}`
+                      : reg.ubicacionId
+                        ? `Ubicación #${reg.ubicacionId}`
+                        : "—"}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-on-surface-variant">Ubicación ID</dt>
-                  <dd className="font-medium">{reg.ubicacionId ?? "—"}</dd>
+                  <dt className="text-on-surface-variant">Fecha de alta</dt>
+                  <dd className="font-medium">
+                    {formatDateValue(
+                      reg.createdAt ?? reg.fechaAlta ?? reg.fechaCreacion,
+                    )}
+                  </dd>
                 </div>
+                <div>
+                  <dt className="text-on-surface-variant">Orden de compra</dt>
+                  <dd className="font-medium">
+                    {reg.ordenCompra?.numero ||
+                      (reg.ordenCompraId ? `#${reg.ordenCompraId}` : "—")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-on-surface-variant">Remito proveedor</dt>
+                  <dd className="font-medium">{reg.remitoProveedor || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-on-surface-variant">
+                    Responsable / Asignación vigente
+                  </dt>
+                  <dd className="font-medium">
+                    {asignacionVigente ? (
+                      <Link
+                        to={asignacionVigente.to}
+                        className="text-primary hover:underline"
+                      >
+                        {asignacionVigente.tipo}: {asignacionVigente.label}
+                      </Link>
+                    ) : (
+                      "Sin asignación vigente"
+                    )}
+                  </dd>
+                </div>
+                {reg.observaciones && (
+                  <div className="md:col-span-2">
+                    <dt className="text-on-surface-variant">Observaciones</dt>
+                    <dd className="font-medium">{reg.observaciones}</dd>
+                  </div>
+                )}
               </dl>
             )}
 
-            {transicionesPermitidas.length > 0 && (can("editar") || can("borrar")) && (
-              <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-2">
-                {can("editar") && (
-                  <form onSubmit={handleCambiarEstado} className="flex gap-2">
-                  <select
-                    value={nuevoEstado}
-                    onChange={(e) => setNuevoEstado(e.target.value)}
-                    className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-                    required
-                  >
-                    <option value="">Cambiar a estado...</option>
-                    {transicionesPermitidas.map((est) => (
-                      <option key={est} value={est}>
-                        {est}
+            {editingBien && can("editar") && (
+              <form
+                onSubmit={handleGuardarEdicion}
+                className="grid gap-3 border-t border-outline-variant pt-4 md:grid-cols-4"
+              >
+                <div className="md:col-span-4">
+                  <h4 className="text-xs font-semibold text-on-surface">
+                    Editar datos del bien
+                  </h4>
+                </div>
+                <input
+                  placeholder="N.º patrimonio *"
+                  value={editForm.numeroPatrimonio}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      numeroPatrimonio: e.target.value,
+                    })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  required
+                />
+                <input
+                  placeholder="MT Equipo"
+                  value={editForm.mtEquipo}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, mtEquipo: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                />
+                <input
+                  placeholder="Descripción *"
+                  value={editForm.descripcion}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, descripcion: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  required
+                />
+                <input
+                  placeholder="Número de serie"
+                  value={editForm.numeroSerie}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, numeroSerie: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                />
+                <select
+                  value={editForm.marcaId}
+                  onChange={(e) => {
+                    const newMarcaId = e.target.value;
+                    let nextModeloId = editForm.modeloId;
+                    if (nextModeloId && newMarcaId) {
+                      const selMod = modeloMap.get(String(nextModeloId));
+                      if (
+                        selMod &&
+                        Number(selMod.marcaId) !== Number(newMarcaId)
+                      ) {
+                        nextModeloId = "";
+                      }
+                    }
+                    setEditForm({
+                      ...editForm,
+                      marcaId: newMarcaId,
+                      modeloId: nextModeloId,
+                    });
+                  }}
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                >
+                  <option value="">Marca (opcional)</option>
+                  {marcas.data.map((m) => {
+                    const mId = getEntityId(m);
+                    return (
+                      <option key={mId} value={mId}>
+                        {m.nombre}
                       </option>
-                    ))}
-                  </select>
+                    );
+                  })}
+                </select>
+                <select
+                  value={editForm.modeloId}
+                  onChange={(e) => {
+                    const newModeloId = e.target.value;
+                    let nextMarcaId = editForm.marcaId;
+                    if (newModeloId && !nextMarcaId) {
+                      const selMod = modeloMap.get(String(newModeloId));
+                      if (selMod?.marcaId != null) {
+                        nextMarcaId = String(selMod.marcaId);
+                      }
+                    }
+                    setEditForm({
+                      ...editForm,
+                      marcaId: nextMarcaId,
+                      modeloId: newModeloId,
+                    });
+                  }}
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                >
+                  <option value="">Modelo (opcional)</option>
+                  {modelosFiltrados.map((m) => {
+                    const mId = getEntityId(m);
+                    return (
+                      <option key={mId} value={mId}>
+                        {m.nombre}
+                      </option>
+                    );
+                  })}
+                </select>
+                <SearchableSelect
+                  value={editForm.categoriaGeneralId}
+                  onChange={(val) =>
+                    setEditForm({
+                      ...editForm,
+                      categoriaGeneralId: val,
+                      categoriaBienId: "",
+                    })
+                  }
+                  options={categoriasGeneralesOptions}
+                  placeholder="Categoría General *"
+                  emptyMessage="Sin categorías generales"
+                  required
+                />
+                <SearchableSelect
+                  value={editForm.categoriaBienId}
+                  onChange={(val) =>
+                    setEditForm({ ...editForm, categoriaBienId: val })
+                  }
+                  options={subcategoriasOptions}
+                  placeholder={
+                    editForm.categoriaGeneralId
+                      ? "Subcategoría / Tipo de Bien *"
+                      : "Primero elegí Categoría General"
+                  }
+                  emptyMessage="Sin subcategorías en esta categoría"
+                  disabled={!editForm.categoriaGeneralId}
+                  required
+                />
+                <SearchableSelect
+                  value={editForm.ubicacionId}
+                  onChange={(val) =>
+                    setEditForm({ ...editForm, ubicacionId: val })
+                  }
+                  options={ubicacionesOptions}
+                  placeholder="Ubicación actual *"
+                  emptyMessage="Sin ubicaciones coincidentes"
+                  required
+                />
+                <select
+                  value={editForm.ordenCompraId}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, ordenCompraId: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                >
+                  <option value="">Orden de compra (opcional)</option>
+                  {ordenesCompra.data.map((oc) => {
+                    const ocId = getEntityId(oc);
+                    const extra = [oc.proveedor?.razonSocial, oc.estado]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <option key={ocId} value={ocId}>
+                        {oc.numero || `#${ocId}`}
+                        {extra ? ` (${extra})` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+                <input
+                  placeholder="Remito proveedor (opcional)"
+                  maxLength={80}
+                  value={editForm.remitoProveedor}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      remitoProveedor: e.target.value,
+                    })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                />
+                <KeyValueEditor
+                  label="Atributos específicos (opcional)"
+                  value={editForm.atributosEspecificos}
+                  onChange={(val) =>
+                    setEditForm({ ...editForm, atributosEspecificos: val })
+                  }
+                  keyPlaceholder="Ej: Procesador, RAM, Disco"
+                  valuePlaceholder="Ej: Intel i7, 16GB, 512GB SSD"
+                  notesPlaceholder="Notas o descripción libre del bien (opcional)"
+                  className="md:col-span-4"
+                />
+                <div className="flex gap-2 md:col-span-4">
                   <button
                     type="submit"
-                    className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                    disabled={bien.mutating || bien.loading}
+                    className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
                   >
-                    Aplicar estado
+                    Guardar cambios
                   </button>
-                </form>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setEditingBien(false)}
+                    className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            )}
 
-                {can("borrar") && (
-                  <form onSubmit={handleDarDeBaja} className="flex gap-2">
-                  <input
-                    placeholder="Motivo de baja definitiva"
-                    value={motivoBaja}
-                    onChange={(e) => setMotivoBaja(e.target.value)}
-                    className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded border border-error px-3 py-1.5 text-xs font-semibold text-error"
+            {transicionesPermitidas.length > 0 &&
+              (can("editar") || can("borrar")) && (
+                <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-2">
+                  {can("editar") && (
+                    <form onSubmit={handleCambiarEstado} className="flex gap-2">
+                      <select
+                        value={nuevoEstado}
+                        onChange={(e) => setNuevoEstado(e.target.value)}
+                        className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                        required
+                      >
+                        <option value="">Cambiar a estado...</option>
+                        {transicionesPermitidas.map((est) => (
+                          <option key={est} value={est}>
+                            {est}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="submit"
+                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                      >
+                        Aplicar estado
+                      </button>
+                    </form>
+                  )}
+
+                  {can("borrar") && (
+                    <form onSubmit={handleDarDeBaja} className="flex gap-2">
+                      <input
+                        placeholder="Motivo de baja definitiva"
+                        value={motivoBaja}
+                        onChange={(e) => setMotivoBaja(e.target.value)}
+                        className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded border border-error px-3 py-1.5 text-xs font-semibold text-error"
+                      >
+                        Dar de baja
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+          </SectionCard>
+
+          <SectionCard title="Atributos específicos">
+            {atributosObj ? (
+              <dl className="grid gap-2 text-xs sm:grid-cols-2 md:grid-cols-3">
+                {Object.entries(atributosObj).map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="rounded border border-outline-variant/70 bg-surface-container/30 px-3 py-2"
                   >
-                    Dar de baja
-                  </button>
-                </form>
-                )}
-              </div>
+                    <dt className="text-[11px] text-on-surface-variant">
+                      {formatKeyLabel(k)}
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-on-surface">
+                      {formatReadableValue(v)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-xs text-on-surface-variant">
+                Sin atributos específicos registrados.
+              </p>
             )}
           </SectionCard>
 
-          <SectionCard title="Atributos específicos, estructura y dependencias">
-            <div className="space-y-2">
-              <JsonPreview
-                label="Atributos específicos del bien"
-                data={reg?.atributosEspecificos}
-                defaultOpen
-              />
-              <JsonPreview label="Estructura (/estructura)" data={bien.estructura} />
-              <JsonPreview
-                label="Dependencias (/dependencias)"
-                data={bien.dependencias}
-              />
-            </div>
-          </SectionCard>
+          <div className="grid gap-4 md:grid-cols-2">
+            <SectionCard title="Estructura y relaciones">
+              {(() => {
+                const estObj =
+                  estructuraData &&
+                  typeof estructuraData === "object" &&
+                  !Array.isArray(estructuraData)
+                    ? Object.entries(estructuraData).filter(
+                        ([k, v]) =>
+                          !ENVELOPE_KEYS.has(k) &&
+                          v !== null &&
+                          v !== undefined &&
+                          v !== "",
+                      )
+                    : [];
+
+                if (
+                  estObj.length === 0 &&
+                  componentesPadre.data.length === 0 &&
+                  componentesHijo.data.length === 0
+                ) {
+                  return (
+                    <p className="text-xs text-on-surface-variant">
+                      Este bien no posee relaciones estructurales registradas.
+                    </p>
+                  );
+                }
+
+                return (
+                  <div className="space-y-2.5 text-xs">
+                    {estObj.length > 0 && (
+                      <dl className="space-y-1.5">
+                        {estObj.map(([k, v]) => (
+                          <div
+                            key={k}
+                            className="flex items-start justify-between gap-2 rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
+                          >
+                            <dt className="text-on-surface-variant">
+                              {formatKeyLabel(k)}
+                            </dt>
+                            <dd className="text-right font-medium text-on-surface">
+                              {formatReadableValue(v)}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+
+                    {componentesPadre.data.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-medium text-on-surface-variant">
+                          Componentes instalados ({componentesPadre.data.length})
+                        </p>
+                        <ul className="space-y-1">
+                          {componentesPadre.data.map((comp) => {
+                            const compId = comp.bienComponenteId;
+                            return (
+                              <li
+                                key={getEntityId(comp)}
+                                className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container/20 px-2.5 py-1.5"
+                              >
+                                <span>
+                                  {comp.descripcion ||
+                                    `Componente #${compId}`}
+                                </span>
+                                {compId && (
+                                  <Link
+                                    to={`/inventario/bienes/${compId}`}
+                                    className="font-medium text-primary hover:underline"
+                                  >
+                                    Ver bien #{compId} →
+                                  </Link>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+
+                    {componentesHijo.data.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-medium text-on-surface-variant">
+                          Instalado dentro de ({componentesHijo.data.length})
+                        </p>
+                        <ul className="space-y-1">
+                          {componentesHijo.data.map((comp) => {
+                            const padreId = comp.bienPadreId;
+                            return (
+                              <li
+                                key={getEntityId(comp)}
+                                className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container/20 px-2.5 py-1.5"
+                              >
+                                <span>Bien padre #{padreId}</span>
+                                {padreId && (
+                                  <Link
+                                    to={`/inventario/bienes/${padreId}`}
+                                    className="font-medium text-primary hover:underline"
+                                  >
+                                    Ver bien #{padreId} →
+                                  </Link>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </SectionCard>
+
+            <SectionCard title="Dependencias registradas">
+              {(() => {
+                if (
+                  dependenciasData === null ||
+                  dependenciasData === undefined
+                ) {
+                  return (
+                    <p className="text-xs text-on-surface-variant">
+                      No se registran dependencias asociadas a este bien.
+                    </p>
+                  );
+                }
+
+                if (typeof dependenciasData === "number") {
+                  return (
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container/30 px-3 py-2">
+                        <span className="text-on-surface-variant">
+                          Registros vinculados
+                        </span>
+                        <span className="font-semibold text-on-surface">
+                          {dependenciasData === 0
+                            ? "Ninguno"
+                            : `${dependenciasData} registro${dependenciasData === 1 ? "" : "s"}`}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-3 pt-1">
+                        <Link
+                          to="/trazabilidad/movimientos"
+                          className="text-[11px] font-medium text-primary hover:underline"
+                        >
+                          Ver movimientos →
+                        </Link>
+                        <Link
+                          to="/inventario/operaciones"
+                          className="text-[11px] font-medium text-primary hover:underline"
+                        >
+                          Ver operaciones →
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const entries =
+                  typeof dependenciasData === "object" &&
+                  !Array.isArray(dependenciasData)
+                    ? Object.entries(dependenciasData).filter(
+                        ([k, v]) =>
+                          !ENVELOPE_KEYS.has(k) &&
+                          k !== "id" &&
+                          k !== "bienId" &&
+                          v !== null &&
+                          v !== undefined,
+                      )
+                    : [];
+
+                if (entries.length === 0) {
+                  return (
+                    <p className="text-xs text-on-surface-variant">
+                      No se registran dependencias asociadas a este bien.
+                    </p>
+                  );
+                }
+
+                return (
+                  <dl className="space-y-2 text-xs">
+                    {entries.map(([k, v]) => {
+                      const linkInfo = BIEN_DEP_LINKS[k];
+                      const countVal = Array.isArray(v)
+                        ? v.length
+                        : typeof v === "number"
+                          ? v
+                          : typeof v === "object"
+                            ? (v.count ?? v.total ?? v.cantidad)
+                            : null;
+                      return (
+                        <div
+                          key={k}
+                          className="rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <dt className="text-on-surface-variant">
+                              {formatKeyLabel(k)}
+                            </dt>
+                            <dd className="font-semibold text-on-surface">
+                              {Array.isArray(v)
+                                ? v.length === 0
+                                  ? "Ninguno"
+                                  : `${v.length} registro${v.length === 1 ? "" : "s"}`
+                                : formatReadableValue(v)}
+                            </dd>
+                          </div>
+                          {linkInfo && (countVal === null || Number(countVal) > 0) && (
+                            <div className="mt-1">
+                              <Link
+                                to={linkInfo.to}
+                                className="text-[11px] font-medium text-primary hover:underline"
+                              >
+                                {linkInfo.label} →
+                              </Link>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </dl>
+                );
+              })()}
+            </SectionCard>
+          </div>
         </div>
       )}
 
@@ -681,56 +1659,60 @@ export function Component() {
             rows={autorizacionesBien}
             renderActions={(r) => {
               const aId = getEntityId(r);
+              const estaActiva = r.activo !== false && r.activa !== false && r.vigente !== false;
               return can("borrar") ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Activar autorización?",
-                        text: "Se habilitará esta autorización de uso.",
-                        confirmText: "Sí, activar",
-                      });
-                      if (!ok) return;
-                      try {
-                        await autorizaciones.activar(aId);
-                        showSuccess("Autorización activada correctamente");
-                      } catch (err) {
-                        showError(
-                          "Error al activar autorización",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Activar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Desactivar autorización?",
-                        text: "Se deshabilitará esta autorización de uso.",
-                        confirmText: "Sí, desactivar",
-                        icon: "warning",
-                        danger: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await autorizaciones.desactivar(aId);
-                        showSuccess("Autorización desactivada correctamente");
-                      } catch (err) {
-                        showError(
-                          "Error al desactivar autorización",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Desactivar
-                  </button>
+                  {estaActiva ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Desactivar autorización?",
+                          text: "Se deshabilitará esta autorización de uso.",
+                          confirmText: "Sí, desactivar",
+                          icon: "warning",
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        try {
+                          await autorizaciones.desactivar(aId);
+                          showSuccess("Autorización desactivada correctamente");
+                        } catch (err) {
+                          showError(
+                            "Error al desactivar autorización",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Desactivar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Activar autorización?",
+                          text: "Se habilitará esta autorización de uso.",
+                          confirmText: "Sí, activar",
+                        });
+                        if (!ok) return;
+                        try {
+                          await autorizaciones.activar(aId);
+                          showSuccess("Autorización activada correctamente");
+                        } catch (err) {
+                          showError(
+                            "Error al activar autorización",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Activar
+                    </button>
+                  )}
                 </>
               ) : null;
             }}
@@ -863,6 +1845,7 @@ export function Component() {
                 .create({
                   bienId: Number(id) || id,
                   motivo: repForm.motivo.trim(),
+                  proveedorId: Number(repForm.proveedorId) || null,
                   ...(repForm.proveedor.trim()
                     ? { proveedor: repForm.proveedor.trim() }
                     : {}),
@@ -874,12 +1857,17 @@ export function Component() {
                     : {}),
                 })
                 .then(() => {
-                  setRepForm({ motivo: "", proveedor: "", tecnicoId: "" });
+                  setRepForm({
+                    motivo: "",
+                    proveedorId: "",
+                    proveedor: "",
+                    tecnicoId: "",
+                  });
                   return reparaciones.fetchPorBien(id);
                 })
                 .catch(() => {});
             }}
-            className="grid gap-2 md:grid-cols-4"
+            className="grid gap-2 md:grid-cols-5"
           >
             <input
               placeholder="Falla / motivo *"
@@ -890,8 +1878,25 @@ export function Component() {
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
               required
             />
+            <select
+              value={repForm.proveedorId}
+              onChange={(e) =>
+                setRepForm({ ...repForm, proveedorId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="">Proveedor registrado (opcional)</option>
+              {proveedores.data.map((prov) => {
+                const pId = getEntityId(prov);
+                return (
+                  <option key={pId} value={pId}>
+                    {prov.razonSocial || prov.nombre || `#${pId}`}
+                  </option>
+                );
+              })}
+            </select>
             <input
-              placeholder="Proveedor externo (opcional)"
+              placeholder="Taller / proveedor externo (opcional)"
               value={repForm.proveedor}
               onChange={(e) =>
                 setRepForm({ ...repForm, proveedor: e.target.value })
@@ -933,6 +1938,12 @@ export function Component() {
                 render: (r) => r.motivo || r.descripcion || "—",
               },
               { key: "estado", label: "Estado", render: (r) => r.estado || "PENDIENTE" },
+              {
+                key: "proveedor",
+                label: "Proveedor / Taller",
+                render: (r) =>
+                  r.proveedorRegistrado?.razonSocial || r.proveedor || "—",
+              },
               {
                 key: "tecnicoId",
                 label: "Técnico ID",
@@ -1151,6 +2162,71 @@ export function Component() {
         </SectionCard>
       )}
 
+      {activeTab === "insumos" && (
+        <SectionCard
+          title="Insumos compatibles"
+          subtitle="Consumibles compatibles según el modelo asociado al bien (GET /bien/:id/insumos-compatibles)"
+        >
+          {insumosLoading && (
+            <LoadingSpinner label="Consultando insumos compatibles..." />
+          )}
+          <ErrorMessage message={extractErrorMessage(insumosError)} />
+          {!insumosLoading && insumosCompatibles.length === 0 ? (
+            <p className="text-xs text-on-surface-variant">
+              {!reg?.modeloId
+                ? "Este bien no tiene un modelo asignado, por lo que no se pueden resolver insumos compatibles."
+                : "No se encontraron insumos compatibles registrados para el modelo de este bien."}
+            </p>
+          ) : (
+            <DataTable
+              columns={[
+                {
+                  key: "codigo",
+                  label: "Código",
+                  render: (r) => r.codigo || "—",
+                },
+                {
+                  key: "nombre",
+                  label: "Nombre",
+                  render: (r) => r.nombre || "—",
+                },
+                {
+                  key: "tipoInsumo",
+                  label: "Tipo de insumo",
+                  render: (r) => r.tipoInsumo || "—",
+                },
+                {
+                  key: "marca",
+                  label: "Marca",
+                  render: (r) => r.marca?.nombre || "—",
+                },
+                {
+                  key: "stock",
+                  label: "Stock por ubicación",
+                  render: (r) => {
+                    const stocks = Array.isArray(r.stocks)
+                      ? r.stocks
+                      : Array.isArray(r.stockPorUbicacion)
+                        ? r.stockPorUbicacion
+                        : [];
+                    if (stocks.length === 0) return "—";
+                    return stocks
+                      .map((s) => {
+                        const ubic =
+                          s.ubicacion?.nombre ||
+                          (s.ubicacionId ? `Ubic. #${s.ubicacionId}` : "Ubic.");
+                        return `${ubic}: ${s.cantidad ?? s.stockActual ?? 0}`;
+                      })
+                      .join(" · ");
+                  },
+                },
+              ]}
+              rows={insumosCompatibles}
+            />
+          )}
+        </SectionCard>
+      )}
+
       {activeTab === "movimientos" && (
         <SectionCard
           title="Historial cronológico de movimientos del bien"
@@ -1162,21 +2238,121 @@ export function Component() {
               {
                 key: "fecha",
                 label: "Fecha",
-                render: (r) => formatDateValue(r.fecha ?? r.createdAt),
+                render: (r) => {
+                  const val = r.fecha ?? r.createdAt;
+                  if (!val) return "—";
+                  const d = new Date(val);
+                  if (Number.isNaN(d.getTime())) return formatDateValue(val);
+                  return d.toLocaleString("es-AR", {
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                },
               },
-              { key: "tipoOperacion", label: "Operación" },
+              {
+                key: "tipoMovimiento",
+                label: "Operación",
+                render: (r) => {
+                  const tipo =
+                    r.tipoMovimiento ?? r.tipo_movimiento ?? r.tipoOperacion;
+                  if (!tipo) return "—";
+                  const label =
+                    TIPOS_OPERACION_PATRIMONIAL_LABELS[tipo] ?? tipo;
+                  const badgeClass =
+                    TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES[tipo] ??
+                    "border border-outline bg-surface-container text-on-surface-variant";
+                  return (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                    >
+                      {label}
+                    </span>
+                  );
+                },
+              },
+              {
+                key: "empleadoId",
+                label: "Responsable",
+                render: (r) => {
+                  const empId =
+                    r.empleadoId ?? r.empleado_id ?? getEntityId(r.empleado);
+                  if (!empId && !r.empleado) return "—";
+                  const empObj = r.empleado || empleadoMap.get(String(empId));
+                  const label = empObj
+                    ? [empObj.apellido, empObj.nombre]
+                        .filter(Boolean)
+                        .join(", ") ||
+                      empObj.nombreCompleto ||
+                      `Empleado #${empId}`
+                    : `Empleado #${empId}`;
+                  return empId ? (
+                    <Link
+                      to={`/organizacion/empleados/${empId}`}
+                      className="text-primary underline"
+                    >
+                      {label}
+                    </Link>
+                  ) : (
+                    label
+                  );
+                },
+              },
+              {
+                key: "ubicacion",
+                label: "Ubicación (Origen → Destino)",
+                render: (r) => {
+                  const antId =
+                    r.ubicacionAnteriorId ??
+                    r.ubicacion_anterior_id ??
+                    getEntityId(r.ubicacionAnterior);
+                  const nueId =
+                    r.ubicacionNuevaId ??
+                    r.ubicacion_nueva_id ??
+                    getEntityId(r.ubicacionNueva);
+                  const antObj =
+                    r.ubicacionAnterior ||
+                    (antId ? ubicacionMap.get(String(antId)) : null);
+                  const nueObj =
+                    r.ubicacionNueva ||
+                    (nueId ? ubicacionMap.get(String(nueId)) : null);
+                  const antName =
+                    antObj?.nombre || (antId ? `Ubicación #${antId}` : null);
+                  const nueName =
+                    nueObj?.nombre || (nueId ? `Ubicación #${nueId}` : null);
+                  if (antName && nueName) return `${antName} → ${nueName}`;
+                  if (nueName) return nueName;
+                  if (antName) return `${antName} → —`;
+                  return "—";
+                },
+              },
               {
                 key: "remitoId",
-                label: "Remito ID",
-                render: (r) => r.remitoId ?? "—",
+                label: "Remito",
+                render: (r) => {
+                  const remitoId =
+                    r.remitoId ?? r.remito_id ?? getEntityId(r.remito);
+                  if (!remitoId) return "—";
+                  const label =
+                    r.remito?.numero ||
+                    r.remito?.codigo ||
+                    `Remito #${remitoId}`;
+                  return (
+                    <Link
+                      to={`/trazabilidad/remitos/${remitoId}`}
+                      className="text-primary underline"
+                    >
+                      {label}
+                    </Link>
+                  );
+                },
               },
               {
-                key: "estados",
-                label: "Transición",
-                render: (r) =>
-                  [r.estadoAnterior, r.estadoNuevo]
-                    .filter(Boolean)
-                    .join(" -> ") || "—",
+                key: "descripcion",
+                label: "Descripción",
+                render: (r) => r.descripcion || "—",
               },
             ]}
             rows={movimientos.data}

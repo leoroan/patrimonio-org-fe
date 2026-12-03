@@ -1,18 +1,26 @@
 // Padrón de bienes patrimoniales: alta con atributosEspecificos JSON, disponibilidad y acceso a ficha 360°.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useBien, useCategoriaBien, useUbicacion } from "@/hooks";
+import {
+  useBien,
+  useCategoriaBien,
+  useMarca,
+  useModelo,
+  useOrdenCompra,
+  useUbicacion,
+} from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
   getEntityId,
-  parsePlainJsonObject,
 } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import KeyValueEditor from "@/components/base/KeyValueEditor";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmDelete,
   confirmRestore,
@@ -24,12 +32,15 @@ const INITIAL_FORM = {
   numeroPatrimonio: "",
   mtEquipo: "",
   descripcion: "",
-  marca: "",
-  modelo: "",
+  marcaId: "",
+  modeloId: "",
   numeroSerie: "",
+  categoriaGeneralId: "",
   categoriaBienId: "",
   ubicacionId: "",
-  atributosEspecificosText: "",
+  ordenCompraId: "",
+  remitoProveedor: "",
+  atributosEspecificos: undefined,
 };
 
 export function Component() {
@@ -37,25 +48,160 @@ export function Component() {
   const bienes = useBien({ autoFetch: true });
   const categorias = useCategoriaBien({ autoFetch: true });
   const ubicaciones = useUbicacion({ autoFetch: true });
+  const marcas = useMarca({ autoFetch: true });
+  const modelos = useModelo({ autoFetch: true });
+  const ordenesCompra = useOrdenCompra({ autoFetch: true });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
 
+  const marcaMap = useMemo(() => {
+    const map = new Map();
+    for (const m of marcas.data) {
+      map.set(String(getEntityId(m)), m);
+    }
+    return map;
+  }, [marcas.data]);
+
+  const modeloMap = useMemo(() => {
+    const map = new Map();
+    for (const m of modelos.data) {
+      map.set(String(getEntityId(m)), m);
+    }
+    return map;
+  }, [modelos.data]);
+
+  const modelosFiltrados = useMemo(() => {
+    if (!form.marcaId) return modelos.data;
+    return modelos.data.filter(
+      (m) => Number(m.marcaId) === Number(form.marcaId),
+    );
+  }, [modelos.data, form.marcaId]);
+
+  const categoriaMap = useMemo(() => {
+    const map = new Map();
+    for (const c of categorias.data) {
+      map.set(String(getEntityId(c)), c);
+    }
+    return map;
+  }, [categorias.data]);
+
+  const categoriasGeneralesOptions = useMemo(
+    () =>
+      categorias.data
+        .filter((c) => !c.categoriaPadreId)
+        .map((c) => ({
+          value: String(getEntityId(c)),
+          label: c.nombre || `Categoría #${getEntityId(c)}`,
+          sublabel: [c.codigo, c.descripcion].filter(Boolean).join(" · "),
+        })),
+    [categorias.data],
+  );
+
+  const subcategoriasOptions = useMemo(() => {
+    if (!form.categoriaGeneralId) return [];
+    return categorias.data
+      .filter(
+        (c) => String(c.categoriaPadreId ?? "") === String(form.categoriaGeneralId),
+      )
+      .map((c) => ({
+        value: String(getEntityId(c)),
+        label: c.nombre || `Subcategoría #${getEntityId(c)}`,
+        sublabel: [c.codigo, c.descripcion].filter(Boolean).join(" · "),
+      }));
+  }, [categorias.data, form.categoriaGeneralId]);
+
+  const ubicacionesOptions = useMemo(
+    () =>
+      ubicaciones.data.map((u) => {
+        const uId = getEntityId(u);
+        return {
+          value: String(uId),
+          label: u.nombre || `Ubicación #${uId}`,
+          sublabel: [
+            u.tipo,
+            u.codigo,
+            u.oficina?.nombre,
+            u.edificio?.nombre,
+            `#${uId}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ubicaciones.data],
+  );
+
+  function handleMarcaChange(newMarcaId) {
+    let nextModeloId = form.modeloId;
+    if (nextModeloId && newMarcaId) {
+      const selectedModelo = modeloMap.get(String(nextModeloId));
+      if (
+        selectedModelo &&
+        Number(selectedModelo.marcaId) !== Number(newMarcaId)
+      ) {
+        nextModeloId = "";
+      }
+    }
+    setForm({ ...form, marcaId: newMarcaId, modeloId: nextModeloId });
+  }
+
+  function handleModeloChange(newModeloId) {
+    let nextMarcaId = form.marcaId;
+    if (newModeloId && !nextMarcaId) {
+      const selectedModelo = modeloMap.get(String(newModeloId));
+      if (selectedModelo?.marcaId != null) {
+        nextMarcaId = String(selectedModelo.marcaId);
+      }
+    }
+    setForm({ ...form, marcaId: nextMarcaId, modeloId: newModeloId });
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
+    let attrs;
+    if (
+      row.atributosEspecificos &&
+      typeof row.atributosEspecificos === "object" &&
+      !Array.isArray(row.atributosEspecificos)
+    ) {
+      attrs = row.atributosEspecificos;
+    } else if (
+      typeof row.atributosEspecificos === "string" &&
+      row.atributosEspecificos.trim()
+    ) {
+      try {
+        const parsed = JSON.parse(row.atributosEspecificos);
+        attrs =
+          parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? parsed
+            : { notas: row.atributosEspecificos.trim() };
+      } catch {
+        attrs = { notas: row.atributosEspecificos.trim() };
+      }
+    }
+    const catId = String(row.categoriaBienId ?? row.categoriaBien?.id ?? "");
+    const catObj = categoriaMap.get(catId) || row.categoriaBien;
+    const parentCatId = catObj?.categoriaPadreId
+      ? String(catObj.categoriaPadreId)
+      : catObj && !catObj.categoriaPadreId
+        ? catId
+        : "";
+
     setForm({
       numeroPatrimonio: row.numeroPatrimonio ?? "",
       mtEquipo: row.mtEquipo ?? "",
       descripcion: row.descripcion ?? row.nombre ?? "",
-      marca: row.marca ?? "",
-      modelo: row.modelo ?? "",
+      marcaId: String(row.marcaId ?? row.marca?.id ?? ""),
+      modeloId: String(row.modeloId ?? row.modelo?.id ?? ""),
       numeroSerie: row.numeroSerie ?? "",
-      categoriaBienId: String(row.categoriaBienId ?? ""),
+      categoriaGeneralId: parentCatId,
+      categoriaBienId: catObj?.categoriaPadreId ? catId : "",
       ubicacionId: String(row.ubicacionId ?? ""),
-      atributosEspecificosText: row.atributosEspecificos
-        ? JSON.stringify(row.atributosEspecificos, null, 2)
-        : "",
+      ordenCompraId: String(row.ordenCompraId ?? row.ordenCompra?.id ?? ""),
+      remitoProveedor: row.remitoProveedor ?? "",
+      atributosEspecificos: attrs,
     });
     setFormError("");
   }
@@ -64,28 +210,32 @@ export function Component() {
     event.preventDefault();
     setFormError("");
 
-    const parsedJson = parsePlainJsonObject(form.atributosEspecificosText);
-    if (!parsedJson.ok) {
-      setFormError(parsedJson.error);
+    if (!form.ubicacionId) {
+      setFormError("La ubicación actual del bien es obligatoria.");
       return;
     }
+
+    const atributosEspecificos =
+      form.atributosEspecificos &&
+      typeof form.atributosEspecificos === "object" &&
+      Object.keys(form.atributosEspecificos).length > 0
+        ? form.atributosEspecificos
+        : undefined;
 
     const payload = {
       numeroPatrimonio: form.numeroPatrimonio.trim(),
       descripcion: form.descripcion.trim(),
       ...(form.mtEquipo.trim() ? { mtEquipo: form.mtEquipo.trim() } : {}),
-      ...(form.marca.trim() ? { marca: form.marca.trim() } : {}),
-      ...(form.modelo.trim() ? { modelo: form.modelo.trim() } : {}),
+      marcaId: form.marcaId ? Number(form.marcaId) : null,
+      modeloId: form.modeloId ? Number(form.modeloId) : null,
       ...(form.numeroSerie.trim()
         ? { numeroSerie: form.numeroSerie.trim() }
         : {}),
       categoriaBienId: Number(form.categoriaBienId) || form.categoriaBienId,
-      ...(form.ubicacionId
-        ? { ubicacionId: Number(form.ubicacionId) || form.ubicacionId }
-        : {}),
-      ...(parsedJson.value !== undefined
-        ? { atributosEspecificos: parsedJson.value }
-        : {}),
+      ubicacionId: Number(form.ubicacionId) || form.ubicacionId,
+      ordenCompraId: form.ordenCompraId ? Number(form.ordenCompraId) : null,
+      remitoProveedor: form.remitoProveedor.trim() || null,
+      ...(atributosEspecificos !== undefined ? { atributosEspecificos } : {}),
     };
 
     try {
@@ -128,7 +278,7 @@ export function Component() {
       <PageHeader
         subdomain="Inventario"
         title="Bienes patrimoniales"
-        description="Padrón general de activos inventariables con identificadores institucionales, atributos específicos JSON y acceso a la ficha 360°."
+        description="Padrón general de activos inventariables con identificadores institucionales, atributos técnicos específicos y acceso a la ficha 360°."
         backTo="/panel"
         backLabel="Panel de dominio"
         actions={
@@ -163,7 +313,7 @@ export function Component() {
       {(editId ? can("editar") : can("crear")) && (
         <SectionCard
           title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
-          subtitle="Valida que atributosEspecificos sea un objeto JSON clave-valor"
+          subtitle="Completá los datos del activo y agregá atributos técnicos opcionales si corresponde."
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input
@@ -188,69 +338,119 @@ export function Component() {
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
             required
           />
-          <input
-            placeholder="Marca"
-            value={form.marca}
-            onChange={(e) => setForm({ ...form, marca: e.target.value })}
+          <select
+            value={form.marcaId}
+            onChange={(e) => handleMarcaChange(e.target.value)}
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Modelo"
-            value={form.modelo}
-            onChange={(e) => setForm({ ...form, modelo: e.target.value })}
+          >
+            <option value="">Marca (opcional)</option>
+            {marcas.data.map((m) => {
+              const mId = getEntityId(m);
+              return (
+                <option key={mId} value={mId}>
+                  {m.nombre}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            value={form.modeloId}
+            onChange={(e) => handleModeloChange(e.target.value)}
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
+          >
+            <option value="">Modelo (opcional)</option>
+            {modelosFiltrados.map((m) => {
+              const mId = getEntityId(m);
+              return (
+                <option key={mId} value={mId}>
+                  {m.nombre}
+                </option>
+              );
+            })}
+          </select>
           <input
             placeholder="Número de serie"
             value={form.numeroSerie}
             onChange={(e) => setForm({ ...form, numeroSerie: e.target.value })}
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           />
-          <select
+          <SearchableSelect
+            value={form.categoriaGeneralId}
+            onChange={(val) =>
+              setForm({
+                ...form,
+                categoriaGeneralId: val,
+                categoriaBienId: "",
+              })
+            }
+            options={categoriasGeneralesOptions}
+            placeholder="Categoría General *"
+            emptyMessage="Sin categorías generales"
+            required
+          />
+          <SearchableSelect
             value={form.categoriaBienId}
+            onChange={(val) => setForm({ ...form, categoriaBienId: val })}
+            options={subcategoriasOptions}
+            placeholder={
+              form.categoriaGeneralId
+                ? "Subcategoría / Tipo de Bien *"
+                : "Primero elegí Categoría General"
+            }
+            emptyMessage="Sin subcategorías en esta categoría"
+            disabled={!form.categoriaGeneralId}
+            required
+          />
+          <SearchableSelect
+            value={form.ubicacionId}
+            onChange={(val) => setForm({ ...form, ubicacionId: val })}
+            options={ubicacionesOptions}
+            placeholder="Ubicación actual *"
+            emptyMessage="Sin ubicaciones coincidentes"
+            required
+          />
+          <select
+            value={form.ordenCompraId}
             onChange={(e) =>
-              setForm({ ...form, categoriaBienId: e.target.value })
+              setForm({ ...form, ordenCompraId: e.target.value })
             }
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
           >
-            <option value="">Categoría de bien *</option>
-            {categorias.data.map((c) => {
-              const cId = getEntityId(c);
+            <option value="">Orden de compra (opcional)</option>
+            {ordenesCompra.data.map((oc) => {
+              const ocId = getEntityId(oc);
+              const extra = [
+                oc.proveedor?.razonSocial,
+                oc.estado,
+              ]
+                .filter(Boolean)
+                .join(" · ");
               return (
-                <option key={cId} value={cId}>
-                  {c.nombre} (#{cId})
+                <option key={ocId} value={ocId}>
+                  {oc.numero || `#${ocId}`}
+                  {extra ? ` (${extra})` : ""}
                 </option>
               );
             })}
           </select>
-          <select
-            value={form.ubicacionId}
-            onChange={(e) => setForm({ ...form, ubicacionId: e.target.value })}
+          <input
+            placeholder="Remito proveedor (opcional)"
+            maxLength={80}
+            value={form.remitoProveedor}
+            onChange={(e) =>
+              setForm({ ...form, remitoProveedor: e.target.value })
+            }
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Ubicación actual (opcional)</option>
-            {ubicaciones.data.map((u) => {
-              const uId = getEntityId(u);
-              return (
-                <option key={uId} value={uId}>
-                  {u.nombre} ({u.tipo} #{uId})
-                </option>
-              );
-            })}
-          </select>
-          <label className="space-y-1 text-xs md:col-span-4">
-            <span>Atributos específicos (objeto JSON opcional)</span>
-            <textarea
-              rows={2}
-              placeholder='{"procesador": "i7", "memoriaRamGb": 16}'
-              value={form.atributosEspecificosText}
-              onChange={(e) =>
-                setForm({ ...form, atributosEspecificosText: e.target.value })
-              }
-              className="w-full rounded border border-outline bg-surface p-2 font-mono text-xs"
-            />
-          </label>
+          />
+          <KeyValueEditor
+            label="Atributos específicos (opcional)"
+            value={form.atributosEspecificos}
+            onChange={(val) => setForm({ ...form, atributosEspecificos: val })}
+            keyPlaceholder="Ej: Procesador, RAM, Disco"
+            valuePlaceholder="Ej: Intel i7, 16GB, 512GB SSD"
+            notesPlaceholder="Notas o descripción libre del bien (opcional)"
+            className="md:col-span-4"
+          />
           <div className="flex gap-2 md:col-span-4">
             <button
               type="submit"
@@ -288,9 +488,21 @@ export function Component() {
             {
               key: "descripcion",
               label: "Descripción / Equipo",
-              render: (r) =>
-                [r.descripcion, r.marca, r.modelo].filter(Boolean).join(" · ") ||
-                "—",
+              render: (r) => {
+                const marcaNombre =
+                  r.marca?.nombre ||
+                  (typeof r.marca === "string" ? r.marca : null) ||
+                  marcaMap.get(String(r.marcaId))?.nombre;
+                const modeloNombre =
+                  r.modelo?.nombre ||
+                  (typeof r.modelo === "string" ? r.modelo : null) ||
+                  modeloMap.get(String(r.modeloId))?.nombre;
+                return (
+                  [r.descripcion, marcaNombre, modeloNombre]
+                    .filter(Boolean)
+                    .join(" · ") || "—"
+                );
+              },
             },
             {
               key: "estado",

@@ -28,6 +28,29 @@ const SUBDOMAIN_GROUPS = Object.freeze([
     ],
   },
   {
+    label: "Catálogo",
+    links: [
+      { to: "/catalogo/marcas", label: "Marcas", permiso: "leer" },
+      { to: "/catalogo/modelos", label: "Modelos", permiso: "leer" },
+    ],
+  },
+  {
+    label: "Compras",
+    links: [
+      { to: "/compras/proveedores", label: "Proveedores", permiso: "leer" },
+      { to: "/compras/ordenes-compra", label: "Órdenes de compra", permiso: "leer" },
+    ],
+  },
+  {
+    label: "Insumos",
+    links: [
+      { to: "/insumos/catalogo", label: "Catálogo de insumos", permiso: "leer" },
+      { to: "/insumos/stock", label: "Stock de insumos", permiso: "leer" },
+      { to: "/insumos/remitos", label: "Remitos de insumos", permiso: "leer" },
+      { to: "/insumos/movimientos", label: "Movimientos de insumos", permiso: "leer" },
+    ],
+  },
+  {
     label: "Trazabilidad",
     links: [
       { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },

@@ -40,6 +40,27 @@ const ATAJOS = Object.freeze([
     permiso: "leer",
   },
   {
+    to: "/insumos/stock",
+    titulo: "Stock de insumos",
+    descripcion: "Consultá existencias y alertas de stock bajo mínimo.",
+    icono: "bi-droplet-half",
+    permiso: "leer",
+  },
+  {
+    to: "/insumos/remitos",
+    titulo: "Remitos de insumos",
+    descripcion: "Emití y seguí entregas de consumibles por separado.",
+    icono: "bi-receipt",
+    permiso: "leer",
+  },
+  {
+    to: "/compras/ordenes-compra",
+    titulo: "Órdenes de compra",
+    descripcion: "Gestioná proveedores y adquisiciones del organismo.",
+    icono: "bi-cart-check",
+    permiso: "leer",
+  },
+  {
     to: "/perfil",
     titulo: "Tu perfil",
     descripcion: "Consultá tus datos de cuenta y permisos.",
@@ -64,8 +85,8 @@ export function Component() {
         </h1>
         <p className="max-w-2xl text-sm text-on-surface-variant">
           {isAuthenticated
-            ? "Desde acá podés acceder rápido a las tareas más habituales o abrir el panel completo."
-            : "Centralizá el registro de bienes patrimoniales, sus ubicaciones físicas, responsables asignados y remitos de movimiento."}
+            ? "Desde acá podés acceder rápido a las tareas más habituales o abrir el panel completo con los 8 subdominios."
+            : "Centralizá el registro de bienes patrimoniales, catálogo de marcas y modelos, compras, insumos consumibles con control de stock, ubicaciones físicas y remitos."}
         </p>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">

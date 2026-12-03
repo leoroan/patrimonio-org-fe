@@ -223,6 +223,12 @@ export function Component() {
                 label: "Motivo",
                 render: (r) => r.motivo || "—",
               },
+              {
+                key: "proveedor",
+                label: "Proveedor / Taller",
+                render: (r) =>
+                  r.proveedorRegistrado?.razonSocial || r.proveedor || "—",
+              },
               { key: "estado", label: "Estado" },
             ]}
             rows={reparaciones.data}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
 import { usuarioService } from "@/services/usuarioService";
+import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -14,13 +15,23 @@ function formatDate(value) {
   });
 }
 
-function Field({ label, value }) {
+function getInitials(name) {
+  return String(name || "U")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "U";
+}
+
+function Field({ icon, label, value }) {
   return (
-    <div>
-      <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
-        {label}
+    <div className="rounded border border-outline-variant/60 bg-surface-container/40 px-3.5 py-2.5">
+      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+        {icon && <i className={`bi ${icon} text-primary`} aria-hidden="true" />}
+        <span>{label}</span>
       </dt>
-      <dd className="mt-1 text-sm text-on-surface">{value || "—"}</dd>
+      <dd className="mt-1 text-sm font-medium text-on-surface">{value || "—"}</dd>
     </div>
   );
 }
@@ -56,6 +67,15 @@ export function Component() {
     event.preventDefault();
     if (!user?.id) return;
 
+    const confirmed = await confirmAction({
+      title: "¿Guardar cambios del perfil?",
+      text: "Se actualizarán los datos de tu cuenta.",
+      confirmText: "Sí, guardar",
+      cancelText: "Cancelar",
+      icon: "question",
+    });
+    if (!confirmed) return;
+
     setSaving(true);
     setFeedback(null);
     try {
@@ -67,11 +87,14 @@ export function Component() {
       setEditing(false);
       revalidator.revalidate();
       setFeedback({ type: "success", text: "Perfil actualizado correctamente." });
+      await showSuccess("Perfil actualizado correctamente.");
     } catch (error) {
+      const message = error?.message ?? "No se pudo actualizar el perfil.";
       setFeedback({
         type: "error",
-        text: error?.message ?? "No se pudo actualizar el perfil.",
+        text: message,
       });
+      await showError("No se pudo actualizar el perfil", message);
     } finally {
       setSaving(false);
     }
@@ -94,67 +117,103 @@ export function Component() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Sesión protegida
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold text-on-surface">
-            {fullName}
-          </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {roles.map((rol) => (
-              <span
-                key={rol}
-                className="rounded bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-primary"
-              >
-                {rol}
-              </span>
-            ))}
-            <span
-              className={`rounded px-2.5 py-0.5 text-xs font-medium ${
-                user?.activo
-                  ? "bg-surface-container text-on-surface"
-                  : "bg-surface-container text-on-surface-variant"
-              }`}
+      <header className="rounded border border-outline bg-surface p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-4">
+            <div
+              aria-hidden="true"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded bg-primary-container text-lg font-semibold text-primary"
             >
-              {user?.activo ? "Activo" : "Inactivo"}
-            </span>
-            {user?.emailVerificado && (
-              <span className="rounded bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
-                Email verificado
-              </span>
-            )}
+              {getInitials(fullName)}
+            </div>
+            <div>
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+                <i className="bi bi-shield-lock" aria-hidden="true" />
+                <span>Sesión protegida</span>
+              </p>
+              <h1 className="mt-1 text-2xl font-semibold text-on-surface sm:text-3xl">
+                {fullName}
+              </h1>
+              {user?.username && (
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-on-surface-variant">
+                  <i className="bi bi-at" aria-hidden="true" />
+                  <span>{user.username}</span>
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {roles.map((rol) => (
+                  <span
+                    key={rol}
+                    className="inline-flex items-center gap-1.5 rounded bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-primary"
+                  >
+                    <i className="bi bi-person-badge" aria-hidden="true" />
+                    {rol}
+                  </span>
+                ))}
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-0.5 text-xs font-medium ${
+                    user?.activo
+                      ? "bg-surface-container text-on-surface"
+                      : "bg-error-container text-on-error-container"
+                  }`}
+                >
+                  <i
+                    className={`bi ${
+                      user?.activo ? "bi-check-circle-fill text-primary" : "bi-x-circle"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {user?.activo ? "Activo" : "Inactivo"}
+                </span>
+                {user?.emailVerificado && (
+                  <span className="inline-flex items-center gap-1.5 rounded bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
+                    <i className="bi bi-patch-check-fill text-primary" aria-hidden="true" />
+                    Email verificado
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
 
-        {can("editar") && !editing && (
-          <button
-            type="button"
-            onClick={startEditing}
-            className="rounded border border-outline bg-surface px-4 py-2 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container"
-          >
-            <span aria-hidden="true" className="bi bi-pencil mr-1.5" />
-            Editar perfil
-          </button>
-        )}
-      </div>
+          {can("editar") && !editing && (
+            <button
+              type="button"
+              onClick={startEditing}
+              className="inline-flex items-center gap-1.5 rounded border border-outline bg-surface px-4 py-2 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container"
+            >
+              <i aria-hidden="true" className="bi bi-pencil" />
+              <span>Editar perfil</span>
+            </button>
+          )}
+        </div>
+      </header>
 
       <section className="rounded border border-outline bg-surface p-5">
-        <h2 className="text-lg font-semibold text-on-surface">
-          Datos de la cuenta
-        </h2>
+        <div className="flex items-center gap-2">
+          <i className="bi bi-person-vcard text-lg text-primary" aria-hidden="true" />
+          <h2 className="text-lg font-semibold text-on-surface">
+            Datos de la cuenta
+          </h2>
+        </div>
 
         {feedback && (
           <p
             role="status"
-            className={`mt-3 rounded border px-3 py-2 text-xs font-medium ${
+            className={`mt-3 flex items-center gap-2 rounded border px-3 py-2 text-xs font-medium ${
               feedback.type === "error"
                 ? "border-error bg-error-container text-on-error-container"
                 : "border-outline bg-surface-container text-on-surface"
             }`}
           >
-            {feedback.text}
+            <i
+              className={`bi ${
+                feedback.type === "error"
+                  ? "bi-exclamation-triangle"
+                  : "bi-check-circle text-primary"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{feedback.text}</span>
           </p>
         )}
 
@@ -164,9 +223,10 @@ export function Component() {
               <div>
                 <label
                   htmlFor="perfil-apodo"
-                  className="block text-xs font-medium text-on-surface-variant"
+                  className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant"
                 >
-                  Apodo
+                  <i className="bi bi-tag text-primary" aria-hidden="true" />
+                  <span>Apodo</span>
                 </label>
                 <input
                   id="perfil-apodo"
@@ -181,9 +241,10 @@ export function Component() {
               <div>
                 <label
                   htmlFor="perfil-email"
-                  className="block text-xs font-medium text-on-surface-variant"
+                  className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant"
                 >
-                  Email
+                  <i className="bi bi-envelope text-primary" aria-hidden="true" />
+                  <span>Email</span>
                 </label>
                 <input
                   id="perfil-email"
@@ -201,9 +262,10 @@ export function Component() {
             <div>
               <label
                 htmlFor="perfil-observaciones"
-                className="block text-xs font-medium text-on-surface-variant"
+                className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant"
               >
-                Observaciones
+                <i className="bi bi-chat-left-text text-primary" aria-hidden="true" />
+                <span>Observaciones</span>
               </label>
               <textarea
                 id="perfil-observaciones"
@@ -220,50 +282,87 @@ export function Component() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded bg-primary px-4 py-2 text-xs font-medium text-on-primary transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 text-xs font-medium text-on-primary transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {saving ? "Guardando..." : "Guardar cambios"}
+                <i className="bi bi-check2" aria-hidden="true" />
+                <span>{saving ? "Guardando..." : "Guardar cambios"}</span>
               </button>
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setEditing(false)}
-                className="rounded border border-outline bg-surface px-4 py-2 text-xs font-medium text-on-surface hover:bg-surface-container"
+                className="inline-flex items-center gap-1.5 rounded border border-outline bg-surface px-4 py-2 text-xs font-medium text-on-surface hover:bg-surface-container"
               >
-                Cancelar
+                <i className="bi bi-x-lg" aria-hidden="true" />
+                <span>Cancelar</span>
               </button>
             </div>
           </form>
         ) : (
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Usuario" value={user?.username} />
-            <Field label="Apodo" value={user?.apodo} />
-            <Field label="Email" value={user?.email} />
-            <Field label="Último ingreso" value={formatDate(user?.ultimoIngreso)} />
-            <Field label="Observaciones" value={user?.observaciones} />
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Field icon="bi-at" label="Usuario" value={user?.username} />
+            <Field icon="bi-tag" label="Apodo" value={user?.apodo} />
+            <Field icon="bi-envelope" label="Email" value={user?.email} />
+            <Field
+              icon="bi-clock-history"
+              label="Último ingreso"
+              value={formatDate(user?.ultimoIngreso)}
+            />
+            <Field
+              icon="bi-chat-left-text"
+              label="Observaciones"
+              value={user?.observaciones}
+            />
           </dl>
         )}
       </section>
 
       <section className="rounded border border-outline bg-surface p-5">
-        <h2 className="text-lg font-semibold text-on-surface">
-          Datos del empleado
-        </h2>
-        <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Nombre" value={empleado?.nombre ?? user?.nombre} />
-          <Field label="Apellido" value={empleado?.apellido ?? user?.apellido} />
-          <Field label="DNI" value={empleado?.dni ?? user?.dni} />
-          <Field label="Legajo" value={empleado?.legajo} />
-          <Field label="Cargo" value={empleado?.cargo} />
-          <Field label="Teléfono" value={empleado?.telefono} />
-          <Field label="Email laboral" value={empleado?.email} />
+        <div className="flex items-center gap-2">
+          <i className="bi bi-briefcase text-lg text-primary" aria-hidden="true" />
+          <h2 className="text-lg font-semibold text-on-surface">
+            Datos del empleado
+          </h2>
+        </div>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Field
+            icon="bi-person"
+            label="Nombre"
+            value={empleado?.nombre ?? user?.nombre}
+          />
+          <Field
+            icon="bi-person"
+            label="Apellido"
+            value={empleado?.apellido ?? user?.apellido}
+          />
+          <Field
+            icon="bi-credit-card-2-front"
+            label="DNI"
+            value={empleado?.dni ?? user?.dni}
+          />
+          <Field icon="bi-hash" label="Legajo" value={empleado?.legajo} />
+          <Field icon="bi-award" label="Cargo" value={empleado?.cargo} />
+          <Field icon="bi-telephone" label="Teléfono" value={empleado?.telefono} />
+          <Field
+            icon="bi-envelope-at"
+            label="Email laboral"
+            value={empleado?.email}
+          />
         </dl>
       </section>
 
       <section className="rounded border border-outline bg-surface p-5">
-        <h2 className="text-lg font-semibold text-on-surface">
-          Permisos asignados
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <i className="bi bi-key text-lg text-primary" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-on-surface">
+              Permisos asignados
+            </h2>
+          </div>
+          <span className="rounded bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant tabular-nums">
+            {permisos.length} {permisos.length === 1 ? "permiso" : "permisos"}
+          </span>
+        </div>
         {permisos.length === 0 ? (
           <p className="mt-3 text-sm text-on-surface-variant">
             No tenés permisos asignados.
@@ -275,7 +374,8 @@ export function Component() {
                 key={permiso.id ?? permiso.accion}
                 className="flex items-start gap-2.5 rounded border border-outline-variant bg-surface-container p-3"
               >
-                <span className="rounded bg-primary-container px-2 py-0.5 text-xs font-semibold text-primary">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary-container px-2 py-0.5 text-xs font-semibold text-primary">
+                  <i className="bi bi-shield-check" aria-hidden="true" />
                   {permiso.accion}
                 </span>
                 {permiso.descripcion && (
@@ -287,9 +387,12 @@ export function Component() {
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-on-surface-variant">
-          Estos permisos controlan lo que se muestra en la interfaz; cada operación
-          es validada también por el backend.
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-on-surface-variant">
+          <i className="bi bi-info-circle text-primary" aria-hidden="true" />
+          <span>
+            Estos permisos controlan lo que se muestra en la interfaz; cada
+            operación es validada también por el backend.
+          </span>
         </p>
       </section>
     </section>

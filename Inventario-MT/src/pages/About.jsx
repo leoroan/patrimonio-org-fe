@@ -22,6 +22,18 @@ const BENEFICIOS = Object.freeze([
       "Documenta entregas, traslados y devoluciones mediante remitos, conservando el historial completo de movimientos.",
   },
   {
+    icono: "bi-cart-check",
+    titulo: "Catálogo y compras integradas",
+    detalle:
+      "Estandariza marcas, modelos y su compatibilidad con insumos, vinculando proveedores y órdenes de compra.",
+  },
+  {
+    icono: "bi-droplet-half",
+    titulo: "Circuito de insumos y stock",
+    detalle:
+      "Separa el circuito de consumibles del patrimonial, con control de existencias, alertas de stock bajo mínimo y remitos propios.",
+  },
+  {
     icono: "bi-shield-check",
     titulo: "Acceso según rol",
     detalle:
@@ -46,17 +58,17 @@ export const About = () => {
           Acerca del sistema
         </h1>
         <p className="max-w-2xl text-sm text-on-surface-variant">
-          Inventario MT es la plataforma para administrar el patrimonio de la
-          institución de forma ordenada y transparente. Reemplaza planillas
-          dispersas por un registro unificado de bienes, lugares, personal y
-          comprobantes de movimiento.
+          Inventario MT es la plataforma para administrar el patrimonio y los
+          consumibles de la institución de forma ordenada y transparente.
+          Organiza 36 recursos activos en 8 subdominios, separando el circuito
+          patrimonial del circuito de insumos con trazabilidad completa.
         </p>
 
         <div className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
           <strong className="text-on-surface">Estado del proyecto:</strong> esta
-          aplicación se encuentra actualmente en desarrollo activo. Es posible que
-          se incorporen mejoras, ajustes visuales o nuevas funcionalidades de
-          forma progresiva.
+          aplicación cuenta con 8 subdominios operativos (Organización,
+          Infraestructura, Catálogo, Compras, Inventario, Insumos, Trazabilidad
+          y Acceso) y se encuentra en evolución continua.
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">

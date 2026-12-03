@@ -156,54 +156,57 @@ export function Component() {
                   </button>
                   {can("borrar") && (
                     <>
-                      <button
-                        type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Activar rol?",
-                        text: `Se activará el rol "${r.nombre}".`,
-                        confirmText: "Sí, activar",
-                      });
-                      if (!ok) return;
-                      try {
-                        await roles.activar(rId);
-                        showSuccess("Rol activado");
-                      } catch (err) {
-                        showError(
-                          "Error al activar rol",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Activar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Desactivar rol?",
-                        text: `Se desactivará el rol "${r.nombre}".`,
-                        confirmText: "Sí, desactivar",
-                        icon: "warning",
-                        danger: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await roles.desactivar(rId);
-                        showSuccess("Rol desactivado");
-                      } catch (err) {
-                        showError(
-                          "Error al desactivar rol",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Desactivar
-                  </button>
+                      {r.activo !== false ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: "¿Desactivar rol?",
+                              text: `Se desactivará el rol "${r.nombre}".`,
+                              confirmText: "Sí, desactivar",
+                              icon: "warning",
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await roles.desactivar(rId);
+                              showSuccess("Rol desactivado");
+                            } catch (err) {
+                              showError(
+                                "Error al desactivar rol",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          }}
+                          className="rounded border border-outline px-2 py-1 text-xs"
+                        >
+                          Desactivar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: "¿Activar rol?",
+                              text: `Se activará el rol "${r.nombre}".`,
+                              confirmText: "Sí, activar",
+                            });
+                            if (!ok) return;
+                            try {
+                              await roles.activar(rId);
+                              showSuccess("Rol activado");
+                            } catch (err) {
+                              showError(
+                                "Error al activar rol",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          }}
+                          className="rounded border border-outline px-2 py-1 text-xs"
+                        >
+                          Activar
+                        </button>
+                      )}
                   <button
                     type="button"
                     onClick={async () => {

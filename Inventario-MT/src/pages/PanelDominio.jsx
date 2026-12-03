@@ -27,6 +27,26 @@ const AREAS = Object.freeze([
     ],
   },
   {
+    clave: "catalogo",
+    titulo: "Catálogo",
+    descripcion: "Administrá marcas, modelos de equipos y compatibilidad con insumos.",
+    icono: "bi-tags",
+    enlaces: [
+      { to: "/catalogo/marcas", label: "Marcas", permiso: "leer" },
+      { to: "/catalogo/modelos", label: "Modelos", permiso: "leer" },
+    ],
+  },
+  {
+    clave: "compras",
+    titulo: "Compras",
+    descripcion: "Gestioná proveedores y órdenes de compra para bienes e insumos.",
+    icono: "bi-cart-check",
+    enlaces: [
+      { to: "/compras/proveedores", label: "Proveedores", permiso: "leer" },
+      { to: "/compras/ordenes-compra", label: "Órdenes de compra", permiso: "leer" },
+    ],
+  },
+  {
     clave: "inventario",
     titulo: "Inventario",
     descripcion: "Registrá categorías, bienes patrimoniales y operaciones vigentes.",
@@ -38,9 +58,22 @@ const AREAS = Object.freeze([
     ],
   },
   {
+    clave: "insumos",
+    titulo: "Insumos",
+    descripcion:
+      "Controlá el catálogo de consumibles, stock con alertas bajo mínimo, remitos y movimientos.",
+    icono: "bi-droplet-half",
+    enlaces: [
+      { to: "/insumos/catalogo", label: "Catálogo de insumos", permiso: "leer" },
+      { to: "/insumos/stock", label: "Stock de insumos", permiso: "leer" },
+      { to: "/insumos/remitos", label: "Remitos de insumos", permiso: "leer" },
+      { to: "/insumos/movimientos", label: "Movimientos de insumos", permiso: "leer" },
+    ],
+  },
+  {
     clave: "trazabilidad",
     titulo: "Trazabilidad",
-    descripcion: "Emití remitos y consultá el historial de movimientos de cada bien.",
+    descripcion: "Emití remitos patrimoniales y consultá el historial de movimientos de cada bien.",
     icono: "bi-arrow-left-right",
     enlaces: [
       { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },
@@ -62,19 +95,19 @@ const AREAS = Object.freeze([
 
 const PASOS_USO = Object.freeze([
   {
-    titulo: "1. Estructura y lugares",
+    titulo: "1. Estructura, catálogo y compras",
     detalle:
-      "Cargá primero las empresas, direcciones, edificios y oficinas o depósitos donde se van a ubicar los bienes.",
+      "Cargá empresas, direcciones, ubicaciones, marcas, modelos compatibles, proveedores y órdenes de compra.",
   },
   {
-    titulo: "2. Bienes y responsables",
+    titulo: "2. Bienes patrimoniales e insumos",
     detalle:
-      "Registrá los bienes patrimoniales por categoría y asignalos a un empleado, oficina o dirección.",
+      "Registrá bienes patrimoniales por categoría y administrá el catálogo y stock de consumibles en circuitos separados.",
   },
   {
-    titulo: "3. Remitos y seguimiento",
+    titulo: "3. Remitos, alertas y seguimiento",
     detalle:
-      "Documentá cada entrega o traslado con un remito y consultá en todo momento el historial de movimientos.",
+      "Documentá entregas con remitos patrimoniales o de insumos, monitoreá alertas de stock bajo mínimo y consultá movimientos.",
   },
 ]);
 
@@ -92,7 +125,7 @@ export function Component() {
       <PageHeader
         subdomain="Inicio rápido"
         title={nombre ? `Bienvenido, ${nombre}` : "Panel principal"}
-        description="Seleccioná un área para consultar o gestionar la información del sistema."
+        description="Seleccioná alguno de los 8 subdominios para consultar o gestionar los 36 recursos activos del sistema."
       />
 
       {areasVisibles.length === 0 ? (

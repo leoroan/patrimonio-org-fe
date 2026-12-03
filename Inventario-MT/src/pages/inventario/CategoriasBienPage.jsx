@@ -1,8 +1,14 @@
 // Clasificador jerárquico de categorías de bien: distingue categoría general y subcategoría/tipo.
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { useCategoriaBien, useEmpresa } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { esJerarquiaValida } from "@/domain";
+import {
+  NATURALEZA_CATEGORIA,
+  NATURALEZA_CATEGORIA_LABELS,
+  NATURALEZA_CATEGORIA_OPTIONS,
+} from "@/domain/patrimonioConstants";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -13,7 +19,6 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
-import JsonPreview from "@/components/base/JsonPreview";
 import {
   confirmDelete,
   confirmRestore,
@@ -22,13 +27,211 @@ import {
   showError,
 } from "../../utils/alerts";
 
+const NATURALEZA_BADGE_CLASSES = {
+  PATRIMONIAL: "border border-primary/30 bg-primary-container text-primary",
+  CONSUMIBLE: "border border-secondary/30 bg-secondary-container text-secondary",
+  MIXTA: "border border-outline bg-surface-container text-on-surface-variant",
+};
+
+const NATURALEZA_DESCRIPCIONES = {
+  PATRIMONIAL:
+    "Bienes inventariables con seguimiento individual (ej. notebooks, escritorios).",
+  CONSUMIBLE:
+    "Insumos de stock que se consumen con el uso (ej. tóner, resmas).",
+  MIXTA:
+    "Permite clasificar tanto bienes patrimoniales como consumibles.",
+};
+
+const DEPENDENCY_LABELS = {
+  bienes: "Bienes asociados",
+  subcategorias: "Subcategorías",
+  hijos: "Subcategorías",
+  modelos: "Modelos asociados",
+  insumos: "Insumos asociados",
+  total: "Total de dependencias",
+  totalDependencias: "Total de dependencias",
+  puedeEliminar: "Puede eliminarse",
+  puedeDesactivar: "Puede desactivarse",
+};
+
 const INITIAL_FORM = {
   nombre: "",
   codigo: "",
   descripcion: "",
+  naturaleza: "PATRIMONIAL",
   empresaId: "",
   categoriaPadreId: "",
 };
+
+function renderNaturalezaBadge(naturaleza) {
+  const nat = naturaleza || "PATRIMONIAL";
+  return (
+    <span
+      title={NATURALEZA_DESCRIPCIONES[nat] || ""}
+      className={`inline-flex cursor-help rounded px-2 py-0.5 text-[11px] font-medium ${
+        NATURALEZA_BADGE_CLASSES[nat] ||
+        "border border-outline bg-surface-container text-on-surface-variant"
+      }`}
+    >
+      {NATURALEZA_CATEGORIA_LABELS[nat] || nat}
+    </span>
+  );
+}
+
+const ENVELOPE_KEYS = new Set([
+  "status",
+  "success",
+  "requester",
+  "message",
+  "error",
+  "errors",
+  "meta",
+  "code",
+  "timestamp",
+  "payload",
+]);
+
+function unwrapEnvelope(raw) {
+  let value = raw;
+  for (let i = 0; i < 4 && value && typeof value === "object" && !Array.isArray(value); i += 1) {
+    if (Object.prototype.hasOwnProperty.call(value, "payload")) {
+      value = value.payload;
+    } else if (
+      Object.prototype.hasOwnProperty.call(value, "data") &&
+      (Object.prototype.hasOwnProperty.call(value, "status") ||
+        Object.prototype.hasOwnProperty.call(value, "requester"))
+    ) {
+      value = value.data;
+    } else {
+      break;
+    }
+  }
+  return value;
+}
+
+function extractSubcategoriasFromEstructura(rawEstructura) {
+  const estructura = unwrapEnvelope(rawEstructura);
+  if (!estructura) return [];
+  if (Array.isArray(estructura)) return estructura;
+  if (Array.isArray(estructura.subcategorias)) return estructura.subcategorias;
+  if (Array.isArray(estructura.hijos)) return estructura.hijos;
+  if (Array.isArray(estructura.children)) return estructura.children;
+  return [];
+}
+
+function normalizeDependencias(rawDependencias, subcategoriasCount = 0) {
+  const dependencias = unwrapEnvelope(rawDependencias);
+  if (dependencias === null || dependencias === undefined) return [];
+
+  if (typeof dependencias === "number") {
+    const entries = [
+      {
+        label: "Registros vinculados",
+        value:
+          dependencias === 0
+            ? "Ninguno"
+            : `${dependencias} registro${dependencias === 1 ? "" : "s"} vinculado${dependencias === 1 ? "" : "s"}`,
+        linkTo: dependencias > 0 ? "/inventario/bienes" : null,
+        linkLabel: "Ver bienes en padrón",
+      },
+    ];
+    if (subcategoriasCount > 0) {
+      entries.push({
+        label: "Subcategorías directas",
+        value: `${subcategoriasCount} subcategoría${subcategoriasCount === 1 ? "" : "s"}`,
+      });
+    }
+    return entries;
+  }
+
+  if (Array.isArray(dependencias)) {
+    return dependencias.map((item, idx) => {
+      if (typeof item === "string" || typeof item === "number") {
+        return { label: `Dependencia ${idx + 1}`, value: String(item) };
+      }
+      const label =
+        item?.nombre ||
+        item?.entidad ||
+        item?.tipo ||
+        item?.descripcion ||
+        `Elemento ${idx + 1}`;
+      const value =
+        item?.cantidad ?? item?.count ?? item?.total ?? item?.estado ?? "Asociado";
+      return { label, value: String(value) };
+    });
+  }
+
+  if (typeof dependencias === "object") {
+    const entries = [];
+    for (const [key, val] of Object.entries(dependencias)) {
+      if (
+        ENVELOPE_KEYS.has(key) ||
+        key === "id" ||
+        key === "categoriaId" ||
+        key === "categoriaBienId" ||
+        val === null ||
+        val === undefined
+      ) {
+        continue;
+      }
+      const label =
+        DEPENDENCY_LABELS[key] ||
+        key
+          .replace(/([A-Z])/g, " $1")
+          .replace(/^./, (c) => c.toUpperCase());
+
+      const linkTo =
+        key === "bienes"
+          ? "/inventario/bienes"
+          : key === "insumos"
+            ? "/inventario/insumos"
+            : null;
+      const linkLabel =
+        key === "bienes"
+          ? "Ir a bienes"
+          : key === "insumos"
+            ? "Ir a insumos"
+            : null;
+
+      if (typeof val === "boolean") {
+        entries.push({ label, value: val ? "Sí" : "No" });
+      } else if (typeof val === "number" || typeof val === "string") {
+        entries.push({
+          label,
+          value: String(val),
+          ...(Number(val) > 0 && linkTo ? { linkTo, linkLabel } : {}),
+        });
+      } else if (Array.isArray(val)) {
+        entries.push({
+          label,
+          value:
+            val.length === 0
+              ? "Ninguno"
+              : `${val.length} registro${val.length === 1 ? "" : "s"}`,
+          items: val
+            .map((v) =>
+              typeof v === "string"
+                ? v
+                : v?.nombre || v?.descripcion || v?.numeroPatrimonio || null,
+            )
+            .filter(Boolean),
+          ...(val.length > 0 && linkTo ? { linkTo, linkLabel } : {}),
+        });
+      } else if (typeof val === "object") {
+        const subCount = val.count ?? val.total ?? val.cantidad;
+        if (subCount !== undefined) {
+          entries.push({
+            label,
+            value: String(subCount),
+            ...(Number(subCount) > 0 && linkTo ? { linkTo, linkLabel } : {}),
+          });
+        }
+      }
+    }
+    return entries;
+  }
+  return [];
+}
 
 export function Component() {
   const { can } = useAuth();
@@ -41,12 +244,45 @@ export function Component() {
   const [selectedCat, setSelectedCat] = useState(null);
   const [subNombre, setSubNombre] = useState("");
 
+  const categoriasGenerales = useMemo(
+    () => categorias.data.filter((c) => !c.categoriaPadreId),
+    [categorias.data],
+  );
+
+  const subcategorias = useMemo(
+    () => categorias.data.filter((c) => Boolean(c.categoriaPadreId)),
+    [categorias.data],
+  );
+
+  const categoriasPorId = useMemo(() => {
+    const map = new Map();
+    for (const cat of categorias.data) {
+      map.set(String(getEntityId(cat)), cat);
+    }
+    return map;
+  }, [categorias.data]);
+
+  const posiblesPadres = useMemo(
+    () =>
+      categoriasGenerales.filter(
+        (cat) => !editId || String(getEntityId(cat)) !== String(editId),
+      ),
+    [categoriasGenerales, editId],
+  );
+
+  function getNombrePadre(categoriaPadreId) {
+    if (!categoriaPadreId) return "—";
+    const padre = categoriasPorId.get(String(categoriaPadreId));
+    return padre?.nombre || "Categoría general";
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
       nombre: row.nombre ?? "",
       codigo: row.codigo ?? "",
       descripcion: row.descripcion ?? "",
+      naturaleza: row.naturaleza || "PATRIMONIAL",
       empresaId: String(row.empresaId ?? ""),
       categoriaPadreId: String(row.categoriaPadreId ?? ""),
     });
@@ -71,6 +307,7 @@ export function Component() {
 
     const payload = {
       nombre: form.nombre.trim(),
+      naturaleza: form.naturaleza || "PATRIMONIAL",
       ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
       ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
       ...(form.empresaId
@@ -150,12 +387,104 @@ export function Component() {
     }
   }
 
+  function renderRowActions(r) {
+    const cId = getEntityId(r);
+    const estaActivo = r.activo !== false;
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => handleSeleccionar(r)}
+          className="rounded border border-primary px-2 py-1 text-xs text-primary"
+        >
+          Ver detalle
+        </button>
+        {can("editar") && (
+          <button
+            type="button"
+            onClick={() => handleEditar(r)}
+            className="rounded border border-outline px-2 py-1 text-xs"
+          >
+            Editar
+          </button>
+        )}
+        {can("borrar") && (
+          <>
+            {estaActivo ? (
+              <button
+                type="button"
+                onClick={() => handleDesactivar(cId)}
+                className="rounded border border-outline px-2 py-1 text-xs"
+              >
+                Desactivar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleActivar(cId)}
+                className="rounded border border-outline px-2 py-1 text-xs"
+              >
+                Activar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleRestaurar(cId)}
+              className="rounded border border-outline px-2 py-1 text-xs"
+            >
+              Restaurar
+            </button>
+            <button
+              type="button"
+              onClick={() => handleEliminar(cId)}
+              className="rounded border border-error px-2 py-1 text-xs text-error"
+            >
+              Eliminar
+            </button>
+          </>
+        )}
+      </>
+    );
+  }
+
+  const estructuraData = useMemo(
+    () => unwrapEnvelope(categorias.estructura),
+    [categorias.estructura],
+  );
+
+  const estructuraSubcategorias = useMemo(() => {
+    const selectedId = selectedCat ? String(getEntityId(selectedCat)) : null;
+    const fromApi = extractSubcategoriasFromEstructura(estructuraData);
+    const fromList = selectedId
+      ? categorias.data.filter(
+          (c) => String(c.categoriaPadreId ?? "") === selectedId,
+        )
+      : [];
+
+    const byId = new Map();
+    for (const item of [...fromList, ...fromApi]) {
+      const key = String(getEntityId(item) ?? item?.nombre ?? Math.random());
+      const existing = byId.get(key);
+      byId.set(key, existing ? { ...existing, ...item } : item);
+    }
+    return Array.from(byId.values());
+  }, [estructuraData, categorias.data, selectedCat]);
+
+  const dependenciasItems = useMemo(
+    () =>
+      normalizeDependencias(
+        categorias.dependencias,
+        estructuraSubcategorias.length,
+      ),
+    [categorias.dependencias, estructuraSubcategorias.length],
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
         subdomain="Inventario"
         title="Categorías y subcategorías de bien"
-        description="Clasificador jerárquico: sin categoriaPadreId actúa como Categoría General; con categoriaPadreId actúa como Subcategoría / Tipo de Bien."
+        description="Organizá el inventario en dos niveles: Categorías Generales para agrupar rubros (ej. Informática, Mobiliario) y Subcategorías / Tipos de Bien para clasificar cada activo (ej. Notebook, Escritorio)."
         backTo="/panel"
         backLabel="Panel de dominio"
         actions={
@@ -174,9 +503,31 @@ export function Component() {
             >
               Solo activas
             </button>
+            {NATURALEZA_CATEGORIA.map((nat) => (
+              <button
+                key={nat}
+                type="button"
+                title={NATURALEZA_DESCRIPCIONES[nat]}
+                onClick={() => categorias.fetchPorNaturaleza(nat).catch(() => {})}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                {NATURALEZA_CATEGORIA_LABELS[nat]}
+              </button>
+            ))}
           </>
         }
       />
+
+      <div className="grid gap-2 rounded-lg border border-outline-variant bg-surface-container/40 p-3 text-xs md:grid-cols-3">
+        {NATURALEZA_CATEGORIA.map((nat) => (
+          <div key={nat} className="flex items-start gap-2">
+            <div className="pt-0.5">{renderNaturalezaBadge(nat)}</div>
+            <p className="text-on-surface-variant">
+              {NATURALEZA_DESCRIPCIONES[nat]}
+            </p>
+          </div>
+        ))}
+      </div>
 
       <ErrorMessage message={formError || extractErrorMessage(categorias.error)} />
       {categorias.loading && <LoadingSpinner label="Actualizando clasificador..." />}
@@ -185,160 +536,156 @@ export function Component() {
         <SectionCard
           title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
         >
-        <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
-          <input
-            placeholder="Nombre *"
-            value={form.nombre}
-            onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
-          />
-          <input
-            placeholder="Código"
-            value={form.codigo}
-            onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Descripción"
-            value={form.descripcion}
-            onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <select
-            value={form.empresaId}
-            onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Empresa</option>
-            {empresas.data.map((emp) => {
-              const eId = getEntityId(emp);
-              return (
-                <option key={eId} value={eId}>
-                  {emp.nombre || emp.razonSocial || `#${eId}`}
-                </option>
-              );
-            })}
-          </select>
-          <select
-            value={form.categoriaPadreId}
-            onChange={(e) =>
-              setForm({ ...form, categoriaPadreId: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Categoría general (sin padre)</option>
-            {categorias.data.map((cat) => {
-              const cId = getEntityId(cat);
-              return (
-                <option key={cId} value={cId}>
-                  {cat.nombre} (#{cId})
-                </option>
-              );
-            })}
-          </select>
-          <div className="flex gap-2 md:col-span-5">
-            <button
-              type="submit"
-              disabled={categorias.mutating || categorias.loading}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+          <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-6">
+            <input
+              placeholder="Nombre *"
+              value={form.nombre}
+              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
+            />
+            <input
+              placeholder="Código"
+              value={form.codigo}
+              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <input
+              placeholder="Descripción"
+              value={form.descripcion}
+              onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            />
+            <select
+              value={form.naturaleza}
+              onChange={(e) => setForm({ ...form, naturaleza: e.target.value })}
+              title={NATURALEZA_DESCRIPCIONES[form.naturaleza] || ""}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              required
             >
-              {editId ? "Guardar cambios" : "Crear categoría"}
-            </button>
-            {editId && (
+              {NATURALEZA_CATEGORIA_OPTIONS.map((opt) => (
+                <option
+                  key={opt.value}
+                  value={opt.value}
+                  title={NATURALEZA_DESCRIPCIONES[opt.value] || ""}
+                >
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={form.empresaId}
+              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="">Empresa</option>
+              {empresas.data.map((emp) => {
+                const eId = getEntityId(emp);
+                return (
+                  <option key={eId} value={eId}>
+                    {emp.nombre || emp.razonSocial || `#${eId}`}
+                  </option>
+                );
+              })}
+            </select>
+            <select
+              value={form.categoriaPadreId}
+              onChange={(e) =>
+                setForm({ ...form, categoriaPadreId: e.target.value })
+              }
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="">Categoría general (sin padre)</option>
+              {posiblesPadres.map((cat) => {
+                const cId = getEntityId(cat);
+                return (
+                  <option key={cId} value={cId}>
+                    {cat.nombre}
+                  </option>
+                );
+              })}
+            </select>
+            <div className="flex gap-2 md:col-span-6">
               <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                type="submit"
+                disabled={categorias.mutating || categorias.loading}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                Cancelar
+                {editId ? "Guardar cambios" : "Crear categoría"}
               </button>
-            )}
-          </div>
-        </form>
-      </SectionCard>
+              {editId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditId(null);
+                    setForm(INITIAL_FORM);
+                  }}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+        </SectionCard>
       )}
 
-      <SectionCard title="Listado de categorías">
+      <SectionCard
+        title="Categorías Generales"
+        subtitle="Agrupaciones principales de primer nivel"
+      >
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             { key: "nombre", label: "Nombre" },
             {
-              key: "nivel",
-              label: "Jerarquía",
-              render: (r) =>
-                r.categoriaPadreId
-                  ? `Subcategoría / Tipo (padre #${r.categoriaPadreId})`
-                  : "Categoría General",
+              key: "codigo",
+              label: "Código",
+              render: (r) => r.codigo || "—",
+            },
+            {
+              key: "naturaleza",
+              label: "Naturaleza",
+              render: (r) => renderNaturalezaBadge(r.naturaleza),
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
-          rows={categorias.data}
-          renderActions={(r) => {
-            const cId = getEntityId(r);
-            return (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSeleccionar(r)}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                >
-                  Subcategorías / árbol
-                </button>
-                {can("editar") && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(r)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can("borrar") && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleActivar(cId)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Activar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDesactivar(cId)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Desactivar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRestaurar(cId)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEliminar(cId)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
-                  </>
-                )}
-              </>
-            );
-          }}
+          rows={categoriasGenerales}
+          renderActions={renderRowActions}
+        />
+      </SectionCard>
+
+      <SectionCard
+        title="Subcategorías / Tipos de Bien"
+        subtitle="Tipos específicos de activos que pertenecen a una Categoría General"
+      >
+        <DataTable
+          columns={[
+            { key: "nombre", label: "Nombre" },
+            {
+              key: "categoriaPadre",
+              label: "Categoría General",
+              render: (r) => getNombrePadre(r.categoriaPadreId),
+            },
+            {
+              key: "naturaleza",
+              label: "Naturaleza",
+              render: (r) => renderNaturalezaBadge(r.naturaleza),
+            },
+            { key: "estado", label: "Estado", render: formatEstadoActivo },
+          ]}
+          rows={subcategorias}
+          renderActions={renderRowActions}
         />
       </SectionCard>
 
       {selectedCat && (
         <SectionCard
-          title={`Detalle jerárquico: ${selectedCat.nombre} (#${getEntityId(selectedCat)})`}
+          title={`Detalle jerárquico: ${selectedCat.nombre}`}
+          subtitle={
+            selectedCat.categoriaPadreId
+              ? `Subcategoría de ${getNombrePadre(selectedCat.categoriaPadreId)}`
+              : "Categoría General"
+          }
           actions={
             <button
               type="button"
@@ -349,42 +696,198 @@ export function Component() {
             </button>
           }
         >
-          {can("crear") && (
+          {can("crear") && !selectedCat.categoriaPadreId && (
             <form
               onSubmit={async (e) => {
-              e.preventDefault();
-              if (!subNombre.trim()) return;
-              try {
-                await categorias.crearSubcategoria(getEntityId(selectedCat), {
-                  nombre: subNombre.trim(),
-                });
-                showSuccess("Subcategoría creada correctamente");
-                setSubNombre("");
-              } catch (err) {
-                showError("Error al crear subcategoría", extractErrorMessage(err));
-              }
-            }}
-            className="flex gap-2"
-          >
-            <input
-              placeholder="Nombre de nueva subcategoría *"
-              value={subNombre}
-              onChange={(e) => setSubNombre(e.target.value)}
-              className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <button
-              type="submit"
-              disabled={categorias.mutating || categorias.loading}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                e.preventDefault();
+                if (!subNombre.trim()) return;
+                try {
+                  await categorias.crearSubcategoria(getEntityId(selectedCat), {
+                    nombre: subNombre.trim(),
+                  });
+                  showSuccess("Subcategoría creada correctamente");
+                  setSubNombre("");
+                } catch (err) {
+                  showError("Error al crear subcategoría", extractErrorMessage(err));
+                }
+              }}
+              className="flex gap-2"
             >
-              Crear subcategoría
-            </button>
-          </form>
+              <input
+                placeholder="Nombre de nueva subcategoría *"
+                value={subNombre}
+                onChange={(e) => setSubNombre(e.target.value)}
+                className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <button
+                type="submit"
+                disabled={categorias.mutating || categorias.loading}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+              >
+                Crear subcategoría
+              </button>
+            </form>
           )}
-          <div className="grid gap-3 pt-2 md:grid-cols-2">
-            <JsonPreview label="Estructura" data={categorias.estructura} />
-            <JsonPreview label="Dependencias" data={categorias.dependencias} />
+
+          <div className="grid gap-4 pt-2 md:grid-cols-2">
+            <div className="space-y-3 rounded-lg border border-outline-variant bg-surface p-3 text-xs">
+              <div className="flex items-center justify-between gap-2 border-b border-outline-variant pb-2">
+                <h4 className="font-semibold text-on-surface">
+                  Estructura y subcategorías
+                </h4>
+                {renderNaturalezaBadge(
+                  estructuraData?.naturaleza || selectedCat.naturaleza,
+                )}
+              </div>
+
+              <dl className="grid grid-cols-2 gap-2 rounded border border-outline-variant/60 bg-surface-container/20 p-2.5">
+                <div>
+                  <dt className="text-[11px] text-on-surface-variant">Nombre</dt>
+                  <dd className="font-medium text-on-surface">
+                    {estructuraData?.nombre || selectedCat.nombre}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-on-surface-variant">Estado</dt>
+                  <dd className="font-medium text-on-surface">
+                    {formatEstadoActivo(
+                      typeof estructuraData === "object" && estructuraData
+                        ? { ...selectedCat, ...estructuraData }
+                        : selectedCat,
+                    )}
+                  </dd>
+                </div>
+                {(estructuraData?.codigo || selectedCat.codigo) && (
+                  <div>
+                    <dt className="text-[11px] text-on-surface-variant">Código</dt>
+                    <dd className="font-medium text-on-surface">
+                      {estructuraData?.codigo || selectedCat.codigo}
+                    </dd>
+                  </div>
+                )}
+                {selectedCat.categoriaPadreId && (
+                  <div>
+                    <dt className="text-[11px] text-on-surface-variant">
+                      Categoría general
+                    </dt>
+                    <dd className="font-medium text-on-surface">
+                      {getNombrePadre(selectedCat.categoriaPadreId)}
+                    </dd>
+                  </div>
+                )}
+                <div className="col-span-2">
+                  <dt className="text-[11px] text-on-surface-variant">
+                    Naturaleza
+                  </dt>
+                  <dd className="text-on-surface-variant">
+                    {NATURALEZA_DESCRIPCIONES[
+                      estructuraData?.naturaleza ||
+                        selectedCat.naturaleza ||
+                        "PATRIMONIAL"
+                    ] || "Sin descripción de naturaleza."}
+                  </dd>
+                </div>
+                {(estructuraData?.descripcion || selectedCat.descripcion) && (
+                  <div className="col-span-2">
+                    <dt className="text-[11px] text-on-surface-variant">
+                      Descripción
+                    </dt>
+                    <dd className="text-on-surface">
+                      {estructuraData?.descripcion || selectedCat.descripcion}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {selectedCat.categoriaPadreId ? (
+                <p className="text-on-surface-variant">
+                  Esta es una subcategoría perteneciente a{" "}
+                  <span className="font-medium text-on-surface">
+                    {getNombrePadre(selectedCat.categoriaPadreId)}
+                  </span>
+                  .
+                </p>
+              ) : estructuraSubcategorias.length > 0 ? (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-on-surface-variant">
+                    Subcategorías registradas ({estructuraSubcategorias.length})
+                  </p>
+                  <ul className="space-y-1.5">
+                    {estructuraSubcategorias.map((sub, idx) => (
+                      <li
+                        key={getEntityId(sub) || idx}
+                        className="rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-on-surface">
+                            {sub.nombre || "Subcategoría"}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {sub.naturaleza &&
+                              renderNaturalezaBadge(sub.naturaleza)}
+                            <span className="text-[11px] text-on-surface-variant">
+                              {formatEstadoActivo(sub)}
+                            </span>
+                          </div>
+                        </div>
+                        {sub.descripcion && (
+                          <p className="mt-1 text-[11px] text-on-surface-variant">
+                            {sub.descripcion}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="text-on-surface-variant">
+                  Esta categoría general todavía no tiene subcategorías registradas.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-outline-variant bg-surface p-3 text-xs">
+              <div className="border-b border-outline-variant pb-2">
+                <h4 className="font-semibold text-on-surface">Dependencias</h4>
+              </div>
+              {dependenciasItems.length > 0 ? (
+                <dl className="space-y-2">
+                  {dependenciasItems.map((dep, idx) => (
+                    <div
+                      key={`${dep.label}-${idx}`}
+                      className="rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-on-surface-variant">{dep.label}</dt>
+                        <dd className="font-semibold text-on-surface">
+                          {dep.value}
+                        </dd>
+                      </div>
+                      {dep.items && dep.items.length > 0 && (
+                        <p className="mt-1 text-[11px] text-on-surface-variant">
+                          {dep.items.join(", ")}
+                        </p>
+                      )}
+                      {dep.linkTo && (
+                        <div className="mt-1.5">
+                          <Link
+                            to={dep.linkTo}
+                            className="text-[11px] font-medium text-primary hover:underline"
+                          >
+                            {dep.linkLabel || "Ver registros"} →
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="text-on-surface-variant">
+                  No se registran dependencias asociadas a esta categoría.
+                </p>
+              )}
+            </div>
           </div>
         </SectionCard>
       )}

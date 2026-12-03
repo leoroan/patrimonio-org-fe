@@ -35,3 +35,19 @@ export { usuarioRolService } from "@/services/acceso/usuarioRolService";
 export { rolPermisoService } from "@/services/acceso/rolPermisoService";
 export { sessionService } from "@/services/acceso/sessionService";
 export { auditoriaService } from "@/services/acceso/auditoriaService";
+
+// Catálogo base (2)
+export { marcaService } from "@/services/catalogo/marcaService";
+export { modeloService } from "@/services/catalogo/modeloService";
+
+// Compras (2)
+export { proveedorService } from "@/services/compras/proveedorService";
+export { ordenCompraService } from "@/services/compras/ordenCompraService";
+
+// Insumos (6)
+export { insumoService } from "@/services/insumos/insumoService";
+export { compatibilidadModeloInsumoService } from "@/services/insumos/compatibilidadModeloInsumoService";
+export { stockInsumoService } from "@/services/insumos/stockInsumoService";
+export { remitoInsumoService } from "@/services/insumos/remitoInsumoService";
+export { remitoInsumoDetalleService } from "@/services/insumos/remitoInsumoDetalleService";
+export { movimientoInsumoService } from "@/services/insumos/movimientoInsumoService";

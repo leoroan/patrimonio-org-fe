@@ -12,6 +12,11 @@ export const bienService = Object.freeze({
     api.get(`${RESOURCE_PATH}/${encodeURIComponent(id)}/estructura`, options),
   getDependencias: (id, options = {}) =>
     api.get(`${RESOURCE_PATH}/${encodeURIComponent(id)}/dependencias`, options),
+  getInsumosCompatibles: (id, options = {}) =>
+    api.get(
+      `${RESOURCE_PATH}/${encodeURIComponent(id)}/insumos-compatibles`,
+      options,
+    ),
   cambiarEstado: (id, data, options = {}) =>
     api.put(`${RESOURCE_PATH}/${encodeURIComponent(id)}/estado`, data, options),
   darDeBaja: (id, data = {}, options = {}) =>

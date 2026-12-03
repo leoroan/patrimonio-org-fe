@@ -343,46 +343,55 @@ export function Component() {
                     </button>
                     {can("borrar") && (
                       <>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await confirmAction({
-                              title: "¿Activar oficina?",
-                          confirmText: "Sí, activar",
-                        });
-                        if (!ok) return;
-                        try {
-                          await oficinas.activar(oId);
-                          showSuccess("Oficina activada");
-                        } catch (err) {
-                          showError("Error al activar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Activar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmAction({
-                          title: "¿Desactivar oficina?",
-                          confirmText: "Sí, desactivar",
-                          icon: "warning",
-                          danger: true,
-                        });
-                        if (!ok) return;
-                        try {
-                          await oficinas.desactivar(oId);
-                          showSuccess("Oficina desactivada");
-                        } catch (err) {
-                          showError("Error al desactivar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Desactivar
-                    </button>
+                        {r.activo !== false ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await confirmAction({
+                                title: "¿Desactivar oficina?",
+                                confirmText: "Sí, desactivar",
+                                icon: "warning",
+                                danger: true,
+                              });
+                              if (!ok) return;
+                              try {
+                                await oficinas.desactivar(oId);
+                                showSuccess("Oficina desactivada");
+                              } catch (err) {
+                                showError(
+                                  "Error al desactivar",
+                                  extractErrorMessage(err),
+                                );
+                              }
+                            }}
+                            className="rounded border border-outline px-2 py-1 text-xs"
+                          >
+                            Desactivar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await confirmAction({
+                                title: "¿Activar oficina?",
+                                confirmText: "Sí, activar",
+                              });
+                              if (!ok) return;
+                              try {
+                                await oficinas.activar(oId);
+                                showSuccess("Oficina activada");
+                              } catch (err) {
+                                showError(
+                                  "Error al activar",
+                                  extractErrorMessage(err),
+                                );
+                              }
+                            }}
+                            className="rounded border border-outline px-2 py-1 text-xs"
+                          >
+                            Activar
+                          </button>
+                        )}
                       </>
                     )}
                   </>
@@ -502,46 +511,55 @@ export function Component() {
                   </button>
                   {can("borrar") && (
                     <>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await confirmAction({
-                            title: "¿Activar depósito?",
-                        confirmText: "Sí, activar",
-                      });
-                      if (!ok) return;
-                      try {
-                        await depositos.activar(dId);
-                        showSuccess("Depósito activado");
-                      } catch (err) {
-                        showError("Error al activar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Activar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Desactivar depósito?",
-                        confirmText: "Sí, desactivar",
-                        icon: "warning",
-                        danger: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await depositos.desactivar(dId);
-                        showSuccess("Depósito desactivado");
-                      } catch (err) {
-                        showError("Error al desactivar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Desactivar
-                  </button>
+                      {r.activo !== false ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: "¿Desactivar depósito?",
+                              confirmText: "Sí, desactivar",
+                              icon: "warning",
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await depositos.desactivar(dId);
+                              showSuccess("Depósito desactivado");
+                            } catch (err) {
+                              showError(
+                                "Error al desactivar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          }}
+                          className="rounded border border-outline px-2 py-1 text-xs"
+                        >
+                          Desactivar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: "¿Activar depósito?",
+                              confirmText: "Sí, activar",
+                            });
+                            if (!ok) return;
+                            try {
+                              await depositos.activar(dId);
+                              showSuccess("Depósito activado");
+                            } catch (err) {
+                              showError(
+                                "Error al activar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          }}
+                          className="rounded border border-outline px-2 py-1 text-xs"
+                        >
+                          Activar
+                        </button>
+                      )}
                     </>
                   )}
                 </>

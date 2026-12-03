@@ -28,6 +28,8 @@ function unwrapSuccess(data) {
     "errors",
     "meta",
     "code",
+    "requester",
+    "timestamp",
   ];
 
   for (let depth = 0; depth < 5 && isObject(value); depth += 1) {

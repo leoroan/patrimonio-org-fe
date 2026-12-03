@@ -1,9 +1,18 @@
 // Bitácora patrimonial inmutable de movimientos de bienes: filtros por bien/remito y alta directa.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useMovimientoBien } from "@/hooks";
+import {
+  useBien,
+  useEmpleado,
+  useMovimientoBien,
+  useUbicacion,
+} from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { ESTADOS_BIEN, TIPOS_OPERACION_PATRIMONIAL } from "@/domain";
+import {
+  TIPOS_OPERACION_PATRIMONIAL,
+  TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES,
+  TIPOS_OPERACION_PATRIMONIAL_LABELS,
+} from "@/domain";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -18,47 +27,95 @@ import { showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
   bienId: "",
-  tipoOperacion: "TRASLADO",
+  tipoMovimiento: "TRASLADO",
   remitoId: "",
-  ubicacionOrigenId: "",
-  ubicacionDestinoId: "",
-  estadoAnterior: "",
-  estadoNuevo: "",
-  observaciones: "",
+  empleadoId: "",
+  ubicacionAnteriorId: "",
+  ubicacionNuevaId: "",
+  descripcion: "",
 };
+
+function formatDateTimeValue(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return formatDateValue(value);
+  return date.toLocaleString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getEmpleadoDisplayName(emp, fallbackId) {
+  if (emp) {
+    const full = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+    if (full) return full;
+    if (emp.nombreCompleto) return emp.nombreCompleto;
+  }
+  return fallbackId ? `Empleado #${fallbackId}` : "—";
+}
+
+function getUbicacionDisplayName(ubic, fallbackId) {
+  if (ubic?.nombre) return ubic.nombre;
+  return fallbackId ? `Ubicación #${fallbackId}` : null;
+}
 
 export function Component() {
   const { can } = useAuth();
   const movimientos = useMovimientoBien({ autoFetch: true });
+  const bienes = useBien({ autoFetch: true });
+  const empleados = useEmpleado({ autoFetch: true });
+  const ubicaciones = useUbicacion({ autoFetch: true });
   const [filtroBienId, setFiltroBienId] = useState("");
   const [filtroRemitoId, setFiltroRemitoId] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const b of bienes.data) map.set(String(getEntityId(b)), b);
+    return map;
+  }, [bienes.data]);
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const e of empleados.data) map.set(String(getEntityId(e)), e);
+    return map;
+  }, [empleados.data]);
+
+  const ubicacionMap = useMemo(() => {
+    const map = new Map();
+    for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
+    return map;
+  }, [ubicaciones.data]);
 
   async function handleCrear(event) {
     event.preventDefault();
     try {
       await movimientos.create({
         bienId: Number(form.bienId) || form.bienId,
-        tipoOperacion: form.tipoOperacion,
+        tipoMovimiento: form.tipoMovimiento,
         ...(form.remitoId
           ? { remitoId: Number(form.remitoId) || form.remitoId }
           : {}),
-        ...(form.ubicacionOrigenId
+        ...(form.empleadoId
+          ? { empleadoId: Number(form.empleadoId) || form.empleadoId }
+          : {}),
+        ...(form.ubicacionAnteriorId
           ? {
-              ubicacionOrigenId:
-                Number(form.ubicacionOrigenId) || form.ubicacionOrigenId,
+              ubicacionAnteriorId:
+                Number(form.ubicacionAnteriorId) || form.ubicacionAnteriorId,
             }
           : {}),
-        ...(form.ubicacionDestinoId
+        ...(form.ubicacionNuevaId
           ? {
-              ubicacionDestinoId:
-                Number(form.ubicacionDestinoId) || form.ubicacionDestinoId,
+              ubicacionNuevaId:
+                Number(form.ubicacionNuevaId) || form.ubicacionNuevaId,
             }
           : {}),
-        ...(form.estadoAnterior ? { estadoAnterior: form.estadoAnterior } : {}),
-        ...(form.estadoNuevo ? { estadoNuevo: form.estadoNuevo } : {}),
-        ...(form.observaciones.trim()
-          ? { observaciones: form.observaciones.trim() }
+        ...(form.descripcion.trim()
+          ? { descripcion: form.descripcion.trim() }
           : {}),
       });
       showSuccess("Movimiento asentado correctamente");
@@ -155,15 +212,15 @@ export function Component() {
             required
           />
           <select
-            value={form.tipoOperacion}
+            value={form.tipoMovimiento}
             onChange={(e) =>
-              setForm({ ...form, tipoOperacion: e.target.value })
+              setForm({ ...form, tipoMovimiento: e.target.value })
             }
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           >
             {TIPOS_OPERACION_PATRIMONIAL.map((op) => (
               <option key={op} value={op}>
-                {op}
+                {TIPOS_OPERACION_PATRIMONIAL_LABELS[op] ?? op}
               </option>
             ))}
           </select>
@@ -174,55 +231,33 @@ export function Component() {
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           />
           <input
-            placeholder="Observaciones"
-            value={form.observaciones}
+            placeholder="Empleado ID (opcional)"
+            value={form.empleadoId}
+            onChange={(e) => setForm({ ...form, empleadoId: e.target.value })}
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+          />
+          <input
+            placeholder="Ubicación anterior ID"
+            value={form.ubicacionAnteriorId}
             onChange={(e) =>
-              setForm({ ...form, observaciones: e.target.value })
+              setForm({ ...form, ubicacionAnteriorId: e.target.value })
             }
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           />
           <input
-            placeholder="Ubicación origen ID"
-            value={form.ubicacionOrigenId}
+            placeholder="Ubicación nueva ID"
+            value={form.ubicacionNuevaId}
             onChange={(e) =>
-              setForm({ ...form, ubicacionOrigenId: e.target.value })
+              setForm({ ...form, ubicacionNuevaId: e.target.value })
             }
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           />
           <input
-            placeholder="Ubicación destino ID"
-            value={form.ubicacionDestinoId}
-            onChange={(e) =>
-              setForm({ ...form, ubicacionDestinoId: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            placeholder="Descripción"
+            value={form.descripcion}
+            onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
           />
-          <select
-            value={form.estadoAnterior}
-            onChange={(e) =>
-              setForm({ ...form, estadoAnterior: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Estado anterior</option>
-            {ESTADOS_BIEN.map((est) => (
-              <option key={est} value={est}>
-                {est}
-              </option>
-            ))}
-          </select>
-          <select
-            value={form.estadoNuevo}
-            onChange={(e) => setForm({ ...form, estadoNuevo: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Estado nuevo</option>
-            {ESTADOS_BIEN.map((est) => (
-              <option key={est} value={est}>
-                {est}
-              </option>
-            ))}
-          </select>
           <div className="md:col-span-4">
             <button
               type="submit"
@@ -243,41 +278,127 @@ export function Component() {
             {
               key: "fecha",
               label: "Fecha",
-              render: (r) => formatDateValue(r.fecha ?? r.createdAt),
+              render: (r) => formatDateTimeValue(r.fecha ?? r.createdAt),
+            },
+            {
+              key: "tipoMovimiento",
+              label: "Operación",
+              render: (r) => {
+                const tipo =
+                  r.tipoMovimiento ?? r.tipo_movimiento ?? r.tipoOperacion;
+                if (!tipo) return "—";
+                const label = TIPOS_OPERACION_PATRIMONIAL_LABELS[tipo] ?? tipo;
+                const badgeClass =
+                  TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES[tipo] ??
+                  "border border-outline bg-surface-container text-on-surface-variant";
+                return (
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                  >
+                    {label}
+                  </span>
+                );
+              },
             },
             {
               key: "bienId",
               label: "Bien",
-              render: (r) => (
-                <Link
-                  to={`/inventario/bienes/${r.bienId}`}
-                  className="text-primary underline"
-                >
-                  Bien #{r.bienId}
-                </Link>
-              ),
+              render: (r) => {
+                const bienId = r.bienId ?? r.bien_id ?? getEntityId(r.bien);
+                if (!bienId) return "—";
+                const bienObj = r.bien || bienMap.get(String(bienId));
+                const label = bienObj
+                  ? [
+                      bienObj.numeroPatrimonio || `#${bienId}`,
+                      bienObj.descripcion || bienObj.nombre,
+                    ]
+                      .filter(Boolean)
+                      .join(" — ")
+                  : `Bien #${bienId}`;
+                return (
+                  <Link
+                    to={`/inventario/bienes/${bienId}`}
+                    className="text-primary underline"
+                  >
+                    {label}
+                  </Link>
+                );
+              },
             },
-            { key: "tipoOperacion", label: "Operación" },
+            {
+              key: "empleadoId",
+              label: "Responsable",
+              render: (r) => {
+                const empId =
+                  r.empleadoId ?? r.empleado_id ?? getEntityId(r.empleado);
+                if (!empId && !r.empleado) return "—";
+                const empObj = r.empleado || empleadoMap.get(String(empId));
+                const label = getEmpleadoDisplayName(empObj, empId);
+                return empId ? (
+                  <Link
+                    to={`/organizacion/empleados/${empId}`}
+                    className="text-primary underline"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  label
+                );
+              },
+            },
+            {
+              key: "ubicacion",
+              label: "Ubicación (Origen → Destino)",
+              render: (r) => {
+                const antId =
+                  r.ubicacionAnteriorId ??
+                  r.ubicacion_anterior_id ??
+                  getEntityId(r.ubicacionAnterior);
+                const nueId =
+                  r.ubicacionNuevaId ??
+                  r.ubicacion_nueva_id ??
+                  getEntityId(r.ubicacionNueva);
+                const antName = getUbicacionDisplayName(
+                  r.ubicacionAnterior ||
+                    (antId ? ubicacionMap.get(String(antId)) : null),
+                  antId,
+                );
+                const nueName = getUbicacionDisplayName(
+                  r.ubicacionNueva ||
+                    (nueId ? ubicacionMap.get(String(nueId)) : null),
+                  nueId,
+                );
+                if (antName && nueName) return `${antName} → ${nueName}`;
+                if (nueName) return nueName;
+                if (antName) return `${antName} → —`;
+                return "—";
+              },
+            },
             {
               key: "remitoId",
               label: "Remito",
-              render: (r) =>
-                r.remitoId ? (
+              render: (r) => {
+                const remitoId =
+                  r.remitoId ?? r.remito_id ?? getEntityId(r.remito);
+                if (!remitoId) return "—";
+                const label =
+                  r.remito?.numero ||
+                  r.remito?.codigo ||
+                  `Remito #${remitoId}`;
+                return (
                   <Link
-                    to={`/trazabilidad/remitos/${r.remitoId}`}
+                    to={`/trazabilidad/remitos/${remitoId}`}
                     className="text-primary underline"
                   >
-                    Remito #{r.remitoId}
+                    {label}
                   </Link>
-                ) : (
-                  "—"
-                ),
+                );
+              },
             },
             {
-              key: "detalle",
-              label: "Estados / Ubicaciones",
-              render: (r) =>
-                `${r.estadoAnterior ?? "—"}->${r.estadoNuevo ?? "—"} | Ub: ${r.ubicacionOrigenId ?? "—"}->${r.ubicacionDestinoId ?? "—"}`,
+              key: "descripcion",
+              label: "Descripción",
+              render: (r) => r.descripcion || "—",
             },
           ]}
           rows={movimientos.data}

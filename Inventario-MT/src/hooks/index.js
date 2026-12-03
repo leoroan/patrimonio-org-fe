@@ -35,3 +35,19 @@ export { useUsuarioRol } from "@/hooks/acceso/useUsuarioRol";
 export { useRolPermiso } from "@/hooks/acceso/useRolPermiso";
 export { useSession } from "@/hooks/acceso/useSession";
 export { useAuditoria } from "@/hooks/acceso/useAuditoria";
+
+// Catálogo base (2)
+export { useMarca } from "@/hooks/catalogo/useMarca";
+export { useModelo } from "@/hooks/catalogo/useModelo";
+
+// Compras (2)
+export { useProveedor } from "@/hooks/compras/useProveedor";
+export { useOrdenCompra } from "@/hooks/compras/useOrdenCompra";
+
+// Insumos (6)
+export { useInsumo } from "@/hooks/insumos/useInsumo";
+export { useCompatibilidadModeloInsumo } from "@/hooks/insumos/useCompatibilidadModeloInsumo";
+export { useStockInsumo } from "@/hooks/insumos/useStockInsumo";
+export { useRemitoInsumo } from "@/hooks/insumos/useRemitoInsumo";
+export { useRemitoInsumoDetalle } from "@/hooks/insumos/useRemitoInsumoDetalle";
+export { useMovimientoInsumo } from "@/hooks/insumos/useMovimientoInsumo";

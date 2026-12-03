@@ -21,6 +21,19 @@ export function useCategoriaBien(options = {}) {
     [fetchListWith],
   );
 
+  const fetchPorNaturaleza = useCallback(
+    (naturaleza, params = {}, reqOptions = {}) =>
+      fetchListWith(
+        (signal) =>
+          categoriaBienService.getPorNaturaleza(naturaleza, params, {
+            ...reqOptions,
+            signal,
+          }),
+        reqOptions,
+      ),
+    [fetchListWith],
+  );
+
   const crearSubcategoria = useCallback(
     (id, data, reqOptions = {}) =>
       appendCreatedWith(
@@ -48,6 +61,7 @@ export function useCategoriaBien(options = {}) {
     ...crud,
     ...extras,
     fetchActivas,
+    fetchPorNaturaleza,
     crearSubcategoria,
     crearBien,
   };

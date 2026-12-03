@@ -138,6 +138,57 @@ const router = createBrowserRouter([
             lazy: () => import("@/pages/inventario/OperacionesInventarioPage"),
           },
 
+          // Catálogo base
+          {
+            path: "catalogo/marcas",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/catalogo/MarcasPage"),
+          },
+          {
+            path: "catalogo/modelos",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/catalogo/ModelosPage"),
+          },
+
+          // Compras
+          {
+            path: "compras/proveedores",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/compras/ProveedoresPage"),
+          },
+          {
+            path: "compras/ordenes-compra",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/compras/OrdenesCompraPage"),
+          },
+
+          // Insumos
+          {
+            path: "insumos/catalogo",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/insumos/InsumosPage"),
+          },
+          {
+            path: "insumos/stock",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/insumos/StockInsumosPage"),
+          },
+          {
+            path: "insumos/remitos",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/insumos/RemitosInsumosPage"),
+          },
+          {
+            path: "insumos/remitos/:id",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/insumos/RemitoInsumoDetallePage"),
+          },
+          {
+            path: "insumos/movimientos",
+            handle: { permiso: "leer" },
+            lazy: () => import("@/pages/insumos/MovimientosInsumosPage"),
+          },
+
           // Subdominio 4: Trazabilidad documental e histórica
           {
             path: "trazabilidad/remitos",

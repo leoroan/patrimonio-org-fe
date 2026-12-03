@@ -1,7 +1,7 @@
 // Gestión de comprobantes de remito: creación en estado PENDIENTE, filtro pendientes y acceso a su detalle.
 import { useState } from "react";
 import { Link } from "react-router";
-import { useEmpleado, useRemito } from "@/hooks";
+import { useEmpleado, useOrdenCompra, useRemito } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import {
   extractErrorMessage,
@@ -13,13 +13,15 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
-import { showSuccess, showError } from "../../utils/alerts";
+import { confirmDelete, showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
   numero: "",
   fecha: "",
   empleadoEmisorId: "",
   empleadoReceptorId: "",
+  ordenCompraId: "",
+  remitoProveedor: "",
   observaciones: "",
 };
 
@@ -27,34 +29,73 @@ export function Component() {
   const { can } = useAuth();
   const remitos = useRemito({ autoFetch: true });
   const empleados = useEmpleado({ autoFetch: true });
+  const ordenesCompra = useOrdenCompra({ autoFetch: true });
+  const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
 
-  async function handleCrear(event) {
+  function handleEditar(row) {
+    setEditId(getEntityId(row));
+    setForm({
+      numero: row.numero ?? "",
+      fecha: row.fecha ? String(row.fecha).slice(0, 10) : "",
+      empleadoEmisorId: String(row.empleadoEmisorId ?? ""),
+      empleadoReceptorId: String(row.empleadoReceptorId ?? ""),
+      ordenCompraId: String(row.ordenCompraId ?? row.ordenCompra?.id ?? ""),
+      remitoProveedor: row.remitoProveedor ?? "",
+      observaciones: row.observaciones ?? "",
+    });
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault();
+    const payload = {
+      numero: form.numero.trim(),
+      ...(form.fecha ? { fecha: form.fecha } : {}),
+      ...(form.empleadoEmisorId
+        ? {
+            empleadoEmisorId:
+              Number(form.empleadoEmisorId) || form.empleadoEmisorId,
+          }
+        : {}),
+      ...(form.empleadoReceptorId
+        ? {
+            empleadoReceptorId:
+              Number(form.empleadoReceptorId) || form.empleadoReceptorId,
+          }
+        : {}),
+      ordenCompraId: form.ordenCompraId ? Number(form.ordenCompraId) : null,
+      remitoProveedor: form.remitoProveedor.trim() || null,
+      ...(form.observaciones.trim()
+        ? { observaciones: form.observaciones.trim() }
+        : {}),
+    };
+
     try {
-      await remitos.create({
-        numero: form.numero.trim(),
-        ...(form.fecha ? { fecha: form.fecha } : {}),
-        ...(form.empleadoEmisorId
-          ? {
-              empleadoEmisorId:
-                Number(form.empleadoEmisorId) || form.empleadoEmisorId,
-            }
-          : {}),
-        ...(form.empleadoReceptorId
-          ? {
-              empleadoReceptorId:
-                Number(form.empleadoReceptorId) || form.empleadoReceptorId,
-            }
-          : {}),
-        ...(form.observaciones.trim()
-          ? { observaciones: form.observaciones.trim() }
-          : {}),
-      });
-      showSuccess("Remito pendiente creado correctamente");
+      if (editId) {
+        await remitos.update(editId, payload);
+        showSuccess("Remito actualizado correctamente");
+        setEditId(null);
+      } else {
+        await remitos.create(payload);
+        showSuccess("Remito pendiente creado correctamente");
+      }
       setForm(INITIAL_FORM);
     } catch (err) {
-      showError("Error al crear remito", extractErrorMessage(err));
+      showError(
+        editId ? "Error al actualizar remito" : "Error al crear remito",
+        extractErrorMessage(err),
+      );
+    }
+  }
+
+  async function handleEliminar(rId) {
+    const ok = await confirmDelete("este remito pendiente");
+    if (!ok) return;
+    try {
+      await remitos.remove(rId);
+      showSuccess("Remito eliminado correctamente");
+    } catch (err) {
+      showError("Error al eliminar remito", extractErrorMessage(err));
     }
   }
 
@@ -89,9 +130,15 @@ export function Component() {
       <ErrorMessage message={extractErrorMessage(remitos.error)} />
       {remitos.loading && <LoadingSpinner label="Consultando remitos..." />}
 
-      {can("crear") && (
-        <SectionCard title="Emitir borrador de remito (PENDIENTE)">
-        <form onSubmit={handleCrear} className="grid gap-3 md:grid-cols-5">
+      {(editId ? can("editar") : can("crear")) && (
+        <SectionCard
+          title={
+            editId
+              ? `Editar remito #${editId} (PENDIENTE)`
+              : "Emitir borrador de remito (PENDIENTE)"
+          }
+        >
+        <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input
             placeholder="Número de remito *"
             value={form.numero}
@@ -139,22 +186,64 @@ export function Component() {
               );
             })}
           </select>
+          <select
+            value={form.ordenCompraId}
+            onChange={(e) =>
+              setForm({ ...form, ordenCompraId: e.target.value })
+            }
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+          >
+            <option value="">Orden de compra (opcional)</option>
+            {ordenesCompra.data.map((oc) => {
+              const ocId = getEntityId(oc);
+              const extra = [oc.proveedor?.razonSocial, oc.estado]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <option key={ocId} value={ocId}>
+                  {oc.numero || `#${ocId}`}
+                  {extra ? ` (${extra})` : ""}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            placeholder="Remito proveedor (opcional)"
+            maxLength={80}
+            value={form.remitoProveedor}
+            onChange={(e) =>
+              setForm({ ...form, remitoProveedor: e.target.value })
+            }
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+          />
           <input
             placeholder="Observaciones"
             value={form.observaciones}
             onChange={(e) =>
               setForm({ ...form, observaciones: e.target.value })
             }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
           />
-          <div className="md:col-span-5">
+          <div className="flex gap-2 md:col-span-4">
             <button
               type="submit"
               disabled={remitos.mutating || remitos.loading}
               className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              Crear remito pendiente
+              {editId ? "Guardar cambios" : "Crear remito pendiente"}
             </button>
+            {editId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditId(null);
+                  setForm(INITIAL_FORM);
+                }}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
+            )}
           </div>
         </form>
       </SectionCard>
@@ -189,13 +278,34 @@ export function Component() {
           rows={remitos.data}
           renderActions={(r) => {
             const rId = getEntityId(r);
+            const esPendiente = (r.estado || "PENDIENTE") === "PENDIENTE";
             return (
-              <Link
-                to={`/trazabilidad/remitos/${rId}`}
-                className="rounded border border-primary px-2 py-1 text-xs text-primary"
-              >
-                Renglones y confirmación
-              </Link>
+              <>
+                <Link
+                  to={`/trazabilidad/remitos/${rId}`}
+                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                >
+                  Renglones y confirmación
+                </Link>
+                {esPendiente && can("editar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditar(r)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Editar
+                  </button>
+                )}
+                {esPendiente && can("borrar") && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminar(rId)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
+                )}
+              </>
             );
           }}
         />
