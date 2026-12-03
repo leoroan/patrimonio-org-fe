@@ -1,5 +1,5 @@
 // Gestión transversal de ubicaciones: filtro por tipo/edificio y especialización contextual.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useEdificio, useUbicacion } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { TIPOS_UBICACION } from "@/domain";
@@ -26,6 +26,14 @@ export function Component() {
   const { can } = useAuth();
   const ubicaciones = useUbicacion({ autoFetch: true });
   const edificios = useEdificio({ autoFetch: true });
+
+  const edificioMap = useMemo(() => {
+    const map = new Map();
+    for (const ed of edificios.data) {
+      map.set(String(getEntityId(ed)), ed);
+    }
+    return map;
+  }, [edificios.data]);
 
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroEdificioId, setFiltroEdificioId] = useState("");
@@ -202,10 +210,20 @@ export function Component() {
       <SectionCard title="Listado de ubicaciones">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             { key: "nombre", label: "Nombre" },
             { key: "tipo", label: "Tipo" },
-            { key: "edificioId", label: "Edificio ID" },
+            {
+              key: "edificio",
+              label: "Edificio",
+              render: (r) => {
+                const ed =
+                  r.edificio || edificioMap.get(String(r.edificioId ?? ""));
+                return (
+                  ed?.nombre ||
+                  (r.edificioId ? `Edificio #${r.edificioId}` : "—")
+                );
+              },
+            },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={ubicaciones.data}

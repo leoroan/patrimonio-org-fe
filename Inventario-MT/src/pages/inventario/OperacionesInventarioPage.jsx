@@ -1,10 +1,14 @@
 // Vista operativa transversal: asignaciones vigentes, autorizaciones activas, reparaciones abiertas y componentes instalados.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   useAsignacion,
   useAutorizacionUso,
+  useBien,
   useComponenteBien,
+  useDireccion,
+  useEmpleado,
+  useOficina,
   useReparacionBien,
 } from "@/hooks";
 import { ESTADOS_REPARACION } from "@/domain";
@@ -27,9 +31,74 @@ export function Component() {
   const autorizaciones = useAutorizacionUso();
   const reparaciones = useReparacionBien();
   const componentes = useComponenteBien();
+  const bienes = useBien({ autoFetch: true });
+  const empleados = useEmpleado({ autoFetch: true });
+  const oficinas = useOficina({ autoFetch: true });
+  const direcciones = useDireccion({ autoFetch: true });
 
   const [activeTab, setActiveTab] = useState("asignaciones");
   const [estadoRepFiltro, setEstadoRepFiltro] = useState("");
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const b of bienes.data) map.set(String(getEntityId(b)), b);
+    return map;
+  }, [bienes.data]);
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const e of empleados.data) map.set(String(getEntityId(e)), e);
+    return map;
+  }, [empleados.data]);
+
+  const oficinaMap = useMemo(() => {
+    const map = new Map();
+    for (const o of oficinas.data) map.set(String(getEntityId(o)), o);
+    return map;
+  }, [oficinas.data]);
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const d of direcciones.data) map.set(String(getEntityId(d)), d);
+    return map;
+  }, [direcciones.data]);
+
+  function renderBienLink(bienId, bienObj) {
+    if (!bienId) return "—";
+    const b = bienObj || bienMap.get(String(bienId));
+    const label = b
+      ? [b.numeroPatrimonio || `#${bienId}`, b.descripcion || b.nombre]
+          .filter(Boolean)
+          .join(" — ")
+      : `Bien #${bienId}`;
+    return (
+      <Link
+        to={`/inventario/bienes/${bienId}`}
+        className="text-primary underline"
+      >
+        {label}
+      </Link>
+    );
+  }
+
+  function renderEmpleadoLink(empId, empObj) {
+    if (!empId && !empObj) return "—";
+    const e = empObj || empleadoMap.get(String(empId));
+    const label = e
+      ? [e.apellido, e.nombre].filter(Boolean).join(", ") ||
+        `Empleado #${empId}`
+      : `Empleado #${empId}`;
+    return empId ? (
+      <Link
+        to={`/organizacion/empleados/${empId}`}
+        className="text-primary underline"
+      >
+        {label}
+      </Link>
+    ) : (
+      label
+    );
+  }
 
   const { fetchVigentes: fetchAsigVigentes } = asignaciones;
   const { fetchActivas: fetchAutActivas } = autorizaciones;
@@ -103,26 +172,28 @@ export function Component() {
         <SectionCard title="Asignaciones vigentes (/asignacion/vigentes)">
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
-                key: "bienId",
+                key: "bien",
                 label: "Bien",
-                render: (r) => (
-                  <Link
-                    to={`/inventario/bienes/${r.bienId}`}
-                    className="text-primary underline"
-                  >
-                    Bien #{r.bienId}
-                  </Link>
-                ),
+                render: (r) => renderBienLink(r.bienId, r.bien),
               },
               {
                 key: "destino",
                 label: "Destinatario",
                 render: (r) => {
-                  if (r.empleadoId) return `Empleado #${r.empleadoId}`;
-                  if (r.oficinaId) return `Oficina #${r.oficinaId}`;
-                  if (r.direccionId) return `Dirección #${r.direccionId}`;
+                  if (r.empleadoId || r.empleado) {
+                    return renderEmpleadoLink(r.empleadoId, r.empleado);
+                  }
+                  if (r.oficinaId || r.oficina) {
+                    const ofi =
+                      r.oficina || oficinaMap.get(String(r.oficinaId));
+                    return ofi?.nombre || `Oficina #${r.oficinaId}`;
+                  }
+                  if (r.direccionId || r.direccion) {
+                    const dir =
+                      r.direccion || direccionMap.get(String(r.direccionId));
+                    return dir?.nombre || `Dirección #${r.direccionId}`;
+                  }
                   return "—";
                 },
               },
@@ -168,9 +239,16 @@ export function Component() {
         <SectionCard title="Autorizaciones de uso activas (/autorizacionuso/activas)">
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
-              { key: "bienId", label: "Bien ID" },
-              { key: "empleadoId", label: "Empleado ID" },
+              {
+                key: "bien",
+                label: "Bien",
+                render: (r) => renderBienLink(r.bienId, r.bien),
+              },
+              {
+                key: "empleado",
+                label: "Empleado",
+                render: (r) => renderEmpleadoLink(r.empleadoId, r.empleado),
+              },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={autorizaciones.data}
@@ -205,18 +283,10 @@ export function Component() {
         >
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
-                key: "bienId",
+                key: "bien",
                 label: "Bien",
-                render: (r) => (
-                  <Link
-                    to={`/inventario/bienes/${r.bienId}`}
-                    className="text-primary underline"
-                  >
-                    Bien #{r.bienId}
-                  </Link>
-                ),
+                render: (r) => renderBienLink(r.bienId, r.bien),
               },
               {
                 key: "motivo",
@@ -240,9 +310,17 @@ export function Component() {
         <SectionCard title="Componentes instalados vigentes (/componentebien/vigentes)">
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
-              { key: "bienPadreId", label: "Bien Padre ID" },
-              { key: "bienComponenteId", label: "Bien Componente ID" },
+              {
+                key: "bienPadre",
+                label: "Bien padre",
+                render: (r) => renderBienLink(r.bienPadreId, r.bienPadre),
+              },
+              {
+                key: "bienComponente",
+                label: "Bien componente",
+                render: (r) =>
+                  renderBienLink(r.bienComponenteId, r.bienComponente),
+              },
               {
                 key: "fecha",
                 label: "Instalación",

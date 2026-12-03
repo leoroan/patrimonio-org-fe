@@ -1,5 +1,5 @@
 // Ficha raíz de empresa: articula direcciones, edificios, categorías de bien, estructura y dependencias.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
   useCategoriaBien,
@@ -66,6 +66,18 @@ export function Component() {
   const catsEmpresa = categorias.data.filter(
     (c) => !c.empresaId || String(c.empresaId) === String(id),
   );
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const d of direcciones.data) map.set(String(getEntityId(d)), d);
+    return map;
+  }, [direcciones.data]);
+
+  const categoriaMap = useMemo(() => {
+    const map = new Map();
+    for (const c of categorias.data) map.set(String(getEntityId(c)), c);
+    return map;
+  }, [categorias.data]);
 
   async function handleCrearDireccion(event) {
     event.preventDefault();
@@ -214,12 +226,22 @@ export function Component() {
           )}
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               { key: "nombre", label: "Nombre" },
               {
-                key: "direccionPadreId",
+                key: "direccionPadre",
                 label: "Dirección padre",
-                render: (r) => r.direccionPadreId ?? "Raíz",
+                render: (r) => {
+                  if (!r.direccionPadreId && !r.direccionPadre) return "Raíz";
+                  const padre =
+                    r.direccionPadre ||
+                    direccionMap.get(String(r.direccionPadreId ?? ""));
+                  return (
+                    padre?.nombre ||
+                    (r.direccionPadreId
+                      ? `Dirección #${r.direccionPadreId}`
+                      : "Raíz")
+                  );
+                },
               },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
@@ -260,7 +282,6 @@ export function Component() {
           )}
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               { key: "nombre", label: "Nombre" },
               {
                 key: "direccion",
@@ -322,13 +343,19 @@ export function Component() {
           )}
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               { key: "nombre", label: "Nombre" },
               {
                 key: "nivel",
-                label: "Nivel",
-                render: (r) =>
-                  r.categoriaPadreId ? `Subcategoría (#${r.categoriaPadreId})` : "General",
+                label: "Categoría padre",
+                render: (r) => {
+                  if (!r.categoriaPadreId && !r.categoriaPadre) return "General";
+                  const padre =
+                    r.categoriaPadre ||
+                    categoriaMap.get(String(r.categoriaPadreId ?? ""));
+                  return (
+                    padre?.nombre || `Subcategoría (#${r.categoriaPadreId})`
+                  );
+                },
               },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}

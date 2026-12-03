@@ -214,7 +214,6 @@ export function Component() {
       <SectionCard title="Historial de movimientos (solo lectura)">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "fecha",
               label: "Fecha",

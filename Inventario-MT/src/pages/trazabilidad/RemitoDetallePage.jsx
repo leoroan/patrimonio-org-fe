@@ -1,10 +1,12 @@
 // Detalle documental de remito: renglones validados por tipo de operación, confirmación/anulación y movimientos asociados.
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import {
+  useBien,
   useMovimientoBien,
   useRemito,
   useRemitoDetalle,
+  useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -50,6 +52,45 @@ export function Component() {
   const remito = useRemito();
   const detalles = useRemitoDetalle();
   const movimientos = useMovimientoBien();
+  const bienes = useBien({ autoFetch: true });
+  const ubicaciones = useUbicacion({ autoFetch: true });
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const b of bienes.data) map.set(String(getEntityId(b)), b);
+    return map;
+  }, [bienes.data]);
+
+  const ubicacionMap = useMemo(() => {
+    const map = new Map();
+    for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
+    return map;
+  }, [ubicaciones.data]);
+
+  function renderBienLink(bienId, bienObj) {
+    if (!bienId) return "—";
+    const b = bienObj || bienMap.get(String(bienId));
+    const label = b
+      ? [b.numeroPatrimonio || `#${bienId}`, b.descripcion || b.nombre]
+          .filter(Boolean)
+          .join(" — ")
+      : `Bien #${bienId}`;
+    return (
+      <Link
+        to={`/inventario/bienes/${bienId}`}
+        className="text-primary underline"
+      >
+        {label}
+      </Link>
+    );
+  }
+
+  function formatUbicacion(ubicObj, fallbackId) {
+    if (ubicObj?.nombre) return ubicObj.nombre;
+    const found = fallbackId ? ubicacionMap.get(String(fallbackId)) : null;
+    if (found?.nombre) return found.nombre;
+    return fallbackId ? `Ubicación #${fallbackId}` : "—";
+  }
 
   const [detalleForm, setDetalleForm] = useState(INITIAL_DETALLE);
   const [motivoAnulacion, setMotivoAnulacion] = useState("");
@@ -461,26 +502,23 @@ export function Component() {
 
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
-            { key: "bienId", label: "Bien ID" },
+            {
+              key: "bien",
+              label: "Bien",
+              render: (r) => renderBienLink(r.bienId, r.bien),
+            },
             { key: "tipoOperacion", label: "Operación" },
             {
               key: "ubicaciones",
-              label: "Origen -> Destino",
+              label: "Origen → Destino",
               render: (r) =>
-                `${r.ubicacionOrigenId ?? "—"} -> ${r.ubicacionDestinoId ?? "—"}`,
-            },
-            {
-              key: "asignaciones",
-              label: "Asig. Ant. -> Nueva",
-              render: (r) =>
-                `${r.asignacionAnteriorId ?? "—"} -> ${r.asignacionNuevaId ?? "—"}`,
+                `${formatUbicacion(r.ubicacionOrigen, r.ubicacionOrigenId)} → ${formatUbicacion(r.ubicacionDestino, r.ubicacionDestinoId)}`,
             },
             {
               key: "estados",
               label: "Estados",
               render: (r) =>
-                `${r.estadoAnterior ?? "—"} -> ${r.estadoNuevo ?? "—"}`,
+                `${r.estadoAnterior ?? "—"} → ${r.estadoNuevo ?? "—"}`,
             },
           ]}
           rows={detalles.data}
@@ -515,8 +553,11 @@ export function Component() {
       >
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
-            { key: "bienId", label: "Bien ID" },
+            {
+              key: "bien",
+              label: "Bien",
+              render: (r) => renderBienLink(r.bienId, r.bien),
+            },
             { key: "tipoOperacion", label: "Operación" },
             {
               key: "fecha",

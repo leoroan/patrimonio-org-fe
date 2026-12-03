@@ -100,7 +100,6 @@ export function Component() {
   }
 
   const columns = [
-    { key: "id", label: "ID", render: (row) => getEntityId(row) },
     {
       key: "nombre",
       label: "Nombre / Razón social",

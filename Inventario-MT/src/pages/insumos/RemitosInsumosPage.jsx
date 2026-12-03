@@ -369,7 +369,6 @@ export function Component() {
       <SectionCard title="Listado de remitos de insumos">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "numero",
               label: "Número",

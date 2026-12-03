@@ -193,6 +193,7 @@ export function Component() {
   const marcas = useMarca({ autoFetch: true });
   const modelos = useModelo({ autoFetch: true });
   const ordenesCompra = useOrdenCompra({ autoFetch: true });
+  const bienesCatalogo = useBien({ autoFetch: true });
 
   const [activeTab, setActiveTab] = useState("ficha");
   const [formError, setFormError] = useState("");
@@ -370,6 +371,50 @@ export function Component() {
     for (const d of direcciones.data) map.set(String(getEntityId(d)), d);
     return map;
   }, [direcciones.data]);
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const b of bienesCatalogo.data) map.set(String(getEntityId(b)), b);
+    return map;
+  }, [bienesCatalogo.data]);
+
+  function renderBienLink(bienId, bienObj) {
+    if (!bienId) return "—";
+    const b = bienObj || bienMap.get(String(bienId));
+    const label = b
+      ? [b.numeroPatrimonio || `#${bienId}`, b.descripcion || b.nombre]
+          .filter(Boolean)
+          .join(" — ")
+      : `Bien #${bienId}`;
+    return (
+      <Link
+        to={`/inventario/bienes/${bienId}`}
+        className="text-primary underline"
+      >
+        {label}
+      </Link>
+    );
+  }
+
+  function renderEmpleadoLink(empId, empObj) {
+    if (!empId && !empObj) return "—";
+    const e = empObj || empleadoMap.get(String(empId));
+    const label = e
+      ? [e.apellido, e.nombre].filter(Boolean).join(", ") ||
+        e.nombreCompleto ||
+        `Empleado #${empId}`
+      : `Empleado #${empId}`;
+    return empId ? (
+      <Link
+        to={`/organizacion/empleados/${empId}`}
+        className="text-primary underline"
+      >
+        {label}
+      </Link>
+    ) : (
+      label
+    );
+  }
 
   const categoriaActual = useMemo(() => {
     if (!reg) return null;
@@ -1517,14 +1562,23 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
                 key: "destinatario",
                 label: "Destinatario exclusivo",
                 render: (r) => {
-                  if (r.empleadoId) return `Empleado #${r.empleadoId}`;
-                  if (r.oficinaId) return `Oficina #${r.oficinaId}`;
-                  if (r.direccionId) return `Dirección #${r.direccionId}`;
+                  if (r.empleadoId || r.empleado) {
+                    return renderEmpleadoLink(r.empleadoId, r.empleado);
+                  }
+                  if (r.oficinaId || r.oficina) {
+                    const ofi =
+                      r.oficina || oficinaMap.get(String(r.oficinaId));
+                    return ofi?.nombre || `Oficina #${r.oficinaId}`;
+                  }
+                  if (r.direccionId || r.direccion) {
+                    const dir =
+                      r.direccion || direccionMap.get(String(r.direccionId));
+                    return dir?.nombre || `Dirección #${r.direccionId}`;
+                  }
                   return "—";
                 },
               },
@@ -1654,12 +1708,10 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
-              { key: "empleadoId", label: "Empleado ID" },
               {
-                key: "asignacionId",
-                label: "Asignación ID",
-                render: (r) => r.asignacionId ?? "—",
+                key: "empleado",
+                label: "Empleado",
+                render: (r) => renderEmpleadoLink(r.empleadoId, r.empleado),
               },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
@@ -1766,8 +1818,12 @@ export function Component() {
 
             <DataTable
               columns={[
-                { key: "id", label: "ID", render: (r) => getEntityId(r) },
-                { key: "bienComponenteId", label: "Bien Componente ID" },
+                {
+                  key: "bienComponente",
+                  label: "Bien componente",
+                  render: (r) =>
+                    renderBienLink(r.bienComponenteId, r.bienComponente),
+                },
                 {
                   key: "fechaInstalacion",
                   label: "Instalación",
@@ -1822,8 +1878,11 @@ export function Component() {
           >
             <DataTable
               columns={[
-                { key: "id", label: "ID", render: (r) => getEntityId(r) },
-                { key: "bienPadreId", label: "Instalado en Bien Padre ID" },
+                {
+                  key: "bienPadre",
+                  label: "Instalado en bien padre",
+                  render: (r) => renderBienLink(r.bienPadreId, r.bienPadre),
+                },
                 {
                   key: "vigencia",
                   label: "Vigencia",
@@ -1938,7 +1997,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
                 key: "motivo",
                 label: "Motivo",
@@ -1952,9 +2010,9 @@ export function Component() {
                   r.proveedorRegistrado?.razonSocial || r.proveedor || "—",
               },
               {
-                key: "tecnicoId",
-                label: "Técnico ID",
-                render: (r) => r.tecnicoId ?? "—",
+                key: "tecnico",
+                label: "Técnico",
+                render: (r) => renderEmpleadoLink(r.tecnicoId, r.tecnico),
               },
             ]}
             rows={reparaciones.data}
@@ -2091,7 +2149,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
                 key: "numeroLinea",
                 label: "Línea",
@@ -2241,7 +2298,6 @@ export function Component() {
         >
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
                 key: "fecha",
                 label: "Fecha",

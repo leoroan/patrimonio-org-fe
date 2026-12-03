@@ -208,7 +208,6 @@ export function Component() {
       <SectionCard title="Listado de marcas">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             { key: "nombre", label: "Nombre" },
             {
               key: "descripcion",

@@ -1,5 +1,5 @@
 // Nómina de empleados: jerarquía superiorId, estado activo y acceso al legajo relacional.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
@@ -37,6 +37,14 @@ export function Component() {
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empleados.data) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [empleados.data]);
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -238,7 +246,6 @@ export function Component() {
       <SectionCard title="Listado de empleados">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "nombreCompleto",
               label: "Apellido y nombre",
@@ -247,9 +254,27 @@ export function Component() {
             },
             { key: "legajo", label: "Legajo", render: (r) => r.legajo || "—" },
             {
-              key: "superiorId",
-              label: "Superior ID",
-              render: (r) => r.superiorId ?? "—",
+              key: "superior",
+              label: "Superior",
+              render: (r) => {
+                const supId = r.superiorId ?? getEntityId(r.superior);
+                if (!supId && !r.superior) return "—";
+                const sup = r.superior || empleadoMap.get(String(supId));
+                const label = sup
+                  ? [sup.apellido, sup.nombre].filter(Boolean).join(", ") ||
+                    `Empleado #${supId}`
+                  : `Empleado #${supId}`;
+                return supId ? (
+                  <Link
+                    to={`/organizacion/empleados/${supId}`}
+                    className="text-primary underline"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  label
+                );
+              },
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}

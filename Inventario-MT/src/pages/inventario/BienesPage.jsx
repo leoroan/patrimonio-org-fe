@@ -87,6 +87,14 @@ export function Component() {
     return map;
   }, [categorias.data]);
 
+  const ubicacionMap = useMemo(() => {
+    const map = new Map();
+    for (const u of ubicaciones.data) {
+      map.set(String(getEntityId(u)), u);
+    }
+    return map;
+  }, [ubicaciones.data]);
+
   const categoriasGeneralesOptions = useMemo(
     () =>
       categorias.data
@@ -480,7 +488,6 @@ export function Component() {
       <SectionCard title="Listado de bienes">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "numeroPatrimonio",
               label: "N.º Patrimonio",
@@ -511,9 +518,16 @@ export function Component() {
               render: (r) => r.estado || "DISPONIBLE",
             },
             {
-              key: "ubicacionId",
-              label: "Ubicación ID",
-              render: (r) => r.ubicacionId ?? "—",
+              key: "ubicacion",
+              label: "Ubicación",
+              render: (r) => {
+                const ub =
+                  r.ubicacion || ubicacionMap.get(String(r.ubicacionId ?? ""));
+                return (
+                  ub?.nombre ||
+                  (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
+                );
+              },
             },
           ]}
           rows={bienes.data}

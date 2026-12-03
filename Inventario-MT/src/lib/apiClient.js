@@ -1,6 +1,61 @@
 // Cliente HTTP compartido: incluye cookies, normaliza respuestas y convierte errores HTTP a ApiError.
 import { env } from "@/lib/env";
 
+const TECHNICAL_ERROR_PREFIXES =
+  /^(?:SequelizeValidationError|SequelizeUniqueConstraintError|SequelizeForeignKeyConstraintError|SequelizeDatabaseError|notNull Violation|Validation error)\s*:\s*/i;
+
+function sanitizeDetailText(raw) {
+  if (!raw) return "";
+  return String(raw)
+    .split(/\r?\n/)
+    .map((line) => {
+      let cleaned = line.trim();
+      while (TECHNICAL_ERROR_PREFIXES.test(cleaned)) {
+        cleaned = cleaned.replace(TECHNICAL_ERROR_PREFIXES, "").trim();
+      }
+      return cleaned;
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+
+function extractDetailsArray(data) {
+  if (!isObject(data)) return [];
+  if (Array.isArray(data.details) && data.details.length > 0) {
+    return data.details;
+  }
+  if (isObject(data.error) && Array.isArray(data.error.details) && data.error.details.length > 0) {
+    return data.error.details;
+  }
+  for (const key of ["payload", "data", "result", "response"]) {
+    if (isObject(data[key])) {
+      const nested = extractDetailsArray(data[key]);
+      if (nested.length > 0) return nested;
+    }
+  }
+  return [];
+}
+
+function formatDetailsMessage(details) {
+  if (!Array.isArray(details) || details.length === 0) return "";
+  const seen = new Set();
+  const parts = [];
+  for (const item of details) {
+    const raw =
+      typeof item === "string"
+        ? item
+        : item?.message || item?.msg || item?.error || item?.field || "";
+    const cleaned = sanitizeDetailText(raw).replace(/\.+$/, "").trim();
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      parts.push(cleaned);
+    }
+  }
+  if (parts.length === 0) return "";
+  const joined = parts.join(". ");
+  return /[.!?]$/.test(joined) ? joined : `${joined}.`;
+}
+
 // Conserva el status y el cuerpo recibido para que las capas superiores puedan decidir cómo responder.
 export class ApiError extends Error {
   constructor(status, message, data) {
@@ -8,6 +63,11 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    this.payload = data;
+    const details = extractDetailsArray(data);
+    if (details.length > 0) {
+      this.details = details;
+    }
   }
 }
 
@@ -52,6 +112,8 @@ function unwrapSuccess(data) {
 function findErrorMessage(data) {
   if (typeof data === "string" && data.trim()) return data;
   if (!isObject(data)) return "";
+  const detailsMessage = formatDetailsMessage(extractDetailsArray(data));
+  if (detailsMessage) return detailsMessage;
   if (typeof data.message === "string" && data.message.trim())
     return data.message;
   if (typeof data.error === "string" && data.error.trim()) return data.error;

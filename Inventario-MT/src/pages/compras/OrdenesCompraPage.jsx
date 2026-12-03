@@ -346,14 +346,15 @@ export function Component() {
       <SectionCard title="Listado de órdenes de compra">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             { key: "numero", label: "Número" },
             {
               key: "fecha",
               label: "Fecha",
               render: (r) => (r.fecha ? formatDateValue(r.fecha) : "—"),
             },
-            { key: "empresa", label: "Empresa", render: getEmpresaNombre },
+            ...((empresas.data?.length ?? 0) > 1
+              ? [{ key: "empresa", label: "Empresa", render: getEmpresaNombre }]
+              : []),
             { key: "proveedor", label: "Proveedor", render: getProveedorNombre },
             {
               key: "expediente",

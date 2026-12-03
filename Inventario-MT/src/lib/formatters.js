@@ -51,18 +51,31 @@ export function extractErrorMessage(error) {
 
   const details = Array.isArray(error?.details)
     ? error.details
-    : Array.isArray(error?.payload?.details)
-      ? error.payload.details
-      : [];
+    : Array.isArray(error?.data?.details)
+      ? error.data.details
+      : Array.isArray(error?.payload?.details)
+        ? error.payload.details
+        : Array.isArray(error?.response?.data?.details)
+          ? error.response.data.details
+          : [];
 
   if (details.length > 0) {
-    const detailMessages = details
-      .map((d) =>
-        sanitizeErrorMessage(typeof d === "string" ? d : d?.message || d?.field),
-      )
-      .filter(Boolean);
+    const seen = new Set();
+    const detailMessages = [];
+    for (const d of details) {
+      const raw =
+        typeof d === "string"
+          ? d
+          : d?.message || d?.msg || d?.error || d?.field || "";
+      const cleaned = sanitizeErrorMessage(raw).replace(/\.+$/, "").trim();
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        detailMessages.push(cleaned);
+      }
+    }
     if (detailMessages.length > 0) {
-      return detailMessages.join(" · ");
+      const joined = detailMessages.join(". ");
+      return /[.!?]$/.test(joined) ? joined : `${joined}.`;
     }
   }
 

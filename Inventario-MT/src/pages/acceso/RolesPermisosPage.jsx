@@ -135,7 +135,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               { key: "nombre", label: "Rol" },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
@@ -347,7 +346,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               {
                 key: "accion",
                 label: "Acción",
@@ -441,8 +439,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "Vínculo ID", render: (r) => getEntityId(r) },
-              { key: "permisoId", label: "Permiso ID" },
               {
                 key: "accion",
                 label: "Acción",

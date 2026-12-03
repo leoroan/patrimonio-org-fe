@@ -1,6 +1,13 @@
 // Gestión de direcciones: jerarquía recursiva (direccionPadreId) y creación contextual de hijos.
-import { useState } from "react";
-import { useDireccion, useEmpresa } from "@/hooks";
+import { useMemo, useState } from "react";
+import {
+  useBien,
+  useDireccion,
+  useEdificio,
+  useEmpleado,
+  useEmpresa,
+  useUbicacion,
+} from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { esJerarquiaValida } from "@/domain";
 import {
@@ -14,6 +21,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -33,15 +41,124 @@ export function Component() {
   const { can } = useAuth();
   const direcciones = useDireccion({ autoFetch: true });
   const empresas = useEmpresa({ autoFetch: true });
+  const edificios = useEdificio({ autoFetch: false });
+  const ubicaciones = useUbicacion({ autoFetch: false });
+  const empleados = useEmpleado({ autoFetch: false });
+  const bienes = useBien({ autoFetch: false });
+
+  const [catalogsLoaded, setCatalogsLoaded] = useState(false);
+  const [catalogsLoading, setCatalogsLoading] = useState(false);
+
+  const empresaMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empresas.data) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [empresas.data]);
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const dir of direcciones.data) {
+      map.set(String(getEntityId(dir)), dir);
+    }
+    return map;
+  }, [direcciones.data]);
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
   const [selectedRow, setSelectedRow] = useState(null);
   const [subNombre, setSubNombre] = useState("");
-  const [ofiForm, setOfiForm] = useState({ nombre: "", ubicacionId: "" });
+  const [ofiForm, setOfiForm] = useState({
+    nombre: "",
+    edificioId: "",
+    ubicacionId: "",
+  });
   const [adsForm, setAdsForm] = useState({ empleadoId: "", fechaDesde: "" });
   const [asigForm, setAsigForm] = useState({ bienId: "", fechaDesde: "" });
+
+  const edificioOptions = useMemo(
+    () =>
+      edificios.data.map((ed) => {
+        const id = getEntityId(ed);
+        return {
+          value: String(id),
+          label: ed.nombre || `Edificio #${id}`,
+          sublabel: ed.direccion || ed.codigo || "",
+        };
+      }),
+    [edificios.data],
+  );
+
+  const ubicacionOptions = useMemo(() => {
+    if (!ofiForm.edificioId) return [];
+    return ubicaciones.data
+      .filter(
+        (u) =>
+          String(u.edificioId ?? u.edificio?.id ?? "") ===
+          String(ofiForm.edificioId),
+      )
+      .map((u) => {
+        const id = getEntityId(u);
+        const label =
+          u.nombre ||
+          [u.piso, u.sector].filter(Boolean).join(" - ") ||
+          `Ubicación #${id}`;
+        const sublabel = [
+          u.piso ? `Piso ${u.piso}` : "",
+          u.sector ? `Sector ${u.sector}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          value: String(id),
+          label,
+          sublabel: sublabel !== label ? sublabel : "",
+        };
+      });
+  }, [ubicaciones.data, ofiForm.edificioId]);
+
+  const empleadoOptions = useMemo(
+    () =>
+      empleados.data.map((emp) => {
+        const id = getEntityId(emp);
+        const nombreCompleto =
+          [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
+          emp.nombreCompleto ||
+          `Empleado #${id}`;
+        const sublabel = [
+          emp.legajo ? `Legajo: ${emp.legajo}` : "",
+          emp.dni ? `DNI: ${emp.dni}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          value: String(id),
+          label: nombreCompleto,
+          sublabel,
+        };
+      }),
+    [empleados.data],
+  );
+
+  const bienOptions = useMemo(
+    () =>
+      bienes.data.map((b) => {
+        const id = getEntityId(b);
+        const label =
+          [b.numeroPatrimonio, b.descripcion || b.nombre]
+            .filter(Boolean)
+            .join(" — ") || `Bien #${id}`;
+        const sublabel = b.numeroSerie ? `S/N: ${b.numeroSerie}` : "";
+        return {
+          value: String(id),
+          label,
+          sublabel,
+        };
+      }),
+    [bienes.data],
+  );
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -59,6 +176,19 @@ export function Component() {
     setSelectedRow(row);
     direcciones.fetchEstructura(id).catch(() => {});
     direcciones.fetchDependencias(id).catch(() => {});
+
+    if (!catalogsLoaded && !catalogsLoading) {
+      setCatalogsLoading(true);
+      Promise.allSettled([
+        edificios.fetchAll({}, { silent: true }),
+        ubicaciones.fetchAll({}, { silent: true }),
+        empleados.fetchAll({}, { silent: true }),
+        bienes.fetchAll({}, { silent: true }),
+      ]).finally(() => {
+        setCatalogsLoaded(true);
+        setCatalogsLoading(false);
+      });
+    }
   }
 
   async function handleSubmit(event) {
@@ -242,13 +372,39 @@ export function Component() {
       <SectionCard title="Listado de direcciones">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             { key: "nombre", label: "Nombre" },
-            { key: "empresaId", label: "Empresa ID" },
+            ...((empresas.data?.length ?? 0) > 1
+              ? [
+                  {
+                    key: "empresa",
+                    label: "Empresa",
+                    render: (r) => {
+                      const emp =
+                        r.empresa || empresaMap.get(String(r.empresaId ?? ""));
+                      return (
+                        emp?.nombre ||
+                        emp?.razonSocial ||
+                        (r.empresaId ? `Empresa #${r.empresaId}` : "—")
+                      );
+                    },
+                  },
+                ]
+              : []),
             {
-              key: "direccionPadreId",
-              label: "Padre ID",
-              render: (r) => r.direccionPadreId ?? "Raíz",
+              key: "direccionPadre",
+              label: "Dirección padre",
+              render: (r) => {
+                if (!r.direccionPadreId && !r.direccionPadre) return "Raíz";
+                const padre =
+                  r.direccionPadre ||
+                  direccionMap.get(String(r.direccionPadreId ?? ""));
+                return (
+                  padre?.nombre ||
+                  (r.direccionPadreId
+                    ? `Dirección #${r.direccionPadreId}`
+                    : "Raíz")
+                );
+              },
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
@@ -376,176 +532,317 @@ export function Component() {
           }
         >
           {can("crear") && (
-            <div className="grid gap-4 md:grid-cols-2">
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!subNombre.trim()) return;
-                const ok = await confirmAction({
-                  title: "¿Crear subdirección hija?",
-                  confirmText: "Sí, crear",
-                });
-                if (!ok) return;
-                try {
-                  await direcciones.crearSubdireccion(selectedId, {
-                    nombre: subNombre.trim(),
-                  });
-                  setSubNombre("");
-                  await Promise.all([
-                    direcciones.fetchEstructura(selectedId),
-                    direcciones.fetchAll({}, { silent: true }),
-                  ]);
-                  showSuccess("Subdirección creada");
-                } catch (err) {
-                  showError("Error al crear subdirección", extractErrorMessage(err));
-                }
-              }}
-              className="space-y-2 rounded border border-outline-variant p-3"
-            >
-              <p className="text-xs font-semibold">Crear subdirección hija</p>
-              <div className="flex gap-2">
-                <input
-                  placeholder="Nombre de subdirección"
-                  value={subNombre}
-                  onChange={(e) => setSubNombre(e.target.value)}
-                  className="h-8 flex-1 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <button
-                  type="submit"
-                  className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+            <div className="space-y-3">
+              {catalogsLoading && (
+                <p className="text-xs text-on-surface-variant">
+                  Cargando catálogos (edificios, ubicaciones, empleados y bienes)...
+                </p>
+              )}
+              <div className="grid gap-4 md:grid-cols-2">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!subNombre.trim()) return;
+                    const ok = await confirmAction({
+                      title: "¿Crear subdirección hija?",
+                      confirmText: "Sí, crear",
+                    });
+                    if (!ok) return;
+                    try {
+                      await direcciones.crearSubdireccion(selectedId, {
+                        nombre: subNombre.trim(),
+                      });
+                      setSubNombre("");
+                      await Promise.all([
+                        direcciones.fetchEstructura(selectedId),
+                        direcciones.fetchAll({}, { silent: true }),
+                      ]);
+                      showSuccess("Subdirección creada");
+                    } catch (err) {
+                      showError(
+                        "Error al crear subdirección",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
+                  className="space-y-2 rounded border border-outline-variant p-3"
                 >
-                  Crear
-                </button>
-              </div>
-            </form>
+                  <p className="text-xs font-semibold">Crear subdirección hija</p>
+                  <div className="flex gap-2">
+                    <input
+                      placeholder="Nombre de subdirección"
+                      value={subNombre}
+                      onChange={(e) => setSubNombre(e.target.value)}
+                      className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+                    >
+                      Crear
+                    </button>
+                  </div>
+                </form>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!ofiForm.nombre.trim()) return;
-                direcciones
-                  .crearOficina(selectedId, {
-                    nombre: ofiForm.nombre.trim(),
-                    ...(ofiForm.ubicacionId
-                      ? { ubicacionId: Number(ofiForm.ubicacionId) || ofiForm.ubicacionId }
-                      : {}),
-                  })
-                  .then(() => setOfiForm({ nombre: "", ubicacionId: "" }))
-                  .catch(() => {});
-              }}
-              className="space-y-2 rounded border border-outline-variant p-3"
-            >
-              <p className="text-xs font-semibold">Crear oficina dependiente</p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  placeholder="Nombre de oficina"
-                  value={ofiForm.nombre}
-                  onChange={(e) => setOfiForm({ ...ofiForm, nombre: e.target.value })}
-                  className="h-8 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <input
-                  placeholder="Ubicación ID"
-                  value={ofiForm.ubicacionId}
-                  onChange={(e) =>
-                    setOfiForm({ ...ofiForm, ubicacionId: e.target.value })
-                  }
-                  className="h-8 w-28 rounded border border-outline px-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (
+                      !ofiForm.nombre.trim() ||
+                      !ofiForm.edificioId ||
+                      !ofiForm.ubicacionId
+                    ) {
+                      showError(
+                        "Campos obligatorios",
+                        "Completá nombre, edificio y ubicación física para crear la oficina.",
+                      );
+                      return;
+                    }
+                    try {
+                      await direcciones.crearOficina(selectedId, {
+                        nombre: ofiForm.nombre.trim(),
+                        edificioId:
+                          Number(ofiForm.edificioId) || ofiForm.edificioId,
+                        ubicacionId:
+                          Number(ofiForm.ubicacionId) || ofiForm.ubicacionId,
+                      });
+                      setOfiForm({
+                        nombre: "",
+                        edificioId: "",
+                        ubicacionId: "",
+                      });
+                      await Promise.all([
+                        direcciones.fetchEstructura(selectedId),
+                        direcciones.fetchDependencias(selectedId),
+                      ]);
+                      showSuccess("Oficina creada");
+                    } catch (err) {
+                      showError(
+                        "Error al crear oficina",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
+                  className="space-y-2 rounded border border-outline-variant p-3"
                 >
-                  Crear
-                </button>
-              </div>
-            </form>
+                  <p className="text-xs font-semibold">
+                    Crear oficina dependiente
+                  </p>
+                  <div className="grid gap-2">
+                    <label className="space-y-1 text-xs">
+                      <span>Nombre *</span>
+                      <input
+                        placeholder="Nombre de oficina"
+                        value={ofiForm.nombre}
+                        onChange={(e) =>
+                          setOfiForm({ ...ofiForm, nombre: e.target.value })
+                        }
+                        className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+                        required
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Edificio *</span>
+                      <SearchableSelect
+                        value={ofiForm.edificioId}
+                        onChange={(val) =>
+                          setOfiForm((prev) => ({
+                            ...prev,
+                            edificioId: val,
+                            ubicacionId: "",
+                          }))
+                        }
+                        options={edificioOptions}
+                        placeholder={
+                          catalogsLoading
+                            ? "Cargando edificios..."
+                            : "Buscar edificio..."
+                        }
+                        disabled={catalogsLoading}
+                        required
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Ubicación física *</span>
+                      <SearchableSelect
+                        value={ofiForm.ubicacionId}
+                        onChange={(val) =>
+                          setOfiForm((prev) => ({ ...prev, ubicacionId: val }))
+                        }
+                        options={ubicacionOptions}
+                        placeholder={
+                          !ofiForm.edificioId
+                            ? "Seleccioná un edificio primero"
+                            : "Buscar ubicación..."
+                        }
+                        disabled={!ofiForm.edificioId || catalogsLoading}
+                        required
+                      />
+                    </label>
+                    <div>
+                      <button
+                        type="submit"
+                        className="rounded bg-primary px-2.5 py-1.5 text-xs text-on-primary"
+                      >
+                        Crear
+                      </button>
+                    </div>
+                  </div>
+                </form>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!adsForm.empleadoId) return;
-                direcciones
-                  .crearAdscripcion(selectedId, {
-                    empleadoId: Number(adsForm.empleadoId) || adsForm.empleadoId,
-                    ...(adsForm.fechaDesde ? { fechaDesde: adsForm.fechaDesde } : {}),
-                  })
-                  .then(() => setAdsForm({ empleadoId: "", fechaDesde: "" }))
-                  .catch(() => {});
-              }}
-              className="space-y-2 rounded border border-outline-variant p-3"
-            >
-              <p className="text-xs font-semibold">Adscribir empleado a dirección</p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  placeholder="Empleado ID"
-                  value={adsForm.empleadoId}
-                  onChange={(e) =>
-                    setAdsForm({ ...adsForm, empleadoId: e.target.value })
-                  }
-                  className="h-8 w-28 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <input
-                  type="date"
-                  value={adsForm.fechaDesde}
-                  onChange={(e) =>
-                    setAdsForm({ ...adsForm, fechaDesde: e.target.value })
-                  }
-                  className="h-8 rounded border border-outline px-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!adsForm.empleadoId) {
+                      showError(
+                        "Campo obligatorio",
+                        "Seleccioná un empleado para adscribir.",
+                      );
+                      return;
+                    }
+                    try {
+                      await direcciones.crearAdscripcion(selectedId, {
+                        empleadoId:
+                          Number(adsForm.empleadoId) || adsForm.empleadoId,
+                        ...(adsForm.fechaDesde
+                          ? { fechaDesde: adsForm.fechaDesde }
+                          : {}),
+                      });
+                      setAdsForm({ empleadoId: "", fechaDesde: "" });
+                      await direcciones.fetchDependencias(selectedId);
+                      showSuccess("Empleado adscripto");
+                    } catch (err) {
+                      showError(
+                        "Error al adscribir empleado",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
+                  className="space-y-2 rounded border border-outline-variant p-3"
                 >
-                  Adscribir
-                </button>
-              </div>
-            </form>
+                  <p className="text-xs font-semibold">
+                    Adscribir empleado a dirección
+                  </p>
+                  <div className="grid gap-2">
+                    <label className="space-y-1 text-xs">
+                      <span>Empleado *</span>
+                      <SearchableSelect
+                        value={adsForm.empleadoId}
+                        onChange={(val) =>
+                          setAdsForm((prev) => ({ ...prev, empleadoId: val }))
+                        }
+                        options={empleadoOptions}
+                        placeholder={
+                          catalogsLoading
+                            ? "Cargando empleados..."
+                            : "Buscar por apellido, nombre, legajo o DNI..."
+                        }
+                        disabled={catalogsLoading}
+                        required
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="space-y-1 text-xs">
+                        <span>Fecha desde</span>
+                        <input
+                          type="date"
+                          value={adsForm.fechaDesde}
+                          onChange={(e) =>
+                            setAdsForm({
+                              ...adsForm,
+                              fechaDesde: e.target.value,
+                            })
+                          }
+                          className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="h-9 rounded bg-primary px-3 text-xs text-on-primary"
+                      >
+                        Adscribir
+                      </button>
+                    </div>
+                  </div>
+                </form>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!asigForm.bienId) return;
-                direcciones
-                  .crearAsignacion(selectedId, {
-                    bienId: Number(asigForm.bienId) || asigForm.bienId,
-                    ...(asigForm.fechaDesde ? { fechaDesde: asigForm.fechaDesde } : {}),
-                  })
-                  .then(() => setAsigForm({ bienId: "", fechaDesde: "" }))
-                  .catch(() => {});
-              }}
-              className="space-y-2 rounded border border-outline-variant p-3"
-            >
-              <p className="text-xs font-semibold">Asignar bien a dirección</p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  placeholder="Bien ID"
-                  value={asigForm.bienId}
-                  onChange={(e) =>
-                    setAsigForm({ ...asigForm, bienId: e.target.value })
-                  }
-                  className="h-8 w-28 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <input
-                  type="date"
-                  value={asigForm.fechaDesde}
-                  onChange={(e) =>
-                    setAsigForm({ ...asigForm, fechaDesde: e.target.value })
-                  }
-                  className="h-8 rounded border border-outline px-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!asigForm.bienId) {
+                      showError(
+                        "Campo obligatorio",
+                        "Seleccioná un bien para asignar.",
+                      );
+                      return;
+                    }
+                    try {
+                      await direcciones.crearAsignacion(selectedId, {
+                        bienId: Number(asigForm.bienId) || asigForm.bienId,
+                        ...(asigForm.fechaDesde
+                          ? { fechaDesde: asigForm.fechaDesde }
+                          : {}),
+                      });
+                      setAsigForm({ bienId: "", fechaDesde: "" });
+                      await direcciones.fetchDependencias(selectedId);
+                      showSuccess("Bien asignado");
+                    } catch (err) {
+                      showError(
+                        "Error al asignar bien",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
+                  className="space-y-2 rounded border border-outline-variant p-3"
                 >
-                  Asignar
-                </button>
+                  <p className="text-xs font-semibold">
+                    Asignar bien a dirección
+                  </p>
+                  <div className="grid gap-2">
+                    <label className="space-y-1 text-xs">
+                      <span>Bien *</span>
+                      <SearchableSelect
+                        value={asigForm.bienId}
+                        onChange={(val) =>
+                          setAsigForm((prev) => ({ ...prev, bienId: val }))
+                        }
+                        options={bienOptions}
+                        placeholder={
+                          catalogsLoading
+                            ? "Cargando bienes..."
+                            : "Buscar por patrimonio, descripción o serie..."
+                        }
+                        disabled={catalogsLoading}
+                        required
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="space-y-1 text-xs">
+                        <span>Fecha desde</span>
+                        <input
+                          type="date"
+                          value={asigForm.fechaDesde}
+                          onChange={(e) =>
+                            setAsigForm({
+                              ...asigForm,
+                              fechaDesde: e.target.value,
+                            })
+                          }
+                          className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="h-9 rounded bg-primary px-3 text-xs text-on-primary"
+                      >
+                        Asignar
+                      </button>
+                    </div>
+                  </div>
+                </form>
               </div>
-            </form>
-          </div>
+            </div>
           )}
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">

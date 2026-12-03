@@ -1,5 +1,6 @@
 // Administración de usuarios: vínculo 1:1 con empleado, habilitación, credenciales, registro de sesión y roles N:N.
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import {
   useEmpleado,
   useRol,
@@ -56,6 +57,14 @@ export function Component() {
     password: "",
   });
   const [mensajeOperacion, setMensajeOperacion] = useState("");
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empleados.data) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [empleados.data]);
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -194,7 +203,6 @@ export function Component() {
       <SectionCard title="Listado de usuarios">
         <DataTable
           columns={[
-            { key: "#", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "username",
               label: "Usuario",
@@ -202,9 +210,27 @@ export function Component() {
             },
             { key: "email", label: "Correo", render: (r) => r.email || "—" },
             {
-              key: "empleadoId",
-              label: "Empleado ID",
-              render: (r) => r.empleadoId ?? "—",
+              key: "empleado",
+              label: "Empleado",
+              render: (r) => {
+                const empId = r.empleadoId ?? getEntityId(r.empleado);
+                if (!empId && !r.empleado) return "—";
+                const emp = r.empleado || empleadoMap.get(String(empId));
+                const label = emp
+                  ? [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
+                    `Empleado #${empId}`
+                  : `Empleado #${empId}`;
+                return empId ? (
+                  <Link
+                    to={`/organizacion/empleados/${empId}`}
+                    className="text-primary underline"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  label
+                );
+              },
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
@@ -370,8 +396,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "Vínculo ID", render: (r) => getEntityId(r) },
-              { key: "rolId", label: "Rol ID" },
               {
                 key: "rolNombre",
                 label: "Nombre de rol",

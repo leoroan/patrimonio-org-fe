@@ -1,5 +1,5 @@
 // Gestión de edificios: inmuebles institucionales vinculados a empresa y acceso a su sede física.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useEdificio, useEmpresa } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
@@ -35,6 +35,14 @@ export function Component() {
   const empresas = useEmpresa({ autoFetch: true });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
+
+  const empresaMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empresas.data) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [empresas.data]);
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -184,14 +192,29 @@ export function Component() {
       <SectionCard title="Listado de edificios">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             { key: "nombre", label: "Nombre" },
             {
               key: "direccion",
               label: "Domicilio",
               render: (r) => r.direccion || r.domicilio || "—",
             },
-            { key: "empresaId", label: "Empresa ID" },
+            ...((empresas.data?.length ?? 0) > 1
+              ? [
+                  {
+                    key: "empresa",
+                    label: "Empresa",
+                    render: (r) => {
+                      const emp =
+                        r.empresa || empresaMap.get(String(r.empresaId ?? ""));
+                      return (
+                        emp?.nombre ||
+                        emp?.razonSocial ||
+                        (r.empresaId ? `Empresa #${r.empresaId}` : "—")
+                      );
+                    },
+                  },
+                ]
+              : []),
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={edificios.data}

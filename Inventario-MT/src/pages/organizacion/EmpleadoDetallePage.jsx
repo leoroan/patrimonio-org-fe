@@ -1,10 +1,11 @@
 // Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
   useAdscripcionEmpleado,
   useAsignacion,
   useAutorizacionUso,
+  useBien,
   useDireccion,
   useEmpleado,
   useOficina,
@@ -38,6 +39,43 @@ export function Component() {
   const direcciones = useDireccion({ autoFetch: true });
   const oficinas = useOficina({ autoFetch: true });
   const usuarios = useUsuario({ autoFetch: true });
+  const bienes = useBien({ autoFetch: true });
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const d of direcciones.data) map.set(String(getEntityId(d)), d);
+    return map;
+  }, [direcciones.data]);
+
+  const oficinaMap = useMemo(() => {
+    const map = new Map();
+    for (const o of oficinas.data) map.set(String(getEntityId(o)), o);
+    return map;
+  }, [oficinas.data]);
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const b of bienes.data) map.set(String(getEntityId(b)), b);
+    return map;
+  }, [bienes.data]);
+
+  function renderBienLink(bienId, bienObj) {
+    if (!bienId) return "—";
+    const b = bienObj || bienMap.get(String(bienId));
+    const label = b
+      ? [b.numeroPatrimonio || `#${bienId}`, b.descripcion || b.nombre]
+          .filter(Boolean)
+          .join(" — ")
+      : `Bien #${bienId}`;
+    return (
+      <Link
+        to={`/inventario/bienes/${bienId}`}
+        className="text-primary underline"
+      >
+        {label}
+      </Link>
+    );
+  }
 
   const [activeTab, setActiveTab] = useState("adscripciones");
   const [formError, setFormError] = useState("");
@@ -299,12 +337,30 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
-              { key: "direccionId", label: "Dirección ID" },
               {
-                key: "oficinaId",
-                label: "Oficina ID",
-                render: (r) => r.oficinaId ?? "—",
+                key: "direccion",
+                label: "Dirección",
+                render: (r) => {
+                  const dir =
+                    r.direccion ||
+                    direccionMap.get(String(r.direccionId ?? ""));
+                  return (
+                    dir?.nombre ||
+                    (r.direccionId ? `Dirección #${r.direccionId}` : "—")
+                  );
+                },
+              },
+              {
+                key: "oficina",
+                label: "Oficina",
+                render: (r) => {
+                  const ofi =
+                    r.oficina || oficinaMap.get(String(r.oficinaId ?? ""));
+                  return (
+                    ofi?.nombre ||
+                    (r.oficinaId ? `Oficina #${r.oficinaId}` : "—")
+                  );
+                },
               },
               {
                 key: "fechaDesde",
@@ -395,8 +451,18 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
-              { key: "oficinaId", label: "Oficina ID" },
+              {
+                key: "oficina",
+                label: "Oficina",
+                render: (r) => {
+                  const ofi =
+                    r.oficina || oficinaMap.get(String(r.oficinaId ?? ""));
+                  return (
+                    ofi?.nombre ||
+                    (r.oficinaId ? `Oficina #${r.oficinaId}` : "—")
+                  );
+                },
+              },
               {
                 key: "cargo",
                 label: "Cargo",
@@ -442,18 +508,10 @@ export function Component() {
           >
             <DataTable
               columns={[
-                { key: "id", label: "ID", render: (r) => getEntityId(r) },
                 {
-                  key: "bienId",
+                  key: "bien",
                   label: "Bien",
-                  render: (r) => (
-                    <Link
-                      to={`/inventario/bienes/${r.bienId}`}
-                      className="text-primary underline"
-                    >
-                      Bien #{r.bienId}
-                    </Link>
-                  ),
+                  render: (r) => renderBienLink(r.bienId, r.bien),
                 },
                 {
                   key: "fechaDesde",
@@ -477,9 +535,11 @@ export function Component() {
           >
             <DataTable
               columns={[
-                { key: "id", label: "ID", render: (r) => getEntityId(r) },
-                { key: "bienId", label: "Bien ID" },
-                { key: "asignacionId", label: "Asignación ID" },
+                {
+                  key: "bien",
+                  label: "Bien",
+                  render: (r) => renderBienLink(r.bienId, r.bien),
+                },
                 { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
               rows={autorizacionesEmpleado}

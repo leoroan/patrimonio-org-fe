@@ -1,10 +1,11 @@
 // Sede física de edificio: articula ubicaciones tipificadas, oficinas (con responsables) y depósitos.
-import { useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router";
 import {
   useDeposito,
   useDireccion,
   useEdificio,
+  useEmpleado,
   useOficina,
   useResponsabilidadOficina,
   useUbicacion,
@@ -38,7 +39,26 @@ export function Component() {
   const oficinas = useOficina();
   const depositos = useDeposito();
   const direcciones = useDireccion({ autoFetch: true });
+  const empleados = useEmpleado({ autoFetch: true });
   const responsabilidades = useResponsabilidadOficina();
+
+  const ubicacionMap = useMemo(() => {
+    const map = new Map();
+    for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
+    return map;
+  }, [ubicaciones.data]);
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const d of direcciones.data) map.set(String(getEntityId(d)), d);
+    return map;
+  }, [direcciones.data]);
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const e of empleados.data) map.set(String(getEntityId(e)), e);
+    return map;
+  }, [empleados.data]);
 
   const [activeTab, setActiveTab] = useState("ubicaciones");
   const [selectedOficina, setSelectedOficina] = useState(null);
@@ -245,7 +265,6 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               { key: "nombre", label: "Nombre" },
               { key: "tipo", label: "Tipo" },
               { key: "piso", label: "Piso", render: (r) => r.piso || "—" },
@@ -323,10 +342,33 @@ export function Component() {
 
             <DataTable
               columns={[
-                { key: "id", label: "ID", render: (r) => getEntityId(r) },
                 { key: "nombre", label: "Nombre" },
-                { key: "ubicacionId", label: "Ubicación ID" },
-                { key: "direccionId", label: "Dirección ID" },
+                {
+                  key: "ubicacion",
+                  label: "Ubicación",
+                  render: (r) => {
+                    const ub =
+                      r.ubicacion ||
+                      ubicacionMap.get(String(r.ubicacionId ?? ""));
+                    return (
+                      ub?.nombre ||
+                      (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
+                    );
+                  },
+                },
+                {
+                  key: "direccion",
+                  label: "Dirección",
+                  render: (r) => {
+                    const dir =
+                      r.direccion ||
+                      direccionMap.get(String(r.direccionId ?? ""));
+                    return (
+                      dir?.nombre ||
+                      (r.direccionId ? `Dirección #${r.direccionId}` : "—")
+                    );
+                  },
+                },
                 { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
               rows={oficinasEdificio}
@@ -416,8 +458,30 @@ export function Component() {
             >
               <DataTable
                 columns={[
-                  { key: "id", label: "ID", render: (r) => getEntityId(r) },
-                  { key: "empleadoId", label: "Empleado ID" },
+                  {
+                    key: "empleado",
+                    label: "Empleado",
+                    render: (r) => {
+                      const empId = r.empleadoId ?? getEntityId(r.empleado);
+                      if (!empId && !r.empleado) return "—";
+                      const emp = r.empleado || empleadoMap.get(String(empId));
+                      const label = emp
+                        ? [emp.apellido, emp.nombre]
+                            .filter(Boolean)
+                            .join(", ") || `Empleado #${empId}`
+                        : `Empleado #${empId}`;
+                      return empId ? (
+                        <Link
+                          to={`/organizacion/empleados/${empId}`}
+                          className="text-primary underline"
+                        >
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      );
+                    },
+                  },
                   {
                     key: "cargo",
                     label: "Cargo",
@@ -493,9 +557,20 @@ export function Component() {
 
           <DataTable
             columns={[
-              { key: "id", label: "ID", render: (r) => getEntityId(r) },
               { key: "nombre", label: "Nombre" },
-              { key: "ubicacionId", label: "Ubicación ID" },
+              {
+                key: "ubicacion",
+                label: "Ubicación",
+                render: (r) => {
+                  const ub =
+                    r.ubicacion ||
+                    ubicacionMap.get(String(r.ubicacionId ?? ""));
+                  return (
+                    ub?.nombre ||
+                    (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
+                  );
+                },
+              },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={depositosEdificio}

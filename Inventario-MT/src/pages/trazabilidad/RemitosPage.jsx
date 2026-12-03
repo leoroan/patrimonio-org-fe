@@ -1,5 +1,5 @@
 // Gestión de comprobantes de remito: creación en estado PENDIENTE, filtro pendientes y acceso a su detalle.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado, useOrdenCompra, useRemito } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
@@ -32,6 +32,22 @@ export function Component() {
   const ordenesCompra = useOrdenCompra({ autoFetch: true });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empleados.data) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [empleados.data]);
+
+  function formatEmpleado(emp, fallbackId) {
+    if (emp) {
+      const full = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+      return full || `Empleado #${getEntityId(emp)}`;
+    }
+    return fallbackId ? `Empleado #${fallbackId}` : "—";
+  }
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -253,7 +269,6 @@ export function Component() {
       <SectionCard title="Listado de remitos">
         <DataTable
           columns={[
-            { key: "id", label: "ID", render: (r) => getEntityId(r) },
             {
               key: "numero",
               label: "Número",
@@ -272,8 +287,15 @@ export function Component() {
             {
               key: "partes",
               label: "Emisor / Receptor",
-              render: (r) =>
-                `${r.empleadoEmisorId ?? "—"} -> ${r.empleadoReceptorId ?? "—"}`,
+              render: (r) => {
+                const emisor =
+                  r.empleadoEmisor ||
+                  empleadoMap.get(String(r.empleadoEmisorId ?? ""));
+                const receptor =
+                  r.empleadoReceptor ||
+                  empleadoMap.get(String(r.empleadoReceptorId ?? ""));
+                return `${formatEmpleado(emisor, r.empleadoEmisorId)} → ${formatEmpleado(receptor, r.empleadoReceptorId)}`;
+              },
             },
           ]}
           rows={remitos.data}
