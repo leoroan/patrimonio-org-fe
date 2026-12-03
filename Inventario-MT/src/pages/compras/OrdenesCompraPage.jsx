@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useEmpresa, useOrdenCompra, useProveedor } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   ESTADO_ORDEN_COMPRA,
   ESTADO_ORDEN_COMPRA_BADGE_CLASSES,
@@ -238,7 +239,9 @@ export function Component() {
         <LoadingSpinner label="Consultando órdenes de compra..." />
       )}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.ORDEN_COMPRA))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.ORDEN_COMPRA))) && (
         <SectionCard
           title={
             editId
@@ -371,7 +374,7 @@ export function Component() {
 
             return (
               <>
-                {can("editar") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.ORDEN_COMPRA)) && (
                   <>
                     <button
                       type="button"
@@ -396,7 +399,7 @@ export function Component() {
                     </button>
                   </>
                 )}
-                {can("borrar") && (
+                {can(permiso(ACCIONES.BORRAR, RECURSOS.ORDEN_COMPRA)) && (
                   <button
                     type="button"
                     onClick={() => handleEliminar(id)}

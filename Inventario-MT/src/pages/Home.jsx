@@ -1,6 +1,7 @@
 // Página inicial: muestra bienvenida y atajos frecuentes si hay sesión, o acceso al sistema si es visitante.
 import { Link } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import SectionCard from "@/components/base/SectionCard";
 
 const ATAJOS = Object.freeze([
@@ -9,56 +10,56 @@ const ATAJOS = Object.freeze([
     titulo: "Bienes patrimoniales",
     descripcion: "Consultá y registrá el inventario de bienes.",
     icono: "bi-box-seam",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.BIEN),
   },
   {
     to: "/trazabilidad/remitos",
     titulo: "Remitos",
     descripcion: "Emití y seguí comprobantes de entrega o traslado.",
     icono: "bi-file-earmark-text",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.REMITO),
   },
   {
     to: "/organizacion/empleados",
     titulo: "Empleados",
     descripcion: "Gestioná el personal y sus asignaciones.",
     icono: "bi-people",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.EMPLEADO),
   },
   {
     to: "/infraestructura/edificios",
     titulo: "Edificios y oficinas",
     descripcion: "Administrá sedes, oficinas y depósitos.",
     icono: "bi-building",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
   },
   {
     to: "/trazabilidad/movimientos",
     titulo: "Movimientos",
     descripcion: "Revisá el historial de movimientos de cada bien.",
     icono: "bi-arrow-left-right",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
   },
   {
     to: "/insumos/stock",
     titulo: "Stock de insumos",
     descripcion: "Consultá existencias y alertas de stock bajo mínimo.",
     icono: "bi-droplet-half",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
   },
   {
     to: "/insumos/remitos",
     titulo: "Remitos de insumos",
     descripcion: "Emití y seguí entregas de consumibles por separado.",
     icono: "bi-receipt",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
   },
   {
     to: "/compras/ordenes-compra",
     titulo: "Órdenes de compra",
     descripcion: "Gestioná proveedores y adquisiciones del organismo.",
     icono: "bi-cart-check",
-    permiso: "leer",
+    permiso: permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA),
   },
   {
     to: "/perfil",

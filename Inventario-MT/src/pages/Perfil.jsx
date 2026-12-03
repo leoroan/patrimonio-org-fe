@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { usuarioService } from "@/services/usuarioService";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 
@@ -175,7 +176,7 @@ export function Component() {
             </div>
           </div>
 
-          {can("editar") && !editing && (
+          {can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO)) && !editing && (
             <button
               type="button"
               onClick={startEditing}

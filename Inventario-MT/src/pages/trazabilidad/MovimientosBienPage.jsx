@@ -8,6 +8,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   TIPOS_OPERACION_PATRIMONIAL,
   TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES,
@@ -206,7 +207,7 @@ export function Component() {
         </div>
       </SectionCard>
 
-      {can("crear") && (
+      {can(permiso(ACCIONES.CREAR, RECURSOS.MOVIMIENTO_BIEN)) && (
         <SectionCard
           title="Registrar movimiento patrimonial (POST /movimientobien/nuevo)"
           subtitle="Una vez asentado, el movimiento no puede editarse ni borrarse."

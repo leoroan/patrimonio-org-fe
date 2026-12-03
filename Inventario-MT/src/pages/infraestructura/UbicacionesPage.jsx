@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { useEdificio, useUbicacion } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_UBICACION } from "@/domain";
 import {
   extractErrorMessage,
@@ -151,7 +152,7 @@ export function Component() {
         </form>
       </SectionCard>
 
-      {can("crear") && (
+      {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
         <SectionCard title="Nueva ubicación física">
         <form
           onSubmit={handleCrearUbicacion}
@@ -240,7 +241,7 @@ export function Component() {
                 >
                   Especializar / inspeccionar
                 </button>
-                {can("borrar") && !estaActivo && !estaEliminado && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION)) && !estaActivo && !estaEliminado && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -261,7 +262,7 @@ export function Component() {
                   Activar
                 </button>
                 )}
-                {can("borrar") && estaActivo && !estaEliminado && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION)) && estaActivo && !estaEliminado && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -284,41 +285,45 @@ export function Component() {
                   Desactivar
                 </button>
                 )}
-                {can("borrar") && (estaEliminado ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await confirmRestore("esta ubicación");
-                    if (!ok) return;
-                    try {
-                      await ubicaciones.restaurar(uId);
-                      showSuccess("Ubicación restaurada");
-                    } catch (err) {
-                      showError("Error al restaurar", extractErrorMessage(err));
-                    }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Restaurar
-                </button>
+                {estaEliminado ? (
+                  can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION)) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmRestore("esta ubicación");
+                        if (!ok) return;
+                        try {
+                          await ubicaciones.restaurar(uId);
+                          showSuccess("Ubicación restaurada");
+                        } catch (err) {
+                          showError("Error al restaurar", extractErrorMessage(err));
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Restaurar
+                    </button>
+                  )
                 ) : (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await confirmDelete("esta ubicación");
-                    if (!ok) return;
-                    try {
-                      await ubicaciones.remove(uId);
-                      showSuccess("Ubicación eliminada");
-                    } catch (err) {
-                      showError("Error al eliminar", extractErrorMessage(err));
-                    }
-                  }}
-                  className="rounded border border-error px-2 py-1 text-xs text-error"
-                >
-                  Eliminar
-                </button>
-                ))}
+                  can(permiso(ACCIONES.BORRAR, RECURSOS.UBICACION)) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmDelete("esta ubicación");
+                        if (!ok) return;
+                        try {
+                          await ubicaciones.remove(uId);
+                          showSuccess("Ubicación eliminada");
+                        } catch (err) {
+                          showError("Error al eliminar", extractErrorMessage(err));
+                        }
+                      }}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
+                  )
+                )}
               </>
             );
           }}
@@ -340,7 +345,7 @@ export function Component() {
           }
         >
           <div className="grid gap-3 md:grid-cols-2">
-            {can("crear") && selectedUbicacion.tipo === "OFICINA" && (
+            {can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) && selectedUbicacion.tipo === "OFICINA" && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -385,7 +390,7 @@ export function Component() {
               </form>
             )}
 
-            {can("crear") && selectedUbicacion.tipo === "DEPOSITO" && (
+            {can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) && selectedUbicacion.tipo === "DEPOSITO" && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -417,7 +422,7 @@ export function Component() {
               </form>
             )}
 
-            {can("crear") && (
+            {can(permiso(ACCIONES.CREAR, RECURSOS.BIEN)) && (
               <form
                 onSubmit={(e) => {
                 e.preventDefault();

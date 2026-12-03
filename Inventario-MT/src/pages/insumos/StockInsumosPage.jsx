@@ -7,6 +7,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPO_AJUSTE_STOCK_OPTIONS } from "@/domain";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
@@ -232,7 +233,7 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(stock.error)} />
       {stock.loading && <LoadingSpinner label="Actualizando stock..." />}
 
-      {can("editar") && (
+      {can(permiso(ACCIONES.EDITAR, RECURSOS.STOCK_INSUMO)) && (
         <SectionCard
           title="Ajuste trazado de stock"
           subtitle="Registra un ajuste positivo o negativo con respaldo de empleado y motivo."

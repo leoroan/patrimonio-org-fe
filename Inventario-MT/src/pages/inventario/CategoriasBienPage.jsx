@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useCategoriaBien, useEmpresa } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida } from "@/domain";
 import {
   NATURALEZA_CATEGORIA,
@@ -399,17 +400,15 @@ export function Component() {
         >
           Ver detalle
         </button>
-        {can("editar") && (
-          <button
-            type="button"
-            onClick={() => handleEditar(r)}
-            className="rounded border border-outline px-2 py-1 text-xs"
-          >
-            Editar
-          </button>
-        )}
-        {can("borrar") && (
+        {can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN)) && (
           <>
+            <button
+              type="button"
+              onClick={() => handleEditar(r)}
+              className="rounded border border-outline px-2 py-1 text-xs"
+            >
+              Editar
+            </button>
             {estaActivo ? (
               <button
                 type="button"
@@ -434,14 +433,16 @@ export function Component() {
             >
               Restaurar
             </button>
-            <button
-              type="button"
-              onClick={() => handleEliminar(cId)}
-              className="rounded border border-error px-2 py-1 text-xs text-error"
-            >
-              Eliminar
-            </button>
           </>
+        )}
+        {can(permiso(ACCIONES.BORRAR, RECURSOS.CATEGORIA_BIEN)) && (
+          <button
+            type="button"
+            onClick={() => handleEliminar(cId)}
+            className="rounded border border-error px-2 py-1 text-xs text-error"
+          >
+            Eliminar
+          </button>
         )}
       </>
     );
@@ -532,7 +533,9 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(categorias.error)} />
       {categorias.loading && <LoadingSpinner label="Actualizando clasificador..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN))) && (
         <SectionCard
           title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
           focusKey={editId}
@@ -698,7 +701,7 @@ export function Component() {
             </button>
           }
         >
-          {can("crear") && !selectedCat.categoriaPadreId && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN)) && !selectedCat.categoriaPadreId && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();

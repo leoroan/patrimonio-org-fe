@@ -8,6 +8,7 @@ import {
   useModelo,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   TIPO_IMPRESION_BADGE_CLASSES,
   TIPO_IMPRESION_LABELS,
@@ -364,7 +365,9 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(insumos.error)} />
       {insumos.loading && <LoadingSpinner label="Actualizando insumos..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO))) && (
         <SectionCard
           title={editId ? `Editar insumo #${editId}` : "Nuevo insumo"}
           focusKey={editId}
@@ -634,7 +637,7 @@ export function Component() {
                     >
                       Compatibilidades
                     </button>
-                    {can("editar") && (
+                    {can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO)) && (
                       <button
                         type="button"
                         onClick={() => handleEditar(r)}
@@ -643,7 +646,7 @@ export function Component() {
                         Editar
                       </button>
                     )}
-                    {can("editar") &&
+                    {can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO)) &&
                       (r.activo === false ? (
                         <button
                           type="button"
@@ -661,7 +664,7 @@ export function Component() {
                           Desactivar
                         </button>
                       ))}
-                    {can("eliminar") && (
+                    {can(permiso(ACCIONES.BORRAR, RECURSOS.INSUMO)) && (
                       <button
                         type="button"
                         onClick={() => handleEliminar(id)}
@@ -701,7 +704,7 @@ export function Component() {
               <LoadingSpinner label="Cargando compatibilidades..." />
             )}
 
-            {can("crear") && (
+            {can(permiso(ACCIONES.CREAR, RECURSOS.COMPATIBILIDAD_MODELO_INSUMO)) && (
               <form
                 onSubmit={handleAgregarCompatibilidad}
                 className="grid gap-3 md:grid-cols-4"
@@ -762,7 +765,7 @@ export function Component() {
                   key: "acciones",
                   header: "Acciones",
                   render: (c) =>
-                    can("eliminar") ? (
+                    can(permiso(ACCIONES.BORRAR, RECURSOS.COMPATIBILIDAD_MODELO_INSUMO)) ? (
                       <button
                         type="button"
                         onClick={() =>

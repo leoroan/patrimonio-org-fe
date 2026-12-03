@@ -13,6 +13,7 @@ import {
   useUsuario,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { sonFechasCoherentes } from "@/domain";
 import {
   extractErrorMessage,
@@ -270,7 +271,7 @@ export function Component() {
           title="Adscripciones organizacionales"
           subtitle="Regla de dominio: cada empleado mantiene como máximo una adscripción vigente sin fechaHasta."
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) && (
             <form
               onSubmit={handleCrearAdscripcion}
               className="grid gap-2 md:grid-cols-5"
@@ -397,7 +398,7 @@ export function Component() {
           title="Responsabilidades formales sobre oficinas"
           subtitle="Designación formal de responsable de oficina con control de fechas"
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.RESPONSABILIDAD_OFICINA)) && (
             <form
               onSubmit={handleCrearResponsabilidad}
               className="grid gap-2 md:grid-cols-4"

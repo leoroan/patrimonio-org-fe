@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useMarca } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -150,7 +151,9 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(marcas.error)} />
       {marcas.loading && <LoadingSpinner label="Actualizando marcas..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.MARCA))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.MARCA))) && (
         <SectionCard
           title={editId ? `Editar marca #${editId}` : "Nueva marca"}
           focusKey={editId}
@@ -222,17 +225,15 @@ export function Component() {
             const estaActiva = r.activo !== false;
             return (
               <>
-                {can("editar") && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(r)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can("borrar") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.MARCA)) && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => handleEditar(r)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Editar
+                    </button>
                     {estaActiva ? (
                       <button
                         type="button"
@@ -250,14 +251,16 @@ export function Component() {
                         Activar
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleEliminar(id)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
                   </>
+                )}
+                {can(permiso(ACCIONES.BORRAR, RECURSOS.MARCA)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminar(id)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
                 )}
               </>
             );

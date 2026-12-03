@@ -8,6 +8,7 @@ import {
   useEmpresa,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -201,7 +202,7 @@ export function Component() {
             </Link>
           }
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION)) && (
             <form onSubmit={handleCrearDireccion} className="flex flex-wrap gap-2">
             <input
               placeholder="Nombre de la dirección *"
@@ -255,7 +256,7 @@ export function Component() {
           title="Edificios de la empresa"
           subtitle="Creación anidada mediante POST /empresa/:id/edificios"
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO)) && (
             <form onSubmit={handleCrearEdificio} className="flex flex-wrap gap-2">
             <input
               placeholder="Nombre del edificio *"
@@ -316,7 +317,7 @@ export function Component() {
             </Link>
           }
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN)) && (
             <form onSubmit={handleCrearCategoria} className="flex flex-wrap gap-2">
             <input
               placeholder="Nombre de categoría *"

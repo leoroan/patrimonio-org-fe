@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useCategoriaBien, useMarca, useModelo } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -236,7 +237,9 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(modelos.error)} />
       {modelos.loading && <LoadingSpinner label="Actualizando modelos..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.MODELO))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.MODELO))) && (
         <SectionCard
           title={editId ? `Editar modelo #${editId}` : "Nuevo modelo"}
           focusKey={editId}
@@ -363,17 +366,15 @@ export function Component() {
             const estaActivo = r.activo !== false;
             return (
               <>
-                {can("editar") && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(r)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can("borrar") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.MODELO)) && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => handleEditar(r)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Editar
+                    </button>
                     {estaActivo ? (
                       <button
                         type="button"
@@ -391,14 +392,16 @@ export function Component() {
                         Activar
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleEliminar(id)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
                   </>
+                )}
+                {can(permiso(ACCIONES.BORRAR, RECURSOS.MODELO)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminar(id)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
                 )}
               </>
             );

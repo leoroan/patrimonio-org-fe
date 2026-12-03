@@ -10,6 +10,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   getEntityId,
@@ -318,7 +319,9 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(bienes.error)} />
       {bienes.loading && <LoadingSpinner label="Consultando bienes..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.BIEN))) && (
         <SectionCard
           title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
           subtitle="Completá los datos del activo y agregá atributos técnicos opcionales si corresponde."
@@ -541,17 +544,15 @@ export function Component() {
                 >
                   Ficha 360°
                 </Link>
-                {can("editar") && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(r)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can("borrar") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => handleEditar(r)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Editar
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleRestaurar(bId)}
@@ -559,14 +560,16 @@ export function Component() {
                     >
                       Restaurar
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEliminar(bId)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
                   </>
+                )}
+                {can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminar(bId)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
                 )}
               </>
             );

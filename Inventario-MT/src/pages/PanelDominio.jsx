@@ -1,6 +1,7 @@
 // Panel principal: accesos directos a las áreas de gestión en lenguaje claro y según permisos.
 import { Link } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 
@@ -11,9 +12,21 @@ const AREAS = Object.freeze([
     descripcion: "Administrá empresas, direcciones y el personal de la institución.",
     icono: "bi-diagram-3",
     enlaces: [
-      { to: "/organizacion/empresas", label: "Empresas", permiso: "leer" },
-      { to: "/organizacion/direcciones", label: "Direcciones", permiso: "leer" },
-      { to: "/organizacion/empleados", label: "Empleados", permiso: "leer" },
+      {
+        to: "/organizacion/empresas",
+        label: "Empresas",
+        permiso: permiso(ACCIONES.VER, RECURSOS.EMPRESA),
+      },
+      {
+        to: "/organizacion/direcciones",
+        label: "Direcciones",
+        permiso: permiso(ACCIONES.VER, RECURSOS.DIRECCION),
+      },
+      {
+        to: "/organizacion/empleados",
+        label: "Empleados",
+        permiso: permiso(ACCIONES.VER, RECURSOS.EMPLEADO),
+      },
     ],
   },
   {
@@ -22,8 +35,16 @@ const AREAS = Object.freeze([
     descripcion: "Gestioná edificios, oficinas, depósitos y ubicaciones físicas.",
     icono: "bi-building",
     enlaces: [
-      { to: "/infraestructura/edificios", label: "Edificios", permiso: "leer" },
-      { to: "/infraestructura/ubicaciones", label: "Ubicaciones", permiso: "leer" },
+      {
+        to: "/infraestructura/edificios",
+        label: "Edificios",
+        permiso: permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
+      },
+      {
+        to: "/infraestructura/ubicaciones",
+        label: "Ubicaciones",
+        permiso: permiso(ACCIONES.VER, RECURSOS.UBICACION),
+      },
     ],
   },
   {
@@ -32,8 +53,16 @@ const AREAS = Object.freeze([
     descripcion: "Administrá marcas, modelos de equipos y compatibilidad con insumos.",
     icono: "bi-tags",
     enlaces: [
-      { to: "/catalogo/marcas", label: "Marcas", permiso: "leer" },
-      { to: "/catalogo/modelos", label: "Modelos", permiso: "leer" },
+      {
+        to: "/catalogo/marcas",
+        label: "Marcas",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MARCA),
+      },
+      {
+        to: "/catalogo/modelos",
+        label: "Modelos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MODELO),
+      },
     ],
   },
   {
@@ -42,8 +71,16 @@ const AREAS = Object.freeze([
     descripcion: "Gestioná proveedores y órdenes de compra para bienes e insumos.",
     icono: "bi-cart-check",
     enlaces: [
-      { to: "/compras/proveedores", label: "Proveedores", permiso: "leer" },
-      { to: "/compras/ordenes-compra", label: "Órdenes de compra", permiso: "leer" },
+      {
+        to: "/compras/proveedores",
+        label: "Proveedores",
+        permiso: permiso(ACCIONES.VER, RECURSOS.PROVEEDOR),
+      },
+      {
+        to: "/compras/ordenes-compra",
+        label: "Órdenes de compra",
+        permiso: permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA),
+      },
     ],
   },
   {
@@ -52,9 +89,26 @@ const AREAS = Object.freeze([
     descripcion: "Registrá categorías, bienes patrimoniales y operaciones vigentes.",
     icono: "bi-box-seam",
     enlaces: [
-      { to: "/inventario/categorias", label: "Categorías de bien", permiso: "leer" },
-      { to: "/inventario/bienes", label: "Bienes patrimoniales", permiso: "leer" },
-      { to: "/inventario/operaciones", label: "Operaciones vigentes", permiso: "leer" },
+      {
+        to: "/inventario/categorias",
+        label: "Categorías de bien",
+        permiso: permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN),
+      },
+      {
+        to: "/inventario/bienes",
+        label: "Bienes patrimoniales",
+        permiso: permiso(ACCIONES.VER, RECURSOS.BIEN),
+      },
+      {
+        to: "/inventario/operaciones",
+        label: "Operaciones vigentes",
+        permiso: [
+          permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
+          permiso(ACCIONES.VER, RECURSOS.AUTORIZACION_USO),
+          permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
+          permiso(ACCIONES.VER, RECURSOS.COMPONENTE_BIEN),
+        ],
+      },
     ],
   },
   {
@@ -64,10 +118,26 @@ const AREAS = Object.freeze([
       "Controlá el catálogo de consumibles, stock con alertas bajo mínimo, remitos y movimientos.",
     icono: "bi-droplet-half",
     enlaces: [
-      { to: "/insumos/catalogo", label: "Catálogo de insumos", permiso: "leer" },
-      { to: "/insumos/stock", label: "Stock de insumos", permiso: "leer" },
-      { to: "/insumos/remitos", label: "Remitos de insumos", permiso: "leer" },
-      { to: "/insumos/movimientos", label: "Movimientos de insumos", permiso: "leer" },
+      {
+        to: "/insumos/catalogo",
+        label: "Catálogo de insumos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.INSUMO),
+      },
+      {
+        to: "/insumos/stock",
+        label: "Stock de insumos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+      },
+      {
+        to: "/insumos/remitos",
+        label: "Remitos de insumos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
+      },
+      {
+        to: "/insumos/movimientos",
+        label: "Movimientos de insumos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
+      },
     ],
   },
   {
@@ -76,8 +146,16 @@ const AREAS = Object.freeze([
     descripcion: "Emití remitos patrimoniales y consultá el historial de movimientos de cada bien.",
     icono: "bi-arrow-left-right",
     enlaces: [
-      { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },
-      { to: "/trazabilidad/movimientos", label: "Movimientos", permiso: "leer" },
+      {
+        to: "/trazabilidad/remitos",
+        label: "Remitos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.REMITO),
+      },
+      {
+        to: "/trazabilidad/movimientos",
+        label: "Movimientos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
+      },
     ],
   },
   {
@@ -86,9 +164,25 @@ const AREAS = Object.freeze([
     descripcion: "Administrá usuarios, roles de acceso y el registro de actividad.",
     icono: "bi-shield-lock",
     enlaces: [
-      { to: "/acceso/usuarios", label: "Usuarios", permiso: "leer" },
-      { to: "/acceso/roles", label: "Roles y permisos", permiso: "leer" },
-      { to: "/acceso/auditoria", label: "Auditoría", permiso: "leer" },
+      {
+        to: "/acceso/usuarios",
+        label: "Usuarios",
+        permiso: permiso(ACCIONES.VER, RECURSOS.USUARIO),
+      },
+      {
+        to: "/acceso/roles",
+        label: "Roles y permisos",
+        permiso: [
+          permiso(ACCIONES.VER, RECURSOS.ROL),
+          permiso(ACCIONES.VER, RECURSOS.PERMISO),
+          permiso(ACCIONES.VER, RECURSOS.ROL_PERMISO),
+        ],
+      },
+      {
+        to: "/acceso/auditoria",
+        label: "Auditoría",
+        permiso: permiso(ACCIONES.VER, RECURSOS.AUDITORIA),
+      },
     ],
   },
 ]);

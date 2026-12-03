@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import Swal from "sweetalert2";
 import { useEmpleado, useOrdenCompra, useRemitoInsumo } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { ESTADOS_REMITO } from "@/domain";
 import {
   extractErrorMessage,
@@ -244,7 +245,9 @@ export function Component() {
         <LoadingSpinner label="Consultando remitos de insumos..." />
       )}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO))) && (
         <SectionCard
           title={
             editId
@@ -433,7 +436,7 @@ export function Component() {
                 >
                   Ver detalle
                 </Link>
-                {esPendiente && can("editar") && (
+                {esPendiente && can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO)) && (
                   <>
                     <button
                       type="button"
@@ -449,10 +452,6 @@ export function Component() {
                     >
                       Confirmar
                     </button>
-                  </>
-                )}
-                {esPendiente && can("borrar") && (
-                  <>
                     <button
                       type="button"
                       onClick={() => handleAnular(rId)}
@@ -460,14 +459,16 @@ export function Component() {
                     >
                       Anular
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEliminar(rId)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
                   </>
+                )}
+                {esPendiente && can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_INSUMO)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminar(rId)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
                 )}
               </>
             );

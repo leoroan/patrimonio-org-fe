@@ -12,6 +12,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   TIPO_OPERACION_REMITO_INSUMO_BADGE_CLASSES,
   TIPO_OPERACION_REMITO_INSUMO_LABELS,
@@ -575,28 +576,24 @@ export function Component() {
           </dl>
         )}
 
-        {esPendiente && (can("editar") || can("borrar")) && (
+        {esPendiente && can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO)) && (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-outline-variant pt-3">
-            {can("editar") && (
-              <button
-                type="button"
-                onClick={handleConfirmar}
-                disabled={remitoHook.mutating}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-              >
-                Confirmar ({lineas.length} renglones)
-              </button>
-            )}
-            {can("borrar") && (
-              <button
-                type="button"
-                onClick={handleAnular}
-                disabled={remitoHook.mutating}
-                className="rounded border border-error px-3 py-1.5 text-xs text-error disabled:opacity-50"
-              >
-                Anular remito
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleConfirmar}
+              disabled={remitoHook.mutating}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+            >
+              Confirmar ({lineas.length} renglones)
+            </button>
+            <button
+              type="button"
+              onClick={handleAnular}
+              disabled={remitoHook.mutating}
+              className="rounded border border-error px-3 py-1.5 text-xs text-error disabled:opacity-50"
+            >
+              Anular remito
+            </button>
           </div>
         )}
       </SectionCard>
@@ -605,7 +602,10 @@ export function Component() {
         title="Renglones de insumos"
         subtitle="Cada renglón respeta las reglas de coherencia entre operación, ubicaciones y destinatario."
       >
-        {esPendiente && (editDetalleId ? can("editar") : can("crear")) && (
+        {esPendiente &&
+          (editDetalleId
+            ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO_DETALLE))
+            : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO_DETALLE))) && (
           <form
             onSubmit={handleSubmitLinea}
             className="mb-4 grid gap-3 border-b border-outline-variant pb-4 md:grid-cols-4"
@@ -892,12 +892,14 @@ export function Component() {
           ]}
           rows={lineas}
           renderActions={
-            esPendiente && (can("editar") || can("borrar"))
+            esPendiente &&
+            (can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO_DETALLE)) ||
+              can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_INSUMO_DETALLE)))
               ? (r) => {
                   const lId = getEntityId(r);
                   return (
                     <>
-                      {can("editar") && (
+                      {can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO_DETALLE)) && (
                         <button
                           type="button"
                           onClick={() => handleEditarLinea(r)}
@@ -906,7 +908,7 @@ export function Component() {
                           Editar
                         </button>
                       )}
-                      {can("borrar") && (
+                      {can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_INSUMO_DETALLE)) && (
                         <button
                           type="button"
                           onClick={() => handleEliminarLinea(lId)}

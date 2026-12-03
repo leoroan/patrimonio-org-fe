@@ -9,6 +9,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   ESTADOS_BIEN,
   obtenerErroresRemitoDetalle,
@@ -300,10 +301,12 @@ export function Component() {
           </dl>
         )}
 
-        {esPendiente && can("crear") && (
+        {esPendiente &&
+          (can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO)) ||
+            can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO))) && (
           <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-3">
             <div className="flex flex-wrap items-center gap-2">
-              {can("editar") && (
+              {can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO)) && (
                 <button
                   type="button"
                   onClick={handleConfirmar}
@@ -312,7 +315,7 @@ export function Component() {
                   Confirmar remito ({detalles.data.length} renglones)
                 </button>
               )}
-              {can("borrar") && (
+              {can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO)) && (
                 <button
                   type="button"
                   onClick={() =>
@@ -328,7 +331,7 @@ export function Component() {
               )}
             </div>
 
-            {can("editar") && (
+            {can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO)) && (
               <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -355,7 +358,7 @@ export function Component() {
             </form>
             )}
 
-            {can("borrar") && (
+            {can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO)) && (
               <form onSubmit={handleAnular} className="flex gap-2">
               <input
                 placeholder="Motivo de anulación *"
@@ -380,7 +383,7 @@ export function Component() {
         title="Renglones de detalle (RemitoDetalle)"
         subtitle="Valida campos requeridos por tipoOperacion y coherencia de origen/destino y asignaciones"
       >
-        {esPendiente && can("crear") && (
+        {esPendiente && can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_DETALLE)) && (
           <form
             onSubmit={handleAgregarDetalle}
             className="grid gap-2 md:grid-cols-4"
@@ -530,7 +533,7 @@ export function Component() {
           ]}
           rows={detalles.data}
           renderActions={
-            esPendiente && can("borrar")
+            esPendiente && can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_DETALLE))
               ? (r) => (
                   <button
                     type="button"

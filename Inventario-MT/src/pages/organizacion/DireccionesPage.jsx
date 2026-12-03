@@ -9,6 +9,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
@@ -265,7 +266,9 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(direcciones.error)} />
       {direcciones.loading && <LoadingSpinner label="Actualizando direcciones..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION))) && (
         <SectionCard
           title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
           subtitle="Valida ausencia de autorreferencia jerárquica"
@@ -410,7 +413,7 @@ export function Component() {
                 >
                   Operar hijos
                 </button>
-                {can("editar") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && (
                   <button
                     type="button"
                     onClick={() => handleEditar(row)}
@@ -419,7 +422,7 @@ export function Component() {
                     Editar
                   </button>
                 )}
-                {can("borrar") && !estaActivo && !estaEliminado && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && !estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -440,7 +443,7 @@ export function Component() {
                     Activar
                   </button>
                 )}
-                {can("borrar") && estaActivo && !estaEliminado && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -463,41 +466,45 @@ export function Component() {
                     Desactivar
                   </button>
                 )}
-                {can("borrar") && (estaEliminado ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmRestore("esta dirección");
-                      if (!ok) return;
-                      try {
-                        await direcciones.restaurar(id);
-                        showSuccess("Dirección restaurada");
-                      } catch (err) {
-                        showError("Error al restaurar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Restaurar
-                  </button>
+                {estaEliminado ? (
+                  can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmRestore("esta dirección");
+                        if (!ok) return;
+                        try {
+                          await direcciones.restaurar(id);
+                          showSuccess("Dirección restaurada");
+                        } catch (err) {
+                          showError("Error al restaurar", extractErrorMessage(err));
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Restaurar
+                    </button>
+                  )
                 ) : (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmDelete("esta dirección");
-                      if (!ok) return;
-                      try {
-                        await direcciones.remove(id);
-                        showSuccess("Dirección eliminada");
-                      } catch (err) {
-                        showError("Error al eliminar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                ))}
+                  can(permiso(ACCIONES.BORRAR, RECURSOS.DIRECCION)) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmDelete("esta dirección");
+                        if (!ok) return;
+                        try {
+                          await direcciones.remove(id);
+                          showSuccess("Dirección eliminada");
+                        } catch (err) {
+                          showError("Error al eliminar", extractErrorMessage(err));
+                        }
+                      }}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
+                  )
+                )}
               </>
             );
           }}
@@ -519,7 +526,12 @@ export function Component() {
             </button>
           }
         >
-          {can("crear") && (
+          {can([
+            permiso(ACCIONES.CREAR, RECURSOS.DIRECCION),
+            permiso(ACCIONES.CREAR, RECURSOS.OFICINA),
+            permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO),
+            permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION),
+          ]) && (
             <div className="space-y-3">
               {catalogsLoading && (
                 <p className="text-xs text-on-surface-variant">

@@ -2,6 +2,7 @@
 import { createBrowserRouter, matchRoutes, redirect } from "react-router";
 import { ApiError } from "@/lib/apiClient";
 import { authService } from "@/services/authService";
+import { ACCIONES, RECURSOS, hasPermission, permiso } from "@/domain/permissions";
 import RootLayout from "@/layouts/RootLayout";
 import ProtectedLayout from "@/layouts/ProtectedLayout";
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
@@ -43,7 +44,7 @@ async function protectedLoader({ request }) {
     .map((m) => m.route?.handle?.permiso)
     .find(Boolean);
 
-  if (requiredPermiso && !session.permissions.includes(requiredPermiso)) {
+  if (requiredPermiso && !hasPermission(session.permissions, requiredPermiso)) {
     throw redirect("/403");
   }
 
@@ -75,151 +76,164 @@ const router = createBrowserRouter([
           // Subdominio 1: Organización
           {
             path: "organizacion/empresas",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.EMPRESA) },
             lazy: () => import("@/pages/organizacion/EmpresasPage"),
           },
           {
             path: "organizacion/empresas/:id",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.EMPRESA) },
             lazy: () => import("@/pages/organizacion/EmpresaDetallePage"),
           },
           {
             path: "organizacion/direcciones",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.DIRECCION) },
             lazy: () => import("@/pages/organizacion/DireccionesPage"),
           },
           {
             path: "organizacion/empleados",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.EMPLEADO) },
             lazy: () => import("@/pages/organizacion/EmpleadosPage"),
           },
           {
             path: "organizacion/empleados/:id",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.EMPLEADO) },
             lazy: () => import("@/pages/organizacion/EmpleadoDetallePage"),
           },
 
           // Subdominio 2: Infraestructura
           {
             path: "infraestructura/edificios",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.EDIFICIO) },
             lazy: () => import("@/pages/infraestructura/EdificiosPage"),
           },
           {
             path: "infraestructura/edificios/:id",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.EDIFICIO) },
             lazy: () => import("@/pages/infraestructura/EdificioDetallePage"),
           },
           {
             path: "infraestructura/ubicaciones",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.UBICACION) },
             lazy: () => import("@/pages/infraestructura/UbicacionesPage"),
           },
 
           // Subdominio 3: Inventario y extensiones
           {
             path: "inventario/categorias",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN) },
             lazy: () => import("@/pages/inventario/CategoriasBienPage"),
           },
           {
             path: "inventario/bienes",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.BIEN) },
             lazy: () => import("@/pages/inventario/BienesPage"),
           },
           {
             path: "inventario/bienes/:id",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.BIEN) },
             lazy: () => import("@/pages/inventario/BienDetallePage"),
           },
           {
             path: "inventario/operaciones",
-            handle: { permiso: "leer" },
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
+                permiso(ACCIONES.VER, RECURSOS.AUTORIZACION_USO),
+                permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
+                permiso(ACCIONES.VER, RECURSOS.COMPONENTE_BIEN),
+              ],
+            },
             lazy: () => import("@/pages/inventario/OperacionesInventarioPage"),
           },
 
           // Catálogo base
           {
             path: "catalogo/marcas",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.MARCA) },
             lazy: () => import("@/pages/catalogo/MarcasPage"),
           },
           {
             path: "catalogo/modelos",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.MODELO) },
             lazy: () => import("@/pages/catalogo/ModelosPage"),
           },
 
           // Compras
           {
             path: "compras/proveedores",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.PROVEEDOR) },
             lazy: () => import("@/pages/compras/ProveedoresPage"),
           },
           {
             path: "compras/ordenes-compra",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA) },
             lazy: () => import("@/pages/compras/OrdenesCompraPage"),
           },
 
           // Insumos
           {
             path: "insumos/catalogo",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.INSUMO) },
             lazy: () => import("@/pages/insumos/InsumosPage"),
           },
           {
             path: "insumos/stock",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO) },
             lazy: () => import("@/pages/insumos/StockInsumosPage"),
           },
           {
             path: "insumos/remitos",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO) },
             lazy: () => import("@/pages/insumos/RemitosInsumosPage"),
           },
           {
             path: "insumos/remitos/:id",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO) },
             lazy: () => import("@/pages/insumos/RemitoInsumoDetallePage"),
           },
           {
             path: "insumos/movimientos",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO) },
             lazy: () => import("@/pages/insumos/MovimientosInsumosPage"),
           },
 
           // Subdominio 4: Trazabilidad documental e histórica
           {
             path: "trazabilidad/remitos",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.REMITO) },
             lazy: () => import("@/pages/trazabilidad/RemitosPage"),
           },
           {
             path: "trazabilidad/remitos/:id",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.REMITO) },
             lazy: () => import("@/pages/trazabilidad/RemitoDetallePage"),
           },
           {
             path: "trazabilidad/movimientos",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN) },
             lazy: () => import("@/pages/trazabilidad/MovimientosBienPage"),
           },
 
           // Subdominio 5: Acceso y auditoría
           {
             path: "acceso/usuarios",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.USUARIO) },
             lazy: () => import("@/pages/acceso/UsuariosPage"),
           },
           {
             path: "acceso/roles",
-            handle: { permiso: "leer" },
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.ROL),
+                permiso(ACCIONES.VER, RECURSOS.PERMISO),
+                permiso(ACCIONES.VER, RECURSOS.ROL_PERMISO),
+              ],
+            },
             lazy: () => import("@/pages/acceso/RolesPermisosPage"),
           },
           {
             path: "acceso/auditoria",
-            handle: { permiso: "leer" },
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.AUDITORIA) },
             lazy: () => import("@/pages/acceso/AuditoriaPage"),
           },
         ],

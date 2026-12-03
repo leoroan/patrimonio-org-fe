@@ -21,6 +21,7 @@ import {
 } from "@/hooks";
 import { bienService } from "@/services/inventario/bienService";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { useAutoFocusSection } from "@/hooks/useAutoFocusSection";
 import {
   esJerarquiaValida,
@@ -859,7 +860,7 @@ export function Component() {
                 : `Transiciones permitidas: ${transicionesPermitidas.join(", ")}`
             }
             actions={
-              can("editar") && reg ? (
+              can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && reg ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -962,7 +963,7 @@ export function Component() {
               </dl>
             )}
 
-            {editingBien && can("editar") && (
+            {editingBien && can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
               <form
                 ref={editFormRef}
                 tabIndex={-1}
@@ -1177,9 +1178,10 @@ export function Component() {
             )}
 
             {transicionesPermitidas.length > 0 &&
-              (can("editar") || can("borrar")) && (
+              (can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) ||
+                can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN))) && (
                 <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-2">
-                  {can("editar") && (
+                  {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
                     <form onSubmit={handleCambiarEstado} className="flex gap-2">
                       <select
                         value={nuevoEstado}
@@ -1203,7 +1205,7 @@ export function Component() {
                     </form>
                   )}
 
-                  {can("borrar") && (
+                  {can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN)) && (
                     <form onSubmit={handleDarDeBaja} className="flex gap-2">
                       <input
                         placeholder="Motivo de baja definitiva"
@@ -1479,7 +1481,7 @@ export function Component() {
           title="Asignaciones de tenencia"
           subtitle="Exclusividad mutua estricta (XOR): cada asignación se dirige a un Empleado, una Oficina o una Dirección."
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) && (
             <form
               onSubmit={handleCrearAsignacion}
               className="grid gap-2 md:grid-cols-5"
@@ -1596,7 +1598,7 @@ export function Component() {
             ]}
             rows={asignaciones.data}
             renderActions={(r) =>
-              !r.fechaHasta && can("editar") ? (
+              !r.fechaHasta && can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
                 <button
                   type="button"
                   onClick={async () => {
@@ -1633,7 +1635,7 @@ export function Component() {
           title="Autorizaciones operativas de uso"
           subtitle="Permite que empleados utilicen el bien sin alterar quién detenta la asignación patrimonial"
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.AUTORIZACION_USO)) && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1719,7 +1721,7 @@ export function Component() {
             renderActions={(r) => {
               const aId = getEntityId(r);
               const estaActiva = r.activo !== false && r.activa !== false && r.vigente !== false;
-              return can("borrar") ? (
+              return can(permiso(ACCIONES.EDITAR, RECURSOS.AUTORIZACION_USO)) ? (
                 <>
                   {estaActiva ? (
                     <button
@@ -1785,7 +1787,7 @@ export function Component() {
             title="Componentes instalados en este bien (bien padre)"
             subtitle="Valida ausencia de auto-instalación (bienPadreId !== bienComponenteId)"
           >
-            {can("crear") && (
+            {can(permiso(ACCIONES.CREAR, RECURSOS.COMPONENTE_BIEN)) && (
               <form
                 onSubmit={handleCrearComponente}
                 className="grid gap-2 md:grid-cols-3"
@@ -1903,7 +1905,7 @@ export function Component() {
           title="Órdenes de reparación del bien"
           subtitle="Ciclo técnico: PENDIENTE -> EN_CURSO (iniciar) -> FINALIZADA o CANCELADA"
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.REPARACION_BIEN)) && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -2109,7 +2111,7 @@ export function Component() {
           title="Líneas móviles asociadas"
           subtitle="Requiere informar al menos número de línea o número de chip"
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.LINEA_MOVIL_BIEN)) && (
             <form
               onSubmit={handleCrearLineaMovil}
               className="grid gap-2 md:grid-cols-4"

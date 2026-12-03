@@ -3,28 +3,41 @@ import { useEffect } from "react";
 import { Form, NavLink } from "react-router";
 import { env } from "@/lib/env";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 
 const SUBDOMAIN_GROUPS = Object.freeze([
   {
     label: "Organización",
     links: [
-      { to: "/organizacion/empresas", label: "Empresas", permiso: "leer" },
+      {
+        to: "/organizacion/empresas",
+        label: "Empresas",
+        permiso: permiso(ACCIONES.VER, RECURSOS.EMPRESA),
+      },
       {
         to: "/organizacion/direcciones",
         label: "Direcciones",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.DIRECCION),
       },
-      { to: "/organizacion/empleados", label: "Empleados", permiso: "leer" },
+      {
+        to: "/organizacion/empleados",
+        label: "Empleados",
+        permiso: permiso(ACCIONES.VER, RECURSOS.EMPLEADO),
+      },
     ],
   },
   {
     label: "Infraestructura",
     links: [
-      { to: "/infraestructura/edificios", label: "Edificios", permiso: "leer" },
+      {
+        to: "/infraestructura/edificios",
+        label: "Edificios",
+        permiso: permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
+      },
       {
         to: "/infraestructura/ubicaciones",
         label: "Ubicaciones",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.UBICACION),
       },
     ],
   },
@@ -34,35 +47,52 @@ const SUBDOMAIN_GROUPS = Object.freeze([
       {
         to: "/inventario/categorias",
         label: "Categorías de bien",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN),
       },
       {
         to: "/inventario/bienes",
         label: "Bienes patrimoniales",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.BIEN),
       },
       {
         to: "/inventario/operaciones",
         label: "Operaciones vigentes",
-        permiso: "leer",
+        permiso: [
+          permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
+          permiso(ACCIONES.VER, RECURSOS.AUTORIZACION_USO),
+          permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
+          permiso(ACCIONES.VER, RECURSOS.COMPONENTE_BIEN),
+        ],
       },
     ],
   },
   {
     label: "Catálogo",
     links: [
-      { to: "/catalogo/marcas", label: "Marcas", permiso: "leer" },
-      { to: "/catalogo/modelos", label: "Modelos", permiso: "leer" },
+      {
+        to: "/catalogo/marcas",
+        label: "Marcas",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MARCA),
+      },
+      {
+        to: "/catalogo/modelos",
+        label: "Modelos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MODELO),
+      },
     ],
   },
   {
     label: "Compras",
     links: [
-      { to: "/compras/proveedores", label: "Proveedores", permiso: "leer" },
+      {
+        to: "/compras/proveedores",
+        label: "Proveedores",
+        permiso: permiso(ACCIONES.VER, RECURSOS.PROVEEDOR),
+      },
       {
         to: "/compras/ordenes-compra",
         label: "Órdenes de compra",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA),
       },
     ],
   },
@@ -72,34 +102,62 @@ const SUBDOMAIN_GROUPS = Object.freeze([
       {
         to: "/insumos/catalogo",
         label: "Catálogo de insumos",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.INSUMO),
       },
-      { to: "/insumos/stock", label: "Stock de insumos", permiso: "leer" },
-      { to: "/insumos/remitos", label: "Remitos de insumos", permiso: "leer" },
+      {
+        to: "/insumos/stock",
+        label: "Stock de insumos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+      },
+      {
+        to: "/insumos/remitos",
+        label: "Remitos de insumos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
+      },
       {
         to: "/insumos/movimientos",
         label: "Movimientos de insumos",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
       },
     ],
   },
   {
     label: "Trazabilidad",
     links: [
-      { to: "/trazabilidad/remitos", label: "Remitos", permiso: "leer" },
+      {
+        to: "/trazabilidad/remitos",
+        label: "Remitos",
+        permiso: permiso(ACCIONES.VER, RECURSOS.REMITO),
+      },
       {
         to: "/trazabilidad/movimientos",
         label: "Movimientos",
-        permiso: "leer",
+        permiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
       },
     ],
   },
   {
     label: "Acceso y auditoría",
     links: [
-      { to: "/acceso/usuarios", label: "Usuarios", permiso: "leer" },
-      { to: "/acceso/roles", label: "Roles y permisos", permiso: "leer" },
-      { to: "/acceso/auditoria", label: "Auditoría", permiso: "leer" },
+      {
+        to: "/acceso/usuarios",
+        label: "Usuarios",
+        permiso: permiso(ACCIONES.VER, RECURSOS.USUARIO),
+      },
+      {
+        to: "/acceso/roles",
+        label: "Roles y permisos",
+        permiso: [
+          permiso(ACCIONES.VER, RECURSOS.ROL),
+          permiso(ACCIONES.VER, RECURSOS.PERMISO),
+          permiso(ACCIONES.VER, RECURSOS.ROL_PERMISO),
+        ],
+      },
+      {
+        to: "/acceso/auditoria",
+        label: "Auditoría",
+        permiso: permiso(ACCIONES.VER, RECURSOS.AUDITORIA),
+      },
     ],
   },
 ]);

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
@@ -147,7 +148,9 @@ export function Component() {
       />
       {empleados.loading && <LoadingSpinner label="Procesando empleados..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO))) && (
         <SectionCard
           title={editId ? `Editar empleado #${editId}` : "Nuevo empleado"}
           subtitle="Valida no autorreferencia en superiorId"
@@ -291,7 +294,7 @@ export function Component() {
                 >
                   Legajo
                 </Link>
-                {can("editar") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
                   <button
                     type="button"
                     onClick={() => handleEditar(row)}
@@ -300,7 +303,7 @@ export function Component() {
                     Editar
                   </button>
                 )}
-                {can("borrar-empleado") && !estaActivo && !estaEliminado && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && !estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -321,7 +324,7 @@ export function Component() {
                     Activar
                   </button>
                 )}
-                {can("borrar-empleado") && estaActivo && !estaEliminado && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && estaActivo && !estaEliminado && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -347,8 +350,8 @@ export function Component() {
                     Desactivar
                   </button>
                 )}
-                {can("borrar-empleado") &&
-                  (estaEliminado ? (
+                {estaEliminado ? (
+                  can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -368,7 +371,9 @@ export function Component() {
                     >
                       Restaurar
                     </button>
-                  ) : (
+                  )
+                ) : (
+                  can(permiso(ACCIONES.BORRAR, RECURSOS.EMPLEADO)) && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -388,7 +393,8 @@ export function Component() {
                     >
                       Eliminar
                     </button>
-                  ))}
+                  )
+                )}
               </>
             );
           }}

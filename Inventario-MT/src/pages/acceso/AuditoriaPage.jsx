@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useAuditoria } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -220,7 +221,7 @@ export function Component() {
         </SectionCard>
       )}
 
-      {can("crear") && (
+      {can(permiso(ACCIONES.CREAR, RECURSOS.AUDITORIA)) && (
         <details className="rounded border border-outline bg-surface p-4">
           <summary className="cursor-pointer text-xs font-semibold">
             Registro manual de evento de prueba (POST /auditoria/nuevo)

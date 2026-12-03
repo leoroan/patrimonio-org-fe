@@ -11,6 +11,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_UBICACION } from "@/domain";
 import {
   confirmAction,
@@ -219,7 +220,7 @@ export function Component() {
           title="Ubicaciones físicas del edificio"
           subtitle="POST /edificio/:id/ubicaciones · Tipos admitidos: EDIFICIO, OFICINA, DEPOSITO"
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
             <form
               onSubmit={handleCrearUbicacion}
               className="grid gap-2 md:grid-cols-5"
@@ -281,7 +282,7 @@ export function Component() {
             title="Oficinas del edificio"
             subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
           >
-            {can("crear") && (
+            {can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) && (
               <form
                 onSubmit={handleCrearOficina}
                 className="grid gap-2 md:grid-cols-4"
@@ -383,7 +384,7 @@ export function Component() {
                     >
                       Responsables
                     </button>
-                    {can("borrar") && (
+                    {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
                       <>
                         {r.activo !== false ? (
                           <button
@@ -506,7 +507,7 @@ export function Component() {
           title="Depósitos de resguardo"
           subtitle="Especializa una Ubicación de tipo DEPOSITO. Resguarda bienes disponibles o en tránsito, pero no es destinatario de asignaciones."
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) && (
             <form
               onSubmit={handleCrearDeposito}
               className="grid gap-2 md:grid-cols-4"
@@ -585,7 +586,7 @@ export function Component() {
                   >
                     Ver stock / dependencias
                   </button>
-                  {can("borrar") && (
+                  {can(permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO)) && (
                     <>
                       {r.activo !== false ? (
                         <button

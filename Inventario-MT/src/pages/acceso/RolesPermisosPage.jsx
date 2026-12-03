@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { usePermiso, useRol, useRolPermiso } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatBooleanFlag,
@@ -85,7 +86,7 @@ export function Component() {
             </>
           }
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.ROL)) && (
             <form
               onSubmit={(e) => {
               e.preventDefault();
@@ -153,7 +154,7 @@ export function Component() {
                   >
                     Permisos
                   </button>
-                  {can("borrar") && (
+                  {can(permiso(ACCIONES.EDITAR, RECURSOS.ROL)) && (
                     <>
                       {r.activo !== false ? (
                         <button
@@ -206,45 +207,47 @@ export function Component() {
                           Activar
                         </button>
                       )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmRestore(`el rol "${r.nombre}"`);
-                      if (!ok) return;
-                      try {
-                        await roles.restaurar(rId);
-                        showSuccess("Rol restaurado");
-                      } catch (err) {
-                        showError(
-                          "Error al restaurar rol",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Restaurar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmDelete(`el rol "${r.nombre}"`);
-                      if (!ok) return;
-                      try {
-                        await roles.remove(rId);
-                        showSuccess("Rol eliminado");
-                      } catch (err) {
-                        showError(
-                          "Error al eliminar rol",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await confirmRestore(`el rol "${r.nombre}"`);
+                          if (!ok) return;
+                          try {
+                            await roles.restaurar(rId);
+                            showSuccess("Rol restaurado");
+                          } catch (err) {
+                            showError(
+                              "Error al restaurar rol",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        }}
+                        className="rounded border border-outline px-2 py-1 text-xs"
+                      >
+                        Restaurar
+                      </button>
                     </>
+                  )}
+                  {can(permiso(ACCIONES.BORRAR, RECURSOS.ROL)) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmDelete(`el rol "${r.nombre}"`);
+                        if (!ok) return;
+                        try {
+                          await roles.remove(rId);
+                          showSuccess("Rol eliminado");
+                        } catch (err) {
+                          showError(
+                            "Error al eliminar rol",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                    >
+                      Eliminar
+                    </button>
                   )}
                 </>
               );
@@ -253,7 +256,7 @@ export function Component() {
         </SectionCard>
 
         <SectionCard title="Catálogo de permisos">
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.PERMISO)) && (
             <form
               onSubmit={(e) => {
               e.preventDefault();
@@ -284,7 +287,7 @@ export function Component() {
             className="grid gap-2 md:grid-cols-2"
           >
             <input
-              placeholder="Acción en minúsculas (ej. bien:leer) *"
+              placeholder="Acción en minúsculas (ej. ver bien) *"
               value={permForm.accion}
               onChange={(e) =>
                 setPermForm({ ...permForm, accion: e.target.value })
@@ -388,7 +391,7 @@ export function Component() {
             </button>
           }
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.ROL_PERMISO)) && (
             <form
               onSubmit={(e) => {
               e.preventDefault();
@@ -452,7 +455,7 @@ export function Component() {
             ]}
             rows={permisosDelRol}
             renderActions={(r) =>
-              can("borrar") ? (
+              can(permiso(ACCIONES.BORRAR, RECURSOS.ROL_PERMISO)) ? (
                 <button
                 type="button"
                 onClick={async () => {

@@ -9,6 +9,7 @@ import {
   useUsuarioRol,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -126,7 +127,9 @@ export function Component() {
       )}
       {usuarios.loading && <LoadingSpinner label="Procesando usuarios..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.USUARIO))) && (
         <SectionCard
           title={editId ? `Editar usuario #${editId}` : "Alta de usuario"}
           subtitle="Relación 1:1 obligatoria con un Empleado registrado"
@@ -252,17 +255,15 @@ export function Component() {
                   }
                   )
                 </button>
-                {can("editar") && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(r)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can("borrar-empleado") && (
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO)) && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => handleEditar(r)}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Editar
+                    </button>
                     <button
                       type="button"
                       onClick={() => usuarios.deshabilitar(uId).catch(() => {})}
@@ -312,26 +313,28 @@ export function Component() {
                     >
                       Restaurar
                     </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmDelete("este usuario");
-                        if (!ok) return;
-                        try {
-                          await usuarios.remove(uId);
-                          showSuccess("Usuario eliminado");
-                        } catch (err) {
-                          showError(
-                            "Error al eliminar",
-                            extractErrorMessage(err),
-                          );
-                        }
-                      }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
                   </>
+                )}
+                {can(permiso(ACCIONES.BORRAR, RECURSOS.USUARIO)) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmDelete("este usuario");
+                      if (!ok) return;
+                      try {
+                        await usuarios.remove(uId);
+                        showSuccess("Usuario eliminado");
+                      } catch (err) {
+                        showError(
+                          "Error al eliminar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
                 )}
               </>
             );
@@ -354,7 +357,7 @@ export function Component() {
             </button>
           }
         >
-          {can("crear") && (
+          {can(permiso(ACCIONES.CREAR, RECURSOS.USUARIO_ROL)) && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -408,17 +411,19 @@ export function Component() {
               },
             ]}
             rows={rolesDeUsuario}
-            renderActions={(r) => (
-              <button
-                type="button"
-                onClick={() =>
-                  usuarioRoles.remove(getEntityId(r)).catch(() => {})
-                }
-                className="rounded border border-error px-2 py-1 text-xs text-error"
-              >
-                Revocar rol
-              </button>
-            )}
+            renderActions={(r) =>
+              can(permiso(ACCIONES.BORRAR, RECURSOS.USUARIO_ROL)) ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    usuarioRoles.remove(getEntityId(r)).catch(() => {})
+                  }
+                  className="rounded border border-error px-2 py-1 text-xs text-error"
+                >
+                  Revocar rol
+                </button>
+              ) : null
+            }
           />
         </SectionCard>
       )}

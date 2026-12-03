@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado, useOrdenCompra, useRemito } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -146,7 +147,9 @@ export function Component() {
       <ErrorMessage message={extractErrorMessage(remitos.error)} />
       {remitos.loading && <LoadingSpinner label="Consultando remitos..." />}
 
-      {(editId ? can("editar") : can("crear")) && (
+      {(editId
+        ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO))
+        : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO))) && (
         <SectionCard
           title={
             editId
@@ -310,7 +313,7 @@ export function Component() {
                 >
                   Renglones y confirmación
                 </Link>
-                {esPendiente && can("editar") && (
+                {esPendiente && can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO)) && (
                   <button
                     type="button"
                     onClick={() => handleEditar(r)}
@@ -319,7 +322,7 @@ export function Component() {
                     Editar
                   </button>
                 )}
-                {esPendiente && can("borrar") && (
+                {esPendiente && can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO)) && (
                   <button
                     type="button"
                     onClick={() => handleEliminar(rId)}
