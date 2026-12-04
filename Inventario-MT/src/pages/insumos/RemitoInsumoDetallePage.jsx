@@ -28,6 +28,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -114,11 +115,26 @@ export function Component() {
 
   const remitoHook = useRemitoInsumo();
   const detallesHook = useRemitoInsumoDetalle();
-  const insumos = useInsumo({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const oficinas = useOficina({ autoFetch: true });
-  const direcciones = useDireccion({ autoFetch: true });
+  const insumos = useInsumo({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const oficinas = useOficina({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [remitoData, setRemitoData] = useState(null);
   const [editDetalleId, setEditDetalleId] = useState(null);
@@ -172,6 +188,67 @@ export function Component() {
     for (const item of direcciones.data) map.set(String(getEntityId(item)), item);
     return map;
   }, [direcciones.data]);
+
+  const insumosOptions = useMemo(
+    () =>
+      insumos.data.map((ins) => {
+        const insId = getEntityId(ins);
+        return {
+          value: String(insId),
+          label: formatInsumoNombre(ins, insId),
+        };
+      }),
+    [insumos.data],
+  );
+
+  const ubicacionesOptions = useMemo(
+    () =>
+      ubicaciones.data.map((ub) => {
+        const ubId = getEntityId(ub);
+        return {
+          value: String(ubId),
+          label: formatUbicacionNombre(ub, ubId),
+        };
+      }),
+    [ubicaciones.data],
+  );
+
+  const empleadosOptions = useMemo(
+    () =>
+      empleados.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: `${emp.apellido}, ${emp.nombre}`,
+          sublabel: `#${eId}`,
+        };
+      }),
+    [empleados.data],
+  );
+
+  const oficinasOptions = useMemo(
+    () =>
+      oficinas.data.map((ofi) => {
+        const oId = getEntityId(ofi);
+        return {
+          value: String(oId),
+          label: ofi.nombre || `Oficina #${oId}`,
+        };
+      }),
+    [oficinas.data],
+  );
+
+  const direccionesOptions = useMemo(
+    () =>
+      direcciones.data.map((dir) => {
+        const dId = getEntityId(dir);
+        return {
+          value: String(dId),
+          label: dir.nombre || `Dirección #${dId}`,
+        };
+      }),
+    [direcciones.data],
+  );
 
   const reg = remitoData ?? remitoHook.item;
   const estadoActual = reg?.estado ?? "PENDIENTE";
@@ -610,24 +687,17 @@ export function Component() {
             onSubmit={handleSubmitLinea}
             className="mb-4 grid gap-3 border-b border-outline-variant pb-4 md:grid-cols-4"
           >
-            <select
+            <SearchableSelect
               value={lineForm.insumoId}
-              onChange={(e) =>
-                setLineForm({ ...lineForm, insumoId: e.target.value })
+              onChange={(val) =>
+                setLineForm({ ...lineForm, insumoId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
+              options={insumosOptions}
+              placeholder="Insumo *"
+              emptyMessage="Sin insumos coincidentes"
+              className="md:col-span-2"
               required
-            >
-              <option value="">Insumo *</option>
-              {insumos.data.map((ins) => {
-                const insId = getEntityId(ins);
-                return (
-                  <option key={insId} value={insId}>
-                    {formatInsumoNombre(ins, insId)}
-                  </option>
-                );
-              })}
-            </select>
+            />
 
             <select
               value={lineForm.tipoOperacion}
@@ -656,48 +726,34 @@ export function Component() {
             />
 
             {showUbicacionOrigen && (
-              <select
+              <SearchableSelect
                 value={lineForm.ubicacionAnteriorId}
-                onChange={(e) =>
+                onChange={(val) =>
                   setLineForm({
                     ...lineForm,
-                    ubicacionAnteriorId: e.target.value,
+                    ubicacionAnteriorId: val,
                   })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
+                options={ubicacionesOptions}
+                placeholder="Ubicación origen *"
+                emptyMessage="Sin ubicaciones coincidentes"
+                className="md:col-span-2"
                 required
-              >
-                <option value="">Ubicación origen *</option>
-                {ubicaciones.data.map((ub) => {
-                  const ubId = getEntityId(ub);
-                  return (
-                    <option key={ubId} value={ubId}>
-                      {formatUbicacionNombre(ub, ubId)}
-                    </option>
-                  );
-                })}
-              </select>
+              />
             )}
 
             {showUbicacionDestino && (
-              <select
+              <SearchableSelect
                 value={lineForm.ubicacionNuevaId}
-                onChange={(e) =>
-                  setLineForm({ ...lineForm, ubicacionNuevaId: e.target.value })
+                onChange={(val) =>
+                  setLineForm({ ...lineForm, ubicacionNuevaId: val })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
+                options={ubicacionesOptions}
+                placeholder="Ubicación destino *"
+                emptyMessage="Sin ubicaciones coincidentes"
+                className="md:col-span-2"
                 required
-              >
-                <option value="">Ubicación destino *</option>
-                {ubicaciones.data.map((ub) => {
-                  const ubId = getEntityId(ub);
-                  return (
-                    <option key={ubId} value={ubId}>
-                      {formatUbicacionNombre(ub, ubId)}
-                    </option>
-                  );
-                })}
-              </select>
+              />
             )}
 
             {showDestinatario && (
@@ -717,81 +773,51 @@ export function Component() {
                 </select>
 
                 {lineForm.tipoDestinatario === "empleado" && (
-                  <select
+                  <SearchableSelect
                     value={lineForm.empleadoDestinoId}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setLineForm({
                         ...lineForm,
-                        empleadoDestinoId: e.target.value,
+                        empleadoDestinoId: val,
                       })
                     }
-                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                    options={empleadosOptions}
+                    placeholder={`Empleado destino${destinatarioObligatorio ? " *" : ""}`}
+                    emptyMessage="Sin empleados coincidentes"
                     required={destinatarioObligatorio}
-                  >
-                    <option value="">
-                      Empleado destino{destinatarioObligatorio ? " *" : ""}
-                    </option>
-                    {empleados.data.map((emp) => {
-                      const eId = getEntityId(emp);
-                      return (
-                        <option key={eId} value={eId}>
-                          {emp.apellido}, {emp.nombre} (#{eId})
-                        </option>
-                      );
-                    })}
-                  </select>
+                  />
                 )}
 
                 {lineForm.tipoDestinatario === "oficina" && (
-                  <select
+                  <SearchableSelect
                     value={lineForm.oficinaDestinoId}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setLineForm({
                         ...lineForm,
-                        oficinaDestinoId: e.target.value,
+                        oficinaDestinoId: val,
                       })
                     }
-                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                    options={oficinasOptions}
+                    placeholder={`Oficina destino${destinatarioObligatorio ? " *" : ""}`}
+                    emptyMessage="Sin oficinas coincidentes"
                     required={destinatarioObligatorio}
-                  >
-                    <option value="">
-                      Oficina destino{destinatarioObligatorio ? " *" : ""}
-                    </option>
-                    {oficinas.data.map((ofi) => {
-                      const oId = getEntityId(ofi);
-                      return (
-                        <option key={oId} value={oId}>
-                          {ofi.nombre || `Oficina #${oId}`}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  />
                 )}
 
                 {lineForm.tipoDestinatario === "direccion" && (
-                  <select
+                  <SearchableSelect
                     value={lineForm.direccionDestinoId}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setLineForm({
                         ...lineForm,
-                        direccionDestinoId: e.target.value,
+                        direccionDestinoId: val,
                       })
                     }
-                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                    options={direccionesOptions}
+                    placeholder={`Dirección destino${destinatarioObligatorio ? " *" : ""}`}
+                    emptyMessage="Sin direcciones coincidentes"
                     required={destinatarioObligatorio}
-                  >
-                    <option value="">
-                      Dirección destino{destinatarioObligatorio ? " *" : ""}
-                    </option>
-                    {direcciones.data.map((dir) => {
-                      const dId = getEntityId(dir);
-                      return (
-                        <option key={dId} value={dId}>
-                          {dir.nombre || `Dirección #${dId}`}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  />
                 )}
               </>
             )}

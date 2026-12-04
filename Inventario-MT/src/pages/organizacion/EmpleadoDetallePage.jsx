@@ -28,6 +28,7 @@ import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import SearchableSelect from "@/components/base/SearchableSelect";
 
 export function Component() {
   const { can } = useAuth();
@@ -37,10 +38,22 @@ export function Component() {
   const responsabilidades = useResponsabilidadOficina();
   const asignaciones = useAsignacion();
   const autorizaciones = useAutorizacionUso();
-  const direcciones = useDireccion({ autoFetch: true });
-  const oficinas = useOficina({ autoFetch: true });
-  const usuarios = useUsuario({ autoFetch: true });
-  const bienes = useBien({ autoFetch: true });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const oficinas = useOficina({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const usuarios = useUsuario({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const bienes = useBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const direccionMap = useMemo(() => {
     const map = new Map();
@@ -53,6 +66,32 @@ export function Component() {
     for (const o of oficinas.data) map.set(String(getEntityId(o)), o);
     return map;
   }, [oficinas.data]);
+
+  const direccionesOptions = useMemo(
+    () =>
+      direcciones.data.map((d) => {
+        const dId = getEntityId(d);
+        return {
+          value: String(dId),
+          label: d.nombre || `Dirección #${dId}`,
+          sublabel: `#${dId}`,
+        };
+      }),
+    [direcciones.data],
+  );
+
+  const oficinasOptions = useMemo(
+    () =>
+      oficinas.data.map((o) => {
+        const oId = getEntityId(o);
+        return {
+          value: String(oId),
+          label: o.nombre || `Oficina #${oId}`,
+          sublabel: `#${oId}`,
+        };
+      }),
+    [oficinas.data],
+  );
 
   const bienMap = useMemo(() => {
     const map = new Map();
@@ -88,6 +127,20 @@ export function Component() {
     fechaDesde: "",
     fechaHasta: "",
   });
+
+  const oficinasAdscripcionOptions = useMemo(() => {
+    if (!adsForm.direccionId) return [];
+    return oficinas.data
+      .filter((o) => String(o.direccionId) === String(adsForm.direccionId))
+      .map((o) => {
+        const oId = getEntityId(o);
+        return {
+          value: String(oId),
+          label: o.nombre || `Oficina #${oId}`,
+          sublabel: `#${oId}`,
+        };
+      });
+  }, [oficinas.data, adsForm.direccionId]);
   const [respForm, setRespForm] = useState({
     oficinaId: "",
     cargoResponsabilidad: "",
@@ -276,41 +329,30 @@ export function Component() {
               onSubmit={handleCrearAdscripcion}
               className="grid gap-2 md:grid-cols-5"
             >
-              <select
+              <SearchableSelect
                 value={adsForm.direccionId}
-                onChange={(e) =>
-                  setAdsForm({ ...adsForm, direccionId: e.target.value })
+                onChange={(val) =>
+                  setAdsForm({ ...adsForm, direccionId: val, oficinaId: "" })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                options={direccionesOptions}
+                placeholder="Dirección *"
+                emptyMessage="Sin direcciones coincidentes"
                 required
-              >
-                <option value="">Dirección *</option>
-                {direcciones.data.map((d) => {
-                  const dId = getEntityId(d);
-                  return (
-                    <option key={dId} value={dId}>
-                      {d.nombre} (#{dId})
-                    </option>
-                  );
-                })}
-              </select>
-              <select
+              />
+              <SearchableSelect
                 value={adsForm.oficinaId}
-                onChange={(e) =>
-                  setAdsForm({ ...adsForm, oficinaId: e.target.value })
+                onChange={(val) =>
+                  setAdsForm({ ...adsForm, oficinaId: val })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              >
-                <option value="">Oficina (opcional)</option>
-                {oficinas.data.map((o) => {
-                  const oId = getEntityId(o);
-                  return (
-                    <option key={oId} value={oId}>
-                      {o.nombre} (#{oId})
-                    </option>
-                  );
-                })}
-              </select>
+                options={oficinasAdscripcionOptions}
+                disabled={!adsForm.direccionId}
+                placeholder={
+                  adsForm.direccionId
+                    ? "Oficina (opcional)"
+                    : "Elegí una dirección primero"
+                }
+                emptyMessage="Sin oficinas en esta dirección"
+              />
               <input
                 placeholder="Función / rol operativo"
                 value={adsForm.funcion}
@@ -403,24 +445,16 @@ export function Component() {
               onSubmit={handleCrearResponsabilidad}
               className="grid gap-2 md:grid-cols-4"
             >
-              <select
+              <SearchableSelect
                 value={respForm.oficinaId}
-                onChange={(e) =>
-                  setRespForm({ ...respForm, oficinaId: e.target.value })
+                onChange={(val) =>
+                  setRespForm({ ...respForm, oficinaId: val })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                options={oficinasOptions}
+                placeholder="Oficina *"
+                emptyMessage="Sin oficinas coincidentes"
                 required
-              >
-                <option value="">Oficina *</option>
-                {oficinas.data.map((o) => {
-                  const oId = getEntityId(o);
-                  return (
-                    <option key={oId} value={oId}>
-                      {o.nombre} (#{oId})
-                    </option>
-                  );
-                })}
-              </select>
+              />
               <input
                 placeholder="Cargo de responsabilidad *"
                 value={respForm.cargoResponsabilidad}

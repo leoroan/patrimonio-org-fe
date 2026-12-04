@@ -21,6 +21,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmDelete,
   confirmRestore,
@@ -286,6 +287,27 @@ export function Component() {
           (!editId || String(getEntityId(cat)) !== String(editId)),
       ),
     [categoriasLookup.data, editId],
+  );
+
+  const empresasOptions = useMemo(
+    () =>
+      empresas.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: emp.nombre || emp.razonSocial || `#${eId}`,
+        };
+      }),
+    [empresas.data],
+  );
+
+  const posiblesPadresOptions = useMemo(
+    () =>
+      posiblesPadres.map((cat) => ({
+        value: String(getEntityId(cat)),
+        label: cat.nombre || `Categoría #${getEntityId(cat)}`,
+      })),
+    [posiblesPadres],
   );
 
   function getNombrePadre(categoriaPadreId) {
@@ -644,38 +666,22 @@ export function Component() {
                 </option>
               ))}
             </select>
-            <select
+            <SearchableSelect
               value={form.empresaId}
-              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Empresa</option>
-              {empresas.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.nombre || emp.razonSocial || `#${eId}`}
-                  </option>
-                );
-              })}
-            </select>
-            <select
+              onChange={(val) => setForm({ ...form, empresaId: val })}
+              options={empresasOptions}
+              placeholder="Empresa"
+              emptyMessage="Sin empresas coincidentes"
+            />
+            <SearchableSelect
               value={form.categoriaPadreId}
-              onChange={(e) =>
-                setForm({ ...form, categoriaPadreId: e.target.value })
+              onChange={(val) =>
+                setForm({ ...form, categoriaPadreId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Categoría general (sin padre)</option>
-              {posiblesPadres.map((cat) => {
-                const cId = getEntityId(cat);
-                return (
-                  <option key={cId} value={cId}>
-                    {cat.nombre}
-                  </option>
-                );
-              })}
-            </select>
+              options={posiblesPadresOptions}
+              placeholder="Categoría general (sin padre)"
+              emptyMessage="Sin categorías coincidentes"
+            />
             <div className="flex gap-2 md:col-span-6">
               <button
                 type="submit"

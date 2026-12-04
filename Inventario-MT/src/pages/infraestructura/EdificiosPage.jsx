@@ -15,6 +15,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -51,6 +52,18 @@ export function Component() {
     }
     return map;
   }, [empresas.data]);
+
+  const empresasOptions = useMemo(
+    () =>
+      empresas.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: emp.nombre || emp.razonSocial || `#${eId}`,
+        };
+      }),
+    [empresas.data],
+  );
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -168,25 +181,17 @@ export function Component() {
               className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
             />
           </label>
-          <label className="space-y-1 text-xs">
+          <div className="space-y-1 text-xs">
             <span>Empresa *</span>
-            <select
+            <SearchableSelect
               value={form.empresaId}
-              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              onChange={(val) => setForm({ ...form, empresaId: val })}
+              options={empresasOptions}
+              placeholder="Seleccionar..."
+              emptyMessage="Sin empresas coincidentes"
               required
-            >
-              <option value="">Seleccionar...</option>
-              {empresas.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.nombre || emp.razonSocial || `#${eId}`}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+            />
+          </div>
           <div className="flex gap-2 md:col-span-5">
             <button
               type="submit"

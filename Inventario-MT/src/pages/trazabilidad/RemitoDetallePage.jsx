@@ -55,8 +55,14 @@ export function Component() {
   const remito = useRemito();
   const detalles = useRemitoDetalle();
   const movimientos = useMovimientoBien();
-  const bienes = useBien({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
+  const bienes = useBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const bienMap = useMemo(() => {
     const map = new Map();

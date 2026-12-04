@@ -1,5 +1,5 @@
 // Administración de roles, catálogo de permisos y matriz N:N RolPermiso.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { usePermiso, useRol, useRolPermiso } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
@@ -16,6 +16,7 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -57,6 +58,19 @@ export function Component() {
   const selRolId = getEntityId(selectedRol);
   const permisosDelRol = rolPermisos.data.filter(
     (rp) => String(rp.rolId) === String(selRolId),
+  );
+
+  const permisosOptions = useMemo(
+    () =>
+      permisosCatalogo.data.map((p) => {
+        const pId = getEntityId(p);
+        return {
+          value: String(pId),
+          label: p.accion || p.nombre || `Permiso #${pId}`,
+          sublabel: `#${pId}`,
+        };
+      }),
+    [permisosCatalogo.data],
   );
 
   return (
@@ -450,22 +464,15 @@ export function Component() {
             }}
             className="flex gap-2"
           >
-            <select
+            <SearchableSelect
               value={permisoAsignarId}
-              onChange={(e) => setPermisoAsignarId(e.target.value)}
-              className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setPermisoAsignarId(val)}
+              options={permisosOptions}
+              placeholder="Seleccionar permiso *"
+              emptyMessage="Sin permisos coincidentes"
+              className="flex-1"
               required
-            >
-              <option value="">Seleccionar permiso *</option>
-              {permisosCatalogo.data.map((p) => {
-                const pId = getEntityId(p);
-                return (
-                  <option key={pId} value={pId}>
-                    {p.accion || p.nombre} (#{pId})
-                  </option>
-                );
-              })}
-            </select>
+            />
             <button
               type="submit"
               disabled={rolPermisos.mutating}

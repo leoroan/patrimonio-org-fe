@@ -15,6 +15,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import { confirmDelete, showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
@@ -51,6 +52,34 @@ export function Component() {
     }
     return map;
   }, [empleados.data]);
+
+  const empleadosOptions = useMemo(
+    () =>
+      empleados.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: `${emp.apellido}, ${emp.nombre}`,
+          sublabel: `#${eId}`,
+        };
+      }),
+    [empleados.data],
+  );
+
+  const ordenesCompraOptions = useMemo(
+    () =>
+      ordenesCompra.data.map((oc) => {
+        const ocId = getEntityId(oc);
+        return {
+          value: String(ocId),
+          label: oc.numero || `#${ocId}`,
+          sublabel: [oc.proveedor?.razonSocial, oc.estado]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ordenesCompra.data],
+  );
 
   function formatEmpleado(emp, fallbackId) {
     if (emp) {
@@ -182,61 +211,33 @@ export function Component() {
             onChange={(e) => setForm({ ...form, fecha: e.target.value })}
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           />
-          <select
+          <SearchableSelect
             value={form.empleadoEmisorId}
-            onChange={(e) =>
-              setForm({ ...form, empleadoEmisorId: e.target.value })
+            onChange={(val) =>
+              setForm({ ...form, empleadoEmisorId: val })
             }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Empleado emisor</option>
-            {empleados.data.map((emp) => {
-              const eId = getEntityId(emp);
-              return (
-                <option key={eId} value={eId}>
-                  {emp.apellido}, {emp.nombre} (#{eId})
-                </option>
-              );
-            })}
-          </select>
-          <select
+            options={empleadosOptions}
+            placeholder="Empleado emisor"
+            emptyMessage="Sin empleados coincidentes"
+          />
+          <SearchableSelect
             value={form.empleadoReceptorId}
-            onChange={(e) =>
-              setForm({ ...form, empleadoReceptorId: e.target.value })
+            onChange={(val) =>
+              setForm({ ...form, empleadoReceptorId: val })
             }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Empleado receptor</option>
-            {empleados.data.map((emp) => {
-              const eId = getEntityId(emp);
-              return (
-                <option key={eId} value={eId}>
-                  {emp.apellido}, {emp.nombre} (#{eId})
-                </option>
-              );
-            })}
-          </select>
-          <select
+            options={empleadosOptions}
+            placeholder="Empleado receptor"
+            emptyMessage="Sin empleados coincidentes"
+          />
+          <SearchableSelect
             value={form.ordenCompraId}
-            onChange={(e) =>
-              setForm({ ...form, ordenCompraId: e.target.value })
+            onChange={(val) =>
+              setForm({ ...form, ordenCompraId: val })
             }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Orden de compra (opcional)</option>
-            {ordenesCompra.data.map((oc) => {
-              const ocId = getEntityId(oc);
-              const extra = [oc.proveedor?.razonSocial, oc.estado]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <option key={ocId} value={ocId}>
-                  {oc.numero || `#${ocId}`}
-                  {extra ? ` (${extra})` : ""}
-                </option>
-              );
-            })}
-          </select>
+            options={ordenesCompraOptions}
+            placeholder="Orden de compra (opcional)"
+            emptyMessage="Sin órdenes de compra coincidentes"
+          />
           <input
             placeholder="Remito proveedor (opcional)"
             maxLength={80}

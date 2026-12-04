@@ -185,16 +185,46 @@ export function Component() {
   const lineasMoviles = useLineaMovilBien();
   const movimientos = useMovimientoBien();
 
-  const empleados = useEmpleado({ autoFetch: true });
-  const oficinas = useOficina({ autoFetch: true });
-  const direcciones = useDireccion({ autoFetch: true });
-  const proveedores = useProveedor({ autoFetch: true });
-  const categorias = useCategoriaBien({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
-  const marcas = useMarca({ autoFetch: true });
-  const modelos = useModelo({ autoFetch: true });
-  const ordenesCompra = useOrdenCompra({ autoFetch: true });
-  const bienesCatalogo = useBien({ autoFetch: true });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const oficinas = useOficina({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const proveedores = useProveedor({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const categorias = useCategoriaBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const marcas = useMarca({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const modelos = useModelo({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ordenesCompra = useOrdenCompra({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const bienesCatalogo = useBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [activeTab, setActiveTab] = useState("ficha");
   const [formError, setFormError] = useState("");
@@ -551,6 +581,97 @@ export function Component() {
       (m) => Number(m.marcaId) === Number(editForm.marcaId),
     );
   }, [modelos.data, editForm.marcaId]);
+
+  const marcasOptions = useMemo(
+    () =>
+      marcas.data.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Marca #${getEntityId(m)}`,
+      })),
+    [marcas.data],
+  );
+
+  const modelosOptions = useMemo(
+    () =>
+      modelosFiltrados.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Modelo #${getEntityId(m)}`,
+      })),
+    [modelosFiltrados],
+  );
+
+  const ordenesCompraOptions = useMemo(
+    () =>
+      ordenesCompra.data.map((oc) => {
+        const ocId = getEntityId(oc);
+        return {
+          value: String(ocId),
+          label: oc.numero || `#${ocId}`,
+          sublabel: [oc.proveedor?.razonSocial, oc.estado]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ordenesCompra.data],
+  );
+
+  const empleadosOptions = useMemo(
+    () =>
+      empleados.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: `${emp.apellido}, ${emp.nombre}`,
+          sublabel: `#${eId}`,
+        };
+      }),
+    [empleados.data],
+  );
+
+  const oficinasOptions = useMemo(
+    () =>
+      oficinas.data.map((o) => {
+        const oId = getEntityId(o);
+        return {
+          value: String(oId),
+          label: o.nombre || `Oficina #${oId}`,
+          sublabel: `#${oId}`,
+        };
+      }),
+    [oficinas.data],
+  );
+
+  const direccionesOptions = useMemo(
+    () =>
+      direcciones.data.map((d) => {
+        const dId = getEntityId(d);
+        return {
+          value: String(dId),
+          label: d.nombre || `Dirección #${dId}`,
+          sublabel: `#${dId}`,
+        };
+      }),
+    [direcciones.data],
+  );
+
+  const proveedoresOptions = useMemo(
+    () =>
+      proveedores.data.map((prov) => {
+        const pId = getEntityId(prov);
+        return {
+          value: String(pId),
+          label: prov.razonSocial || prov.nombre || `#${pId}`,
+        };
+      }),
+    [proveedores.data],
+  );
+
+  const destinatarioOptions = useMemo(() => {
+    if (tipoDestinatario === "EMPLEADO") return empleadosOptions;
+    if (tipoDestinatario === "OFICINA") return oficinasOptions;
+    if (tipoDestinatario === "DIRECCION") return direccionesOptions;
+    return [];
+  }, [tipoDestinatario, empleadosOptions, oficinasOptions, direccionesOptions]);
 
   function handleOpenEdit() {
     if (!reg) return;
@@ -1014,10 +1135,9 @@ export function Component() {
                   }
                   className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 />
-                <select
+                <SearchableSelect
                   value={editForm.marcaId}
-                  onChange={(e) => {
-                    const newMarcaId = e.target.value;
+                  onChange={(newMarcaId) => {
                     let nextModeloId = editForm.modeloId;
                     if (nextModeloId && newMarcaId) {
                       const selMod = modeloMap.get(String(nextModeloId));
@@ -1034,22 +1154,13 @@ export function Component() {
                       modeloId: nextModeloId,
                     });
                   }}
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                >
-                  <option value="">Marca (opcional)</option>
-                  {marcas.data.map((m) => {
-                    const mId = getEntityId(m);
-                    return (
-                      <option key={mId} value={mId}>
-                        {m.nombre}
-                      </option>
-                    );
-                  })}
-                </select>
-                <select
+                  options={marcasOptions}
+                  placeholder="Marca (opcional)"
+                  emptyMessage="Sin marcas coincidentes"
+                />
+                <SearchableSelect
                   value={editForm.modeloId}
-                  onChange={(e) => {
-                    const newModeloId = e.target.value;
+                  onChange={(newModeloId) => {
                     let nextMarcaId = editForm.marcaId;
                     if (newModeloId && !nextMarcaId) {
                       const selMod = modeloMap.get(String(newModeloId));
@@ -1063,18 +1174,10 @@ export function Component() {
                       modeloId: newModeloId,
                     });
                   }}
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                >
-                  <option value="">Modelo (opcional)</option>
-                  {modelosFiltrados.map((m) => {
-                    const mId = getEntityId(m);
-                    return (
-                      <option key={mId} value={mId}>
-                        {m.nombre}
-                      </option>
-                    );
-                  })}
-                </select>
+                  options={modelosOptions}
+                  placeholder="Modelo (opcional)"
+                  emptyMessage="Sin modelos coincidentes"
+                />
                 <SearchableSelect
                   value={editForm.categoriaGeneralId}
                   onChange={(val) =>
@@ -1114,27 +1217,15 @@ export function Component() {
                   emptyMessage="Sin ubicaciones coincidentes"
                   required
                 />
-                <select
+                <SearchableSelect
                   value={editForm.ordenCompraId}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, ordenCompraId: e.target.value })
+                  onChange={(val) =>
+                    setEditForm({ ...editForm, ordenCompraId: val })
                   }
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                >
-                  <option value="">Orden de compra (opcional)</option>
-                  {ordenesCompra.data.map((oc) => {
-                    const ocId = getEntityId(oc);
-                    const extra = [oc.proveedor?.razonSocial, oc.estado]
-                      .filter(Boolean)
-                      .join(" · ");
-                    return (
-                      <option key={ocId} value={ocId}>
-                        {oc.numero || `#${ocId}`}
-                        {extra ? ` (${extra})` : ""}
-                      </option>
-                    );
-                  })}
-                </select>
+                  options={ordenesCompraOptions}
+                  placeholder="Orden de compra (opcional)"
+                  emptyMessage="Sin órdenes de compra coincidentes"
+                />
                 <input
                   placeholder="Remito proveedor (opcional)"
                   maxLength={80}
@@ -1501,41 +1592,14 @@ export function Component() {
               ))}
             </select>
 
-            <select
+            <SearchableSelect
               value={destinatarioId}
-              onChange={(e) => setDestinatarioId(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setDestinatarioId(val)}
+              options={destinatarioOptions}
+              placeholder={`Seleccionar ${tipoDestinatario.toLowerCase()} *`}
+              emptyMessage="Sin destinatarios coincidentes"
               required
-            >
-              <option value="">Seleccionar {tipoDestinatario.toLowerCase()} *</option>
-              {tipoDestinatario === "EMPLEADO" &&
-                empleados.data.map((e) => {
-                  const eId = getEntityId(e);
-                  return (
-                    <option key={eId} value={eId}>
-                      {e.apellido}, {e.nombre} (#{eId})
-                    </option>
-                  );
-                })}
-              {tipoDestinatario === "OFICINA" &&
-                oficinas.data.map((o) => {
-                  const oId = getEntityId(o);
-                  return (
-                    <option key={oId} value={oId}>
-                      {o.nombre} (#{oId})
-                    </option>
-                  );
-                })}
-              {tipoDestinatario === "DIRECCION" &&
-                direcciones.data.map((d) => {
-                  const dId = getEntityId(d);
-                  return (
-                    <option key={dId} value={dId}>
-                      {d.nombre} (#{dId})
-                    </option>
-                  );
-                })}
-            </select>
+            />
 
             <input
               type="date"
@@ -1665,24 +1729,16 @@ export function Component() {
             }}
             className="grid gap-2 md:grid-cols-4"
           >
-            <select
+            <SearchableSelect
               value={autForm.empleadoId}
-              onChange={(e) =>
-                setAutForm({ ...autForm, empleadoId: e.target.value })
+              onChange={(val) =>
+                setAutForm({ ...autForm, empleadoId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={empleadosOptions}
+              placeholder="Empleado autorizado *"
+              emptyMessage="Sin empleados coincidentes"
               required
-            >
-              <option value="">Empleado autorizado *</option>
-              {empleados.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.apellido}, {emp.nombre} (#{eId})
-                  </option>
-                );
-              })}
-            </select>
+            />
             <input
               placeholder="Asignación ID (opcional)"
               value={autForm.asignacionId}
@@ -1946,23 +2002,15 @@ export function Component() {
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
               required
             />
-            <select
+            <SearchableSelect
               value={repForm.proveedorId}
-              onChange={(e) =>
-                setRepForm({ ...repForm, proveedorId: e.target.value })
+              onChange={(val) =>
+                setRepForm({ ...repForm, proveedorId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Proveedor registrado (opcional)</option>
-              {proveedores.data.map((prov) => {
-                const pId = getEntityId(prov);
-                return (
-                  <option key={pId} value={pId}>
-                    {prov.razonSocial || prov.nombre || `#${pId}`}
-                  </option>
-                );
-              })}
-            </select>
+              options={proveedoresOptions}
+              placeholder="Proveedor registrado (opcional)"
+              emptyMessage="Sin proveedores coincidentes"
+            />
             <input
               placeholder="Taller / proveedor externo (opcional)"
               value={repForm.proveedor}
@@ -1971,23 +2019,15 @@ export function Component() {
               }
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
             />
-            <select
+            <SearchableSelect
               value={repForm.tecnicoId}
-              onChange={(e) =>
-                setRepForm({ ...repForm, tecnicoId: e.target.value })
+              onChange={(val) =>
+                setRepForm({ ...repForm, tecnicoId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Técnico interno (opcional)</option>
-              {empleados.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.apellido}, {emp.nombre} (#{eId})
-                  </option>
-                );
-              })}
-            </select>
+              options={empleadosOptions}
+              placeholder="Técnico interno (opcional)"
+              emptyMessage="Sin empleados coincidentes"
+            />
             <button
               type="submit"
               className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"

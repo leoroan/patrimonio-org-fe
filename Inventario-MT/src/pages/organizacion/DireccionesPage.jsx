@@ -172,6 +172,31 @@ export function Component() {
     [bienes.data],
   );
 
+  const empresasOptions = useMemo(
+    () =>
+      empresas.data.map((emp) => {
+        const empId = getEntityId(emp);
+        return {
+          value: String(empId),
+          label: emp.nombre || emp.razonSocial || `#${empId}`,
+        };
+      }),
+    [empresas.data],
+  );
+
+  const direccionesPadreOptions = useMemo(
+    () =>
+      direccionesCatalogo.data.map((dir) => {
+        const dId = getEntityId(dir);
+        return {
+          value: String(dId),
+          label: dir.nombre || `Dirección #${dId}`,
+          sublabel: `#${dId}`,
+        };
+      }),
+    [direccionesCatalogo.data],
+  );
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -327,50 +352,34 @@ export function Component() {
               className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
             />
           </label>
-          <label className="space-y-1 text-xs">
+          <div className="space-y-1 text-xs">
             <span>Empresa *</span>
-            <select
+            <SearchableSelect
               value={
                 form.empresaId ||
                 (empresas.data.length === 1
                   ? String(getEntityId(empresas.data[0]))
                   : "")
               }
-              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              onChange={(val) => setForm({ ...form, empresaId: val })}
+              options={empresasOptions}
+              placeholder="Seleccionar..."
+              emptyMessage="Sin empresas coincidentes"
               required
-            >
-              <option value="">Seleccionar...</option>
-              {empresas.data.map((emp) => {
-                const empId = getEntityId(emp);
-                return (
-                  <option key={empId} value={empId}>
-                    {emp.nombre || emp.razonSocial || `#${empId}`}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs">
+            />
+          </div>
+          <div className="space-y-1 text-xs">
             <span>Dirección padre (opcional)</span>
-            <select
+            <SearchableSelect
               value={form.direccionPadreId}
-              onChange={(e) =>
-                setForm({ ...form, direccionPadreId: e.target.value })
+              onChange={(val) =>
+                setForm({ ...form, direccionPadreId: val })
               }
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-            >
-              <option value="">Sin padre (raíz)</option>
-              {direccionesCatalogo.data.map((dir) => {
-                const dId = getEntityId(dir);
-                return (
-                  <option key={dId} value={dId}>
-                    {dir.nombre} (#{dId})
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+              options={direccionesPadreOptions}
+              placeholder="Sin padre (raíz)"
+              emptyMessage="Sin direcciones coincidentes"
+            />
+          </div>
           <div className="flex gap-2 md:col-span-4">
             <button
               type="submit"

@@ -1,5 +1,5 @@
 // Catálogo de modelos: vincula marcas y categorías de bien con especificaciones base opcionales.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useCategoriaBien, useMarca, useModelo } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
@@ -15,6 +15,7 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -51,6 +52,24 @@ export function Component() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
   const [filtroMarcaId, setFiltroMarcaId] = useState("");
+
+  const marcasOptions = useMemo(
+    () =>
+      marcas.data.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Marca #${getEntityId(m)}`,
+      })),
+    [marcas.data],
+  );
+
+  const categoriasOptions = useMemo(
+    () =>
+      categorias.data.map((c) => ({
+        value: String(getEntityId(c)),
+        label: c.nombre || `Categoría #${getEntityId(c)}`,
+      })),
+    [categorias.data],
+  );
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -200,22 +219,14 @@ export function Component() {
         backLabel="Panel de dominio"
         actions={
           <>
-            <select
-              aria-label="Filtrar por marca"
+            <SearchableSelect
               value={filtroMarcaId}
-              onChange={(e) => handleFiltroMarca(e.target.value)}
-              className="h-8 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Todas las marcas</option>
-              {marcas.data.map((m) => {
-                const mId = getEntityId(m);
-                return (
-                  <option key={mId} value={mId}>
-                    {m.nombre}
-                  </option>
-                );
-              })}
-            </select>
+              onChange={(val) => handleFiltroMarca(val)}
+              options={marcasOptions}
+              placeholder="Todas las marcas"
+              emptyMessage="Sin marcas coincidentes"
+              className="w-48"
+            />
             <button
               type="button"
               onClick={() => {
@@ -263,40 +274,24 @@ export function Component() {
           focusKey={editId}
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-            <select
+            <SearchableSelect
               value={form.marcaId}
-              onChange={(e) => setForm({ ...form, marcaId: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setForm({ ...form, marcaId: val })}
+              options={marcasOptions}
+              placeholder="Marca *"
+              emptyMessage="Sin marcas coincidentes"
               required
-            >
-              <option value="">Marca *</option>
-              {marcas.data.map((m) => {
-                const mId = getEntityId(m);
-                return (
-                  <option key={mId} value={mId}>
-                    {m.nombre}
-                  </option>
-                );
-              })}
-            </select>
-            <select
+            />
+            <SearchableSelect
               value={form.categoriaBienId}
-              onChange={(e) =>
-                setForm({ ...form, categoriaBienId: e.target.value })
+              onChange={(val) =>
+                setForm({ ...form, categoriaBienId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={categoriasOptions}
+              placeholder="Categoría de bien *"
+              emptyMessage="Sin categorías coincidentes"
               required
-            >
-              <option value="">Categoría de bien *</option>
-              {categorias.data.map((c) => {
-                const cId = getEntityId(c);
-                return (
-                  <option key={cId} value={cId}>
-                    {c.nombre}
-                  </option>
-                );
-              })}
-            </select>
+            />
             <input
               placeholder="Nombre *"
               value={form.nombre}

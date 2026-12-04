@@ -25,6 +25,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 
 function formatInsumoNombre(ins, fallbackId) {
   if (ins) {
@@ -82,6 +83,18 @@ export function Component() {
     for (const item of insumos.data) map.set(String(getEntityId(item)), item);
     return map;
   }, [insumos.data]);
+
+  const insumosOptions = useMemo(
+    () =>
+      insumos.data.map((ins) => {
+        const insId = getEntityId(ins);
+        return {
+          value: String(insId),
+          label: formatInsumoNombre(ins, insId),
+        };
+      }),
+    [insumos.data],
+  );
 
   const ubicacionesById = useMemo(() => {
     const map = new Map();
@@ -216,21 +229,14 @@ export function Component() {
             ))}
           </select>
 
-          <select
+          <SearchableSelect
             value={filtroInsumoId}
-            onChange={(e) => handleFiltrarInsumo(e.target.value)}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Filtrar por insumo</option>
-            {insumos.data.map((ins) => {
-              const insId = getEntityId(ins);
-              return (
-                <option key={insId} value={insId}>
-                  {formatInsumoNombre(ins, insId)}
-                </option>
-              );
-            })}
-          </select>
+            onChange={(val) => handleFiltrarInsumo(val)}
+            options={insumosOptions}
+            placeholder="Filtrar por insumo"
+            emptyMessage="Sin insumos coincidentes"
+            className="w-60"
+          />
         </div>
       </SectionCard>
 

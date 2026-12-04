@@ -31,6 +31,7 @@ import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
+import SearchableSelect from "@/components/base/SearchableSelect";
 
 export function Component() {
   const { can } = useAuth();
@@ -39,8 +40,14 @@ export function Component() {
   const ubicaciones = useUbicacion();
   const oficinas = useOficina();
   const depositos = useDeposito();
-  const direcciones = useDireccion({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const responsabilidades = useResponsabilidadOficina();
 
   const ubicacionMap = useMemo(() => {
@@ -91,9 +98,9 @@ export function Component() {
     fetchOne(id).catch(() => {});
     fetchEstructura(id).catch(() => {});
     fetchDependencias(id).catch(() => {});
-    fetchUbicaciones({ edificioId: id }).catch(() => {});
-    fetchOficinas({ edificioId: id }).catch(() => {});
-    fetchDepositos({ edificioId: id }).catch(() => {});
+    fetchUbicaciones({ edificioId: id, noPagination: true }).catch(() => {});
+    fetchOficinas({ edificioId: id, noPagination: true }).catch(() => {});
+    fetchDepositos({ edificioId: id, noPagination: true }).catch(() => {});
   }, [
     id,
     fetchOne,
@@ -126,6 +133,45 @@ export function Component() {
     (u) => u.tipo === "DEPOSITO",
   );
 
+  const ubicacionesOficinaOptions = useMemo(
+    () =>
+      ubicacionesTipoOficina.map((u) => {
+        const uId = getEntityId(u);
+        return {
+          value: String(uId),
+          label: u.nombre || `Ubicación #${uId}`,
+          sublabel: `#${uId}`,
+        };
+      }),
+    [ubicacionesTipoOficina],
+  );
+
+  const ubicacionesDepositoOptions = useMemo(
+    () =>
+      ubicacionesTipoDeposito.map((u) => {
+        const uId = getEntityId(u);
+        return {
+          value: String(uId),
+          label: u.nombre || `Ubicación #${uId}`,
+          sublabel: `#${uId}`,
+        };
+      }),
+    [ubicacionesTipoDeposito],
+  );
+
+  const direccionesOptions = useMemo(
+    () =>
+      direcciones.data.map((d) => {
+        const dId = getEntityId(d);
+        return {
+          value: String(dId),
+          label: d.nombre || `Dirección #${dId}`,
+          sublabel: `#${dId}`,
+        };
+      }),
+    [direcciones.data],
+  );
+
   async function handleCrearUbicacion(event) {
     event.preventDefault();
     try {
@@ -136,7 +182,7 @@ export function Component() {
         ...(ubiForm.sector.trim() ? { sector: ubiForm.sector.trim() } : {}),
       });
       setUbiForm({ nombre: "", tipo: "OFICINA", piso: "", sector: "" });
-      await ubicaciones.fetchAll({ edificioId: id });
+      await ubicaciones.fetchAll({ edificioId: id, noPagination: true });
     } catch {
       // Error gestionado por el hook.
     }
@@ -151,7 +197,7 @@ export function Component() {
         direccionId: Number(ofiForm.direccionId) || ofiForm.direccionId,
       });
       setOfiForm({ nombre: "", ubicacionId: "", direccionId: "" });
-      await oficinas.fetchAll({ edificioId: id });
+      await oficinas.fetchAll({ edificioId: id, noPagination: true });
     } catch {
       // Error gestionado por el hook.
     }
@@ -168,7 +214,7 @@ export function Component() {
           : {}),
       });
       setDepForm({ nombre: "", ubicacionId: "", descripcion: "" });
-      await depositos.fetchAll({ edificioId: id });
+      await depositos.fetchAll({ edificioId: id, noPagination: true });
     } catch {
       // Error gestionado por el hook.
     }
@@ -296,42 +342,26 @@ export function Component() {
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 required
               />
-              <select
+              <SearchableSelect
                 value={ofiForm.ubicacionId}
-                onChange={(e) =>
-                  setOfiForm({ ...ofiForm, ubicacionId: e.target.value })
+                onChange={(val) =>
+                  setOfiForm({ ...ofiForm, ubicacionId: val })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                options={ubicacionesOficinaOptions}
+                placeholder="Ubicación (tipo OFICINA) *"
+                emptyMessage="Sin ubicaciones tipo OFICINA"
                 required
-              >
-                <option value="">Ubicación (tipo OFICINA) *</option>
-                {ubicacionesTipoOficina.map((u) => {
-                  const uId = getEntityId(u);
-                  return (
-                    <option key={uId} value={uId}>
-                      {u.nombre} (#{uId})
-                    </option>
-                  );
-                })}
-              </select>
-              <select
+              />
+              <SearchableSelect
                 value={ofiForm.direccionId}
-                onChange={(e) =>
-                  setOfiForm({ ...ofiForm, direccionId: e.target.value })
+                onChange={(val) =>
+                  setOfiForm({ ...ofiForm, direccionId: val })
                 }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                options={direccionesOptions}
+                placeholder="Dirección organizativa *"
+                emptyMessage="Sin direcciones coincidentes"
                 required
-              >
-                <option value="">Dirección organizativa *</option>
-                {direcciones.data.map((d) => {
-                  const dId = getEntityId(d);
-                  return (
-                    <option key={dId} value={dId}>
-                      {d.nombre} (#{dId})
-                    </option>
-                  );
-                })}
-              </select>
+              />
               <button
                 type="submit"
                 className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
@@ -521,24 +551,16 @@ export function Component() {
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
               required
             />
-            <select
+            <SearchableSelect
               value={depForm.ubicacionId}
-              onChange={(e) =>
-                setDepForm({ ...depForm, ubicacionId: e.target.value })
+              onChange={(val) =>
+                setDepForm({ ...depForm, ubicacionId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={ubicacionesDepositoOptions}
+              placeholder="Ubicación (tipo DEPOSITO) *"
+              emptyMessage="Sin ubicaciones tipo DEPOSITO"
               required
-            >
-              <option value="">Ubicación (tipo DEPOSITO) *</option>
-              {ubicacionesTipoDeposito.map((u) => {
-                const uId = getEntityId(u);
-                return (
-                  <option key={uId} value={uId}>
-                    {u.nombre} (#{uId})
-                  </option>
-                );
-              })}
-            </select>
+            />
             <input
               placeholder="Descripción"
               value={depForm.descripcion}

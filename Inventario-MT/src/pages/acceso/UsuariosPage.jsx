@@ -28,6 +28,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 
 const INITIAL_USER_FORM = {
   username: "",
@@ -79,6 +80,32 @@ export function Component() {
     }
     return map;
   }, [empleados.data]);
+
+  const empleadosOptions = useMemo(
+    () =>
+      empleados.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: `${emp.apellido}, ${emp.nombre}`,
+          sublabel: `#${eId}`,
+        };
+      }),
+    [empleados.data],
+  );
+
+  const rolesOptions = useMemo(
+    () =>
+      roles.data.map((rol) => {
+        const rId = getEntityId(rol);
+        return {
+          value: String(rId),
+          label: rol.nombre || `Rol #${rId}`,
+          sublabel: `#${rId}`,
+        };
+      }),
+    [roles.data],
+  );
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -176,22 +203,14 @@ export function Component() {
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
             />
-            <select
+            <SearchableSelect
               value={form.empleadoId}
-              onChange={(e) => setForm({ ...form, empleadoId: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setForm({ ...form, empleadoId: val })}
+              options={empleadosOptions}
+              placeholder="Empleado vinculado (1:1) *"
+              emptyMessage="Sin empleados coincidentes"
               required
-            >
-              <option value="">Empleado vinculado (1:1) *</option>
-              {empleados.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.apellido}, {emp.nombre} (#{eId})
-                  </option>
-                );
-              })}
-            </select>
+            />
             <div className="flex gap-2 md:col-span-4">
               <button
                 type="submit"
@@ -391,22 +410,15 @@ export function Component() {
               }}
               className="flex gap-2"
             >
-              <select
+              <SearchableSelect
                 value={rolAsignarId}
-                onChange={(e) => setRolAsignarId(e.target.value)}
-                className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                onChange={(val) => setRolAsignarId(val)}
+                options={rolesOptions}
+                placeholder="Seleccionar rol para asignar *"
+                emptyMessage="Sin roles coincidentes"
+                className="flex-1"
                 required
-              >
-                <option value="">Seleccionar rol para asignar *</option>
-                {roles.data.map((rol) => {
-                  const rId = getEntityId(rol);
-                  return (
-                    <option key={rId} value={rId}>
-                      {rol.nombre} (#{rId})
-                    </option>
-                  );
-                })}
-              </select>
+              />
               <button
                 type="submit"
                 className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"

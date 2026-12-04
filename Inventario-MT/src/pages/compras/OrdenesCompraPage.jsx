@@ -1,5 +1,5 @@
 // Gestión de órdenes de compra: alta, edición, cierre y anulación con control de estado VIGENTE.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useEmpresa, useOrdenCompra, useProveedor } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
@@ -19,6 +19,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -55,6 +56,30 @@ export function Component() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("");
+
+  const empresasOptions = useMemo(
+    () =>
+      empresas.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: emp.nombre || emp.razonSocial || `#${eId}`,
+        };
+      }),
+    [empresas.data],
+  );
+
+  const proveedoresOptions = useMemo(
+    () =>
+      proveedores.data.map((prov) => {
+        const pId = getEntityId(prov);
+        return {
+          value: String(pId),
+          label: prov.razonSocial || prov.nombreFantasia || `#${pId}`,
+        };
+      }),
+    [proveedores.data],
+  );
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -257,40 +282,24 @@ export function Component() {
           focusKey={editId}
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-            <select
+            <SearchableSelect
               value={form.empresaId}
-              onChange={(e) => setForm({ ...form, empresaId: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setForm({ ...form, empresaId: val })}
+              options={empresasOptions}
+              placeholder="Empresa *"
+              emptyMessage="Sin empresas coincidentes"
               required
-            >
-              <option value="">Empresa *</option>
-              {empresas.data.map((emp) => {
-                const eId = getEntityId(emp);
-                return (
-                  <option key={eId} value={eId}>
-                    {emp.nombre || emp.razonSocial || `#${eId}`}
-                  </option>
-                );
-              })}
-            </select>
-            <select
+            />
+            <SearchableSelect
               value={form.proveedorId}
-              onChange={(e) =>
-                setForm({ ...form, proveedorId: e.target.value })
+              onChange={(val) =>
+                setForm({ ...form, proveedorId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={proveedoresOptions}
+              placeholder="Proveedor *"
+              emptyMessage="Sin proveedores coincidentes"
               required
-            >
-              <option value="">Proveedor *</option>
-              {proveedores.data.map((prov) => {
-                const pId = getEntityId(prov);
-                return (
-                  <option key={pId} value={pId}>
-                    {prov.razonSocial || prov.nombreFantasia || `#${pId}`}
-                  </option>
-                );
-              })}
-            </select>
+            />
             <input
               placeholder="Número *"
               value={form.numero}

@@ -16,6 +16,7 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -42,6 +43,19 @@ export function Component() {
     }
     return map;
   }, [edificios.data]);
+
+  const edificiosOptions = useMemo(
+    () =>
+      edificios.data.map((ed) => {
+        const edId = getEntityId(ed);
+        return {
+          value: String(edId),
+          label: ed.nombre || `Edificio #${edId}`,
+          sublabel: `#${edId}`,
+        };
+      }),
+    [edificios.data],
+  );
 
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroEdificioId, setFiltroEdificioId] = useState("");
@@ -126,24 +140,17 @@ export function Component() {
               ))}
             </select>
           </label>
-          <label className="space-y-1 text-xs">
+          <div className="space-y-1 text-xs">
             <span>Edificio</span>
-            <select
+            <SearchableSelect
               value={filtroEdificioId}
-              onChange={(e) => setFiltroEdificioId(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Todos</option>
-              {edificios.data.map((ed) => {
-                const edId = getEntityId(ed);
-                return (
-                  <option key={edId} value={edId}>
-                    {ed.nombre} (#{edId})
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+              onChange={(val) => setFiltroEdificioId(val)}
+              options={edificiosOptions}
+              placeholder="Todos"
+              emptyMessage="Sin edificios coincidentes"
+              className="w-48"
+            />
+          </div>
           <button
             type="submit"
             className="h-9 rounded bg-primary px-3 text-xs font-semibold text-on-primary"
@@ -190,22 +197,14 @@ export function Component() {
               </option>
             ))}
           </select>
-          <select
+          <SearchableSelect
             value={form.edificioId}
-            onChange={(e) => setForm({ ...form, edificioId: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            onChange={(val) => setForm({ ...form, edificioId: val })}
+            options={edificiosOptions}
+            placeholder="Edificio *"
+            emptyMessage="Sin edificios coincidentes"
             required
-          >
-            <option value="">Edificio *</option>
-            {edificios.data.map((ed) => {
-              const edId = getEntityId(ed);
-              return (
-                <option key={edId} value={edId}>
-                  {ed.nombre} (#{edId})
-                </option>
-              );
-            })}
-          </select>
+          />
           <input
             placeholder="Piso"
             value={form.piso}

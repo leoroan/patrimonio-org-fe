@@ -161,6 +161,39 @@ export function Component() {
     [ubicaciones.data],
   );
 
+  const marcasOptions = useMemo(
+    () =>
+      marcas.data.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Marca #${getEntityId(m)}`,
+      })),
+    [marcas.data],
+  );
+
+  const modelosOptions = useMemo(
+    () =>
+      modelosFiltrados.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Modelo #${getEntityId(m)}`,
+      })),
+    [modelosFiltrados],
+  );
+
+  const ordenesCompraOptions = useMemo(
+    () =>
+      ordenesCompra.data.map((oc) => {
+        const ocId = getEntityId(oc);
+        return {
+          value: String(ocId),
+          label: oc.numero || `#${ocId}`,
+          sublabel: [oc.proveedor?.razonSocial, oc.estado]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ordenesCompra.data],
+  );
+
   function handleMarcaChange(newMarcaId) {
     let nextModeloId = form.modeloId;
     if (nextModeloId && newMarcaId) {
@@ -373,36 +406,20 @@ export function Component() {
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
             required
           />
-          <select
+          <SearchableSelect
             value={form.marcaId}
-            onChange={(e) => handleMarcaChange(e.target.value)}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Marca (opcional)</option>
-            {marcas.data.map((m) => {
-              const mId = getEntityId(m);
-              return (
-                <option key={mId} value={mId}>
-                  {m.nombre}
-                </option>
-              );
-            })}
-          </select>
-          <select
+            onChange={(val) => handleMarcaChange(val)}
+            options={marcasOptions}
+            placeholder="Marca (opcional)"
+            emptyMessage="Sin marcas coincidentes"
+          />
+          <SearchableSelect
             value={form.modeloId}
-            onChange={(e) => handleModeloChange(e.target.value)}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Modelo (opcional)</option>
-            {modelosFiltrados.map((m) => {
-              const mId = getEntityId(m);
-              return (
-                <option key={mId} value={mId}>
-                  {m.nombre}
-                </option>
-              );
-            })}
-          </select>
+            onChange={(val) => handleModeloChange(val)}
+            options={modelosOptions}
+            placeholder="Modelo (opcional)"
+            emptyMessage="Sin modelos coincidentes"
+          />
           <input
             placeholder="Número de serie"
             value={form.numeroSerie}
@@ -444,30 +461,15 @@ export function Component() {
             emptyMessage="Sin ubicaciones coincidentes"
             required
           />
-          <select
+          <SearchableSelect
             value={form.ordenCompraId}
-            onChange={(e) =>
-              setForm({ ...form, ordenCompraId: e.target.value })
+            onChange={(val) =>
+              setForm({ ...form, ordenCompraId: val })
             }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Orden de compra (opcional)</option>
-            {ordenesCompra.data.map((oc) => {
-              const ocId = getEntityId(oc);
-              const extra = [
-                oc.proveedor?.razonSocial,
-                oc.estado,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <option key={ocId} value={ocId}>
-                  {oc.numero || `#${ocId}`}
-                  {extra ? ` (${extra})` : ""}
-                </option>
-              );
-            })}
-          </select>
+            options={ordenesCompraOptions}
+            placeholder="Orden de compra (opcional)"
+            emptyMessage="Sin órdenes de compra coincidentes"
+          />
           <input
             placeholder="Remito proveedor (opcional)"
             maxLength={80}

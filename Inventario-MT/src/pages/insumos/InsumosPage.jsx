@@ -28,6 +28,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
   confirmDelete,
@@ -91,6 +92,50 @@ export function Component() {
       (m) => String(m.marcaId ?? m.marca?.id ?? "") === String(form.marcaId),
     );
   }, [modelos.data, form.marcaId]);
+
+  const categoriasOptions = useMemo(
+    () =>
+      categorias.data.map((c) => ({
+        value: String(getEntityId(c)),
+        label: c.nombre || `Categoría #${getEntityId(c)}`,
+      })),
+    [categorias.data],
+  );
+
+  const marcasOptions = useMemo(
+    () =>
+      marcas.data.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Marca #${getEntityId(m)}`,
+      })),
+    [marcas.data],
+  );
+
+  const modelosFiltradosOptions = useMemo(
+    () =>
+      modelosFiltrados.map((m) => ({
+        value: String(getEntityId(m)),
+        label: m.nombre || `Modelo #${getEntityId(m)}`,
+      })),
+    [modelosFiltrados],
+  );
+
+  const modelosCompatOptions = useMemo(
+    () =>
+      modelos.data.map((m) => {
+        const mId = getEntityId(m);
+        const marcaNombre =
+          m.marca?.nombre ||
+          marcas.data.find(
+            (ma) => String(getEntityId(ma)) === String(m.marcaId),
+          )?.nombre;
+        return {
+          value: String(mId),
+          label: marcaNombre ? `${marcaNombre} ${m.nombre}` : m.nombre || `#${mId}`,
+        };
+      }),
+    [modelos.data, marcas.data],
+  );
 
   const esToner = form.tipoInsumo === "TONER_CARTUCHO";
 
@@ -412,24 +457,16 @@ export function Component() {
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
               required
             />
-            <select
+            <SearchableSelect
               value={form.categoriaBienId}
-              onChange={(e) =>
-                setForm({ ...form, categoriaBienId: e.target.value })
+              onChange={(val) =>
+                setForm({ ...form, categoriaBienId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={categoriasOptions}
+              placeholder="Categoría de bien *"
+              emptyMessage="Sin categorías coincidentes"
               required
-            >
-              <option value="">Categoría de bien *</option>
-              {categorias.data.map((c) => {
-                const cId = getEntityId(c);
-                return (
-                  <option key={cId} value={cId}>
-                    {c.nombre}
-                  </option>
-                );
-              })}
-            </select>
+            />
             <select
               value={form.tipoInsumo}
               onChange={(e) => handleTipoInsumoChange(e.target.value)}
@@ -443,36 +480,20 @@ export function Component() {
               ))}
             </select>
 
-            <select
+            <SearchableSelect
               value={form.marcaId}
-              onChange={(e) => handleMarcaChange(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Marca (opcional)</option>
-              {marcas.data.map((m) => {
-                const mId = getEntityId(m);
-                return (
-                  <option key={mId} value={mId}>
-                    {m.nombre}
-                  </option>
-                );
-              })}
-            </select>
-            <select
+              onChange={(val) => handleMarcaChange(val)}
+              options={marcasOptions}
+              placeholder="Marca (opcional)"
+              emptyMessage="Sin marcas coincidentes"
+            />
+            <SearchableSelect
               value={form.modeloId}
-              onChange={(e) => setForm({ ...form, modeloId: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Modelo (opcional)</option>
-              {modelosFiltrados.map((m) => {
-                const mId = getEntityId(m);
-                return (
-                  <option key={mId} value={mId}>
-                    {m.nombre}
-                  </option>
-                );
-              })}
-            </select>
+              onChange={(val) => setForm({ ...form, modeloId: val })}
+              options={modelosFiltradosOptions}
+              placeholder="Modelo (opcional)"
+              emptyMessage="Sin modelos coincidentes"
+            />
             <input
               placeholder="Unidad de medida"
               value={form.unidadMedida}
@@ -738,24 +759,16 @@ export function Component() {
                 onSubmit={handleAgregarCompatibilidad}
                 className="grid gap-3 md:grid-cols-4"
               >
-                <select
+                <SearchableSelect
                   value={compatForm.modeloId}
-                  onChange={(e) =>
-                    setCompatForm({ ...compatForm, modeloId: e.target.value })
+                  onChange={(val) =>
+                    setCompatForm({ ...compatForm, modeloId: val })
                   }
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  options={modelosCompatOptions}
+                  placeholder="Seleccionar modelo *"
+                  emptyMessage="Sin modelos coincidentes"
                   required
-                >
-                  <option value="">Seleccionar modelo *</option>
-                  {modelos.data.map((m) => {
-                    const mId = getEntityId(m);
-                    return (
-                      <option key={mId} value={mId}>
-                        {getModeloLabel(mId, m)}
-                      </option>
-                    );
-                  })}
-                </select>
+                />
                 <input
                   placeholder="Observaciones (opcional)"
                   value={compatForm.observaciones}

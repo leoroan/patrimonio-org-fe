@@ -1,5 +1,5 @@
 // Consulta de stock de insumos por ubicación con alertas de bajo mínimo y ajuste trazado.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   useEmpleado,
   useInsumo,
@@ -16,6 +16,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import SearchableSelect from "@/components/base/SearchableSelect";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 
 const INITIAL_AJUSTE_FORM = {
@@ -52,6 +53,37 @@ export function Component() {
 
   const [ajusteForm, setAjusteForm] = useState(INITIAL_AJUSTE_FORM);
   const [formError, setFormError] = useState("");
+
+  const ubicacionesOptions = useMemo(
+    () =>
+      ubicaciones.data.map((u) => ({
+        value: String(getEntityId(u)),
+        label: u.nombre || `Ubicación #${getEntityId(u)}`,
+      })),
+    [ubicaciones.data],
+  );
+
+  const insumosOptions = useMemo(
+    () =>
+      insumos.data.map((i) => ({
+        value: String(getEntityId(i)),
+        label: [i.codigo, i.nombre].filter(Boolean).join(" — ") || `#${getEntityId(i)}`,
+      })),
+    [insumos.data],
+  );
+
+  const empleadosOptions = useMemo(
+    () =>
+      empleados.data.map((emp) => {
+        const empId = getEntityId(emp);
+        const nombre = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+        return {
+          value: String(empId),
+          label: nombre || emp.legajo || `#${empId}`,
+        };
+      }),
+    [empleados.data],
+  );
 
   function recargarStockActual() {
     if (filtroModo === "bajo-minimo") {
@@ -166,11 +198,6 @@ export function Component() {
     return found?.nombre || (row.ubicacionId ? `#${row.ubicacionId}` : "—");
   }
 
-  function getEmpleadoLabel(emp) {
-    const nombre = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
-    return nombre || emp.legajo || `#${getEntityId(emp)}`;
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -203,38 +230,22 @@ export function Component() {
             >
               Bajo mínimo
             </button>
-            <select
-              aria-label="Filtrar por ubicación"
+            <SearchableSelect
               value={filtroUbicacionId}
-              onChange={(e) => handleFiltroUbicacion(e.target.value)}
-              className="h-8 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Todas las ubicaciones</option>
-              {ubicaciones.data.map((u) => {
-                const uId = getEntityId(u);
-                return (
-                  <option key={uId} value={uId}>
-                    {u.nombre}
-                  </option>
-                );
-              })}
-            </select>
-            <select
-              aria-label="Filtrar por insumo"
+              onChange={(val) => handleFiltroUbicacion(val)}
+              options={ubicacionesOptions}
+              placeholder="Todas las ubicaciones"
+              emptyMessage="Sin ubicaciones coincidentes"
+              className="w-48"
+            />
+            <SearchableSelect
               value={filtroInsumoId}
-              onChange={(e) => handleFiltroInsumo(e.target.value)}
-              className="h-8 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Todos los insumos</option>
-              {insumos.data.map((i) => {
-                const iId = getEntityId(i);
-                return (
-                  <option key={iId} value={iId}>
-                    {i.codigo} — {i.nombre}
-                  </option>
-                );
-              })}
-            </select>
+              onChange={(val) => handleFiltroInsumo(val)}
+              options={insumosOptions}
+              placeholder="Todos los insumos"
+              emptyMessage="Sin insumos coincidentes"
+              className="w-56"
+            />
           </>
         }
       />
@@ -251,42 +262,26 @@ export function Component() {
             onSubmit={handleAjustarStock}
             className="grid gap-3 md:grid-cols-4"
           >
-            <select
+            <SearchableSelect
               value={ajusteForm.insumoId}
-              onChange={(e) =>
-                setAjusteForm({ ...ajusteForm, insumoId: e.target.value })
+              onChange={(val) =>
+                setAjusteForm({ ...ajusteForm, insumoId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={insumosOptions}
+              placeholder="Insumo *"
+              emptyMessage="Sin insumos coincidentes"
               required
-            >
-              <option value="">Insumo *</option>
-              {insumos.data.map((i) => {
-                const iId = getEntityId(i);
-                return (
-                  <option key={iId} value={iId}>
-                    {i.codigo} — {i.nombre}
-                  </option>
-                );
-              })}
-            </select>
-            <select
+            />
+            <SearchableSelect
               value={ajusteForm.ubicacionId}
-              onChange={(e) =>
-                setAjusteForm({ ...ajusteForm, ubicacionId: e.target.value })
+              onChange={(val) =>
+                setAjusteForm({ ...ajusteForm, ubicacionId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={ubicacionesOptions}
+              placeholder="Ubicación *"
+              emptyMessage="Sin ubicaciones coincidentes"
               required
-            >
-              <option value="">Ubicación *</option>
-              {ubicaciones.data.map((u) => {
-                const uId = getEntityId(u);
-                return (
-                  <option key={uId} value={uId}>
-                    {u.nombre}
-                  </option>
-                );
-              })}
-            </select>
+            />
             <select
               value={ajusteForm.tipoAjuste}
               onChange={(e) =>
@@ -312,24 +307,16 @@ export function Component() {
               className="h-9 rounded border border-outline bg-surface px-2 text-xs"
               required
             />
-            <select
+            <SearchableSelect
               value={ajusteForm.empleadoId}
-              onChange={(e) =>
-                setAjusteForm({ ...ajusteForm, empleadoId: e.target.value })
+              onChange={(val) =>
+                setAjusteForm({ ...ajusteForm, empleadoId: val })
               }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              options={empleadosOptions}
+              placeholder="Empleado responsable *"
+              emptyMessage="Sin empleados coincidentes"
               required
-            >
-              <option value="">Empleado responsable *</option>
-              {empleados.data.map((emp) => {
-                const empId = getEntityId(emp);
-                return (
-                  <option key={empId} value={empId}>
-                    {getEmpleadoLabel(emp)}
-                  </option>
-                );
-              })}
-            </select>
+            />
             <input
               placeholder="Motivo del ajuste *"
               value={ajusteForm.motivo}
