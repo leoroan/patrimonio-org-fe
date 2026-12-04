@@ -1,6 +1,7 @@
 // Declara el flujo de rutas y centraliza las comprobaciones de autenticación por subdominio.
 import { createBrowserRouter, matchRoutes, redirect } from "react-router";
 import { ApiError } from "@/lib/apiClient";
+import { queryClient } from "@/lib/queryClient";
 import { authService } from "@/services/authService";
 import { ACCIONES, RECURSOS, hasPermission, permiso } from "@/domain/permissions";
 import RootLayout from "@/layouts/RootLayout";
@@ -8,9 +9,13 @@ import ProtectedLayout from "@/layouts/ProtectedLayout";
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import RootHydrateFallback from "@/components/RootHydrateFallback";
 
-// El action de logout limpia el caché local y permite al backend invalidar la cookie si implementa el endpoint.
+// El action de logout limpia la caché de TanStack Query y permite al backend invalidar la cookie.
 async function logoutAction() {
-  await authService.logout();
+  try {
+    await authService.logout();
+  } finally {
+    queryClient.clear();
+  }
   return redirect("/login");
 }
 

@@ -1,6 +1,8 @@
 // Vista de perfil de usuario: muestra datos de cuenta, empleado, permisos y permite editar campos básicos.
 import { useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { usuarioService } from "@/services/usuarioService";
@@ -45,6 +47,7 @@ export function Component() {
   const empleado = user?.empleado ?? {};
   const { can } = useAuth();
   const revalidator = useRevalidator();
+  const queryClient = useQueryClient();
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,6 +89,10 @@ export function Component() {
         observaciones: form.observaciones.trim(),
       });
       setEditing(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.perfil() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("usuario") }),
+      ]);
       revalidator.revalidate();
       setFeedback({ type: "success", text: "Perfil actualizado correctamente." });
       await showSuccess("Perfil actualizado correctamente.");

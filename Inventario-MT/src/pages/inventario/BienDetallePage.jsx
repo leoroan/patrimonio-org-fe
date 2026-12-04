@@ -1,6 +1,8 @@
 // Ficha 360° de bien patrimonial: estado, asignaciones XOR, autorizaciones, componentes, reparaciones, línea móvil e historial.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryClient";
 import {
   useAsignacion,
   useAutorizacionUso,
@@ -228,9 +230,24 @@ export function Component() {
 
   const [activeTab, setActiveTab] = useState("ficha");
   const [formError, setFormError] = useState("");
-  const [insumosCompatibles, setInsumosCompatibles] = useState([]);
-  const [insumosLoading, setInsumosLoading] = useState(false);
-  const [insumosError, setInsumosError] = useState(null);
+
+  const insumosQuery = useQuery({
+    queryKey: queryKeys.custom("bien", "insumos-compatibles", String(id ?? "")),
+    queryFn: async ({ signal }) => {
+      const res = await bienService.getInsumosCompatibles(id, { signal });
+      return Array.isArray(res)
+        ? res
+        : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.insumos)
+            ? res.insumos
+            : [];
+    },
+    enabled: Boolean(id),
+  });
+  const insumosCompatibles = insumosQuery.data ?? [];
+  const insumosLoading = insumosQuery.isLoading;
+  const insumosError = insumosQuery.error ?? null;
 
   const [editingBien, setEditingBien] = useState(false);
   const { ref: editFormRef, isHighlighted: isEditFormHighlighted } =
@@ -306,35 +323,6 @@ export function Component() {
     fetchRepBien(id).catch(() => {});
     fetchLineasAll({ bienId: id }).catch(() => {});
     fetchMovBien(id).catch(() => {});
-
-    let cancelled = false;
-    setInsumosLoading(true);
-    setInsumosError(null);
-    bienService
-      .getInsumosCompatibles(id)
-      .then((res) => {
-        if (cancelled) return;
-        const list = Array.isArray(res)
-          ? res
-          : Array.isArray(res?.data)
-            ? res.data
-            : Array.isArray(res?.insumos)
-              ? res.insumos
-              : [];
-        setInsumosCompatibles(list);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setInsumosCompatibles([]);
-        setInsumosError(err);
-      })
-      .finally(() => {
-        if (!cancelled) setInsumosLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [
     id,
     fetchOne,

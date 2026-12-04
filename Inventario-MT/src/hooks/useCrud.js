@@ -1,11 +1,7 @@
-// Hook CRUD reutilizable: coordina estados de pantalla, paginación, caché en sessionStorage y cancelación al desmontar.
+// Hook CRUD reutilizable: coordina estados de pantalla, paginación y caché en memoria con TanStack Query.
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  buildCacheKey,
-  getCached,
-  invalidateResource,
-  setCached,
-} from "@/lib/sessionCache";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryClient";
 
 // Devuelve un identificador común para sincronizar colecciones con APIs que usen id o _id.
 function getItemId(item) {
@@ -54,8 +50,13 @@ function normalizeList(result) {
   return { data: [], pagination: null };
 }
 
+function toQueryKey(entry) {
+  if (Array.isArray(entry)) return entry;
+  return queryKeys.all(entry);
+}
+
 /**
- * Expone operaciones CRUD, paginación y caché en sessionStorage respetando las capacidades del servicio.
+ * Expone operaciones CRUD, paginación y caché reactiva con TanStack Query respetando las capacidades del servicio.
  * @param {object} service Servicio creado con createCrudService o compatible.
  * @param {{
  *   autoFetch?: boolean,
@@ -63,6 +64,7 @@ function normalizeList(result) {
  *   cacheKey?: string | null,
  *   initialParams?: Record<string, unknown>,
  *   cache?: boolean,
+ *   invalidateKeys?: Array<string | unknown[]>,
  * }} options
  */
 export function useCrud(
@@ -73,24 +75,31 @@ export function useCrud(
     cacheKey,
     initialParams = {},
     cache = true,
+    invalidateKeys = [],
   } = {},
 ) {
+  const queryClient = useQueryClient();
+
   const resolvedCacheKey =
     cacheKey !== undefined
       ? cacheKey
       : (service?.resourceName || service?.basePath || null);
   const cacheEnabled = Boolean(cache && resolvedCacheKey);
 
-  const [data, setData] = useState([]);
-  const [pagination, setPagination] = useState(null);
   const [params, setParams] = useState(() => ({ ...initialParams }));
+  const [listEnabled, setListEnabled] = useState(Boolean(autoFetch));
+  const [customList, setCustomList] = useState(null);
   const [item, setItem] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [requestLoading, setRequestLoading] = useState(false);
   const [mutating, setMutating] = useState(false);
-  const [error, setError] = useState(null);
+  const [requestError, setRequestError] = useState(null);
 
   const paramsRef = useRef({ ...initialParams });
   const initialParamsRef = useRef({ ...initialParams });
+  const invalidateKeysRef = useRef(invalidateKeys);
+  useEffect(() => {
+    invalidateKeysRef.current = invalidateKeys;
+  }, [invalidateKeys]);
   const requestsRef = useRef(new Set());
   const mountedRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
@@ -102,7 +111,29 @@ export function useCrud(
   const canDelete = typeof service?.remove === "function";
   const canRestore = typeof service?.restaurar === "function";
 
-  // Al desmontar, aborta cada petición para evitar trabajo y actualizaciones tardías.
+  const listFetcher = service?.[fetchMethod] ?? service?.getAll;
+  const canFetchList = typeof listFetcher === "function";
+
+  const listQueryKey = resolvedCacheKey
+    ? queryKeys.list(resolvedCacheKey, params, fetchMethod)
+    : ["__ephemeral__", fetchMethod, params];
+
+  const listQuery = useQuery({
+    queryKey: listQueryKey,
+    queryFn: async ({ signal }) => {
+      if (typeof listFetcher !== "function") {
+        return { data: [], pagination: null };
+      }
+      const result = await listFetcher(params, { signal });
+      hasLoadedOnceRef.current = true;
+      return normalizeList(result);
+    },
+    enabled: Boolean(listEnabled && canFetchList),
+    staleTime: cacheEnabled ? undefined : 0,
+    gcTime: cacheEnabled ? undefined : 0,
+  });
+
+  // Al desmontar, aborta cada petición manual pendiente para evitar trabajo y actualizaciones tardías.
   useEffect(() => {
     const pendingRequests = requestsRef.current;
     mountedRef.current = true;
@@ -114,12 +145,34 @@ export function useCrud(
     };
   }, []);
 
-  // Invalida todas las entradas de caché del recurso actual.
-  const invalidateCache = useCallback(() => {
-    if (resolvedCacheKey) {
-      invalidateResource(resolvedCacheKey);
-    }
-  }, [resolvedCacheKey]);
+  // Invalida todas las queries del recurso actual y cualquier recurso relacionado configurado.
+  const invalidateCache = useCallback(
+    (extraKeys = []) => {
+      const targets = [];
+
+      if (resolvedCacheKey) {
+        targets.push(queryKeys.all(resolvedCacheKey));
+      }
+
+      const configured = Array.isArray(invalidateKeysRef.current)
+        ? invalidateKeysRef.current
+        : [invalidateKeysRef.current];
+      const additional = Array.isArray(extraKeys) ? extraKeys : [extraKeys];
+
+      for (const key of [...configured, ...additional]) {
+        if (key) {
+          targets.push(toQueryKey(key));
+        }
+      }
+
+      if (targets.length === 0) return Promise.resolve();
+
+      return Promise.all(
+        targets.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
+    },
+    [queryClient, resolvedCacheKey],
+  );
 
   // Ejecuta una operación con señal propia y sincroniza los estados compartidos del hook.
   const runRequest = useCallback(async (operation, options = {}) => {
@@ -140,21 +193,21 @@ export function useCrud(
     if (mountedRef.current) {
       setMutating(true);
       if (!hasLoadedOnceRef.current && !options.silent) {
-        setLoading(true);
+        setRequestLoading(true);
       }
-      setError(null);
+      setRequestError(null);
     }
 
     try {
       const result = await operation(controller.signal);
       hasLoadedOnceRef.current = true;
       return result;
-    } catch (requestError) {
-      if (requestError?.name !== "AbortError" && mountedRef.current) {
-        setError(requestError);
+    } catch (err) {
+      if (err?.name !== "AbortError" && mountedRef.current) {
+        setRequestError(err);
       }
 
-      throw requestError;
+      throw err;
     } finally {
       externalSignal?.removeEventListener("abort", abortFromExternal);
       requestsRef.current.delete(controller);
@@ -163,7 +216,7 @@ export function useCrud(
         const hasPending = requestsRef.current.size > 0;
         setMutating(hasPending);
         if (!hasPending) {
-          setLoading(false);
+          setRequestLoading(false);
         }
       }
     }
@@ -176,7 +229,7 @@ export function useCrud(
     [runRequest],
   );
 
-  // Ejecuta una consulta de colección y sincroniza registros y metadatos de paginación.
+  // Ejecuta una consulta de colección personalizada y sincroniza registros y metadatos de paginación.
   const fetchListWith = useCallback(
     (fetcherFn, options = {}) =>
       runRequest(async (signal) => {
@@ -184,8 +237,7 @@ export function useCrud(
         const normalized = normalizeList(result);
 
         if (mountedRef.current) {
-          setData(normalized.data);
-          setPagination(normalized.pagination);
+          setCustomList(normalized);
         }
 
         return result;
@@ -193,7 +245,7 @@ export function useCrud(
     [runRequest],
   );
 
-  // Actualiza la lista desde caché o servidor, manteniendo sincronizados los parámetros activos.
+  // Actualiza la lista desde caché de TanStack Query o servidor, manteniendo sincronizados los parámetros activos.
   const fetchAll = useCallback(
     (overrideParams, options = {}) => {
       const { force = false, ...requestOptions } = options;
@@ -205,6 +257,8 @@ export function useCrud(
       paramsRef.current = nextParams;
       if (mountedRef.current) {
         setParams(nextParams);
+        setCustomList(null);
+        setListEnabled(true);
       }
 
       const fetcher = service?.[fetchMethod] ?? service?.getAll;
@@ -212,44 +266,22 @@ export function useCrud(
         return Promise.resolve({ data: [], pagination: null });
       }
 
-      const entryKey = cacheEnabled
-        ? buildCacheKey(resolvedCacheKey, {
-            __method: fetchMethod,
-            ...nextParams,
-          })
-        : null;
+      const nextKey = resolvedCacheKey
+        ? queryKeys.list(resolvedCacheKey, nextParams, fetchMethod)
+        : ["__ephemeral__", fetchMethod, nextParams];
 
-      if (entryKey && !force) {
-        const cached = getCached(entryKey);
-        if (cached && typeof cached === "object" && Array.isArray(cached.data)) {
+      return queryClient.fetchQuery({
+        queryKey: nextKey,
+        queryFn: async ({ signal }) => {
+          const result = await fetcher(nextParams, { ...requestOptions, signal });
           hasLoadedOnceRef.current = true;
-          if (mountedRef.current) {
-            setData(cached.data);
-            setPagination(cached.pagination ?? null);
-            setError(null);
-            setLoading(false);
-          }
-          return Promise.resolve(cached);
-        }
-      }
-
-      return runRequest(async (signal) => {
-        const result = await fetcher(nextParams, { ...requestOptions, signal });
-        const normalized = normalizeList(result);
-
-        if (entryKey) {
-          setCached(entryKey, normalized, { resource: resolvedCacheKey });
-        }
-
-        if (mountedRef.current) {
-          setData(normalized.data);
-          setPagination(normalized.pagination);
-        }
-
-        return result;
-      }, requestOptions);
+          return normalizeList(result);
+        },
+        staleTime: force || !cacheEnabled ? 0 : undefined,
+        gcTime: cacheEnabled ? undefined : 0,
+      });
     },
-    [cacheEnabled, fetchMethod, resolvedCacheKey, runRequest, service],
+    [cacheEnabled, fetchMethod, queryClient, resolvedCacheKey, service],
   );
 
   // Refresca silenciosamente la colección usando los parámetros activos y omitiendo caché.
@@ -296,17 +328,22 @@ export function useCrud(
     [fetchAll],
   );
 
-  // Ejecuta una mutación puntual sobre un registro y sincroniza data e item cuando devuelve entidad.
+  // Ejecuta una mutación puntual sobre un registro, sincroniza estado local e invalida caché del recurso.
   const mutateItemWith = useCallback(
     (id, mutatorFn, options = {}) =>
       runRequest(async (signal) => {
         const result = await mutatorFn(signal);
 
         if (mountedRef.current && hasEntityId(result)) {
-          setData((current) =>
-            current.map((entry) =>
-              String(getItemId(entry)) === String(id) ? result : entry,
-            ),
+          setCustomList((current) =>
+            current
+              ? {
+                  ...current,
+                  data: current.data.map((entry) =>
+                    String(getItemId(entry)) === String(id) ? result : entry,
+                  ),
+                }
+              : current,
           );
 
           setItem((current) =>
@@ -316,34 +353,48 @@ export function useCrud(
           );
         }
 
-        invalidateCache();
-        await refreshList({ force: true });
+        await invalidateCache(options.invalidateKeys);
         return result;
       }, options),
-    [invalidateCache, refreshList, runRequest],
+    [invalidateCache, runRequest],
   );
 
-  // Agrega un registro creado por una subruta jerárquica del mismo tipo de colección.
+  // Agrega un registro creado por una subruta jerárquica del mismo tipo de colección e invalida caché.
   const appendCreatedWith = useCallback(
     (creatorFn, options = {}) =>
       runRequest(async (signal) => {
         const result = await creatorFn(signal);
 
         if (mountedRef.current && hasEntityId(result)) {
-          setData((current) => [...current, result]);
+          setCustomList((current) =>
+            current ? { ...current, data: [...current.data, result] } : current,
+          );
         }
 
-        invalidateCache();
+        await invalidateCache(options.invalidateKeys);
         return result;
       }, options),
     [invalidateCache, runRequest],
   );
 
-  // Carga un registro y lo deja disponible como item seleccionado.
+  // Carga un registro (cacheado por detail query key) y lo deja disponible como item seleccionado.
   const fetchOne = useCallback(
     (id, options = {}) =>
       runRequest(async (signal) => {
-        const result = await service.getById(id, { ...options, signal });
+        const { force = false, ...requestOptions } = options;
+        let result;
+
+        if (resolvedCacheKey) {
+          result = await queryClient.fetchQuery({
+            queryKey: queryKeys.detail(resolvedCacheKey, id),
+            queryFn: ({ signal: querySignal }) =>
+              service.getById(id, { ...requestOptions, signal: querySignal }),
+            staleTime: force || !cacheEnabled ? 0 : undefined,
+            gcTime: cacheEnabled ? undefined : 0,
+          });
+        } else {
+          result = await service.getById(id, { ...requestOptions, signal });
+        }
 
         if (mountedRef.current) {
           setItem(result);
@@ -351,24 +402,25 @@ export function useCrud(
 
         return result;
       }, options),
-    [runRequest, service],
+    [cacheEnabled, queryClient, resolvedCacheKey, runRequest, service],
   );
 
-  // Crea un registro y sincroniza la colección con el servidor.
+  // Crea un registro e invalida la caché del recurso para sincronizar la colección con el servidor.
   const create = useCallback(
     (payload, options = {}) =>
       runRequest(async (signal) => {
         const result = await service.create(payload, { ...options, signal });
 
         if (mountedRef.current && result != null) {
-          setData((current) => [...current, result]);
+          setCustomList((current) =>
+            current ? { ...current, data: [...current.data, result] } : current,
+          );
         }
 
-        invalidateCache();
-        await refreshList({ force: true });
+        await invalidateCache(options.invalidateKeys);
         return result;
       }, options),
-    [invalidateCache, refreshList, runRequest, service],
+    [invalidateCache, runRequest, service],
   );
 
   // Actualiza la colección y el elemento seleccionado cuando coinciden sus identificadores.
@@ -382,7 +434,7 @@ export function useCrud(
     [mutateItemWith, service],
   );
 
-  // Elimina el elemento local después de desactivarlo (si aplica) y confirmar la baja en el servidor.
+  // Elimina el elemento local después de desactivarlo (si aplica), confirma la baja e invalida caché.
   const remove = useCallback(
     (id, options = {}) =>
       runRequest(async (signal) => {
@@ -395,8 +447,15 @@ export function useCrud(
         const result = await service.remove(id, { ...options, signal });
 
         if (mountedRef.current) {
-          setData((current) =>
-            current.filter((entry) => String(getItemId(entry)) !== String(id)),
+          setCustomList((current) =>
+            current
+              ? {
+                  ...current,
+                  data: current.data.filter(
+                    (entry) => String(getItemId(entry)) !== String(id),
+                  ),
+                }
+              : current,
           );
 
           setItem((current) =>
@@ -406,30 +465,32 @@ export function useCrud(
           );
         }
 
-        invalidateCache();
-        await refreshList({ force: true });
+        await invalidateCache(options.invalidateKeys);
         return result;
       }, options),
-    [invalidateCache, refreshList, runRequest, service],
+    [invalidateCache, runRequest, service],
   );
 
-  // Restaura un elemento eliminado lógicamente y actualiza o reincorpora el registro en memoria.
+  // Restaura un elemento eliminado lógicamente, sincroniza estado local e invalida caché.
   const restaurar = useCallback(
     (id, options = {}) =>
       runRequest(async (signal) => {
         const result = await service.restaurar(id, { ...options, signal });
 
         if (mountedRef.current && hasEntityId(result)) {
-          setData((current) => {
-            const exists = current.some(
+          setCustomList((current) => {
+            if (!current) return current;
+            const exists = current.data.some(
               (entry) => String(getItemId(entry)) === String(id),
             );
-
-            return exists
-              ? current.map((entry) =>
-                  String(getItemId(entry)) === String(id) ? result : entry,
-                )
-              : [...current, result];
+            return {
+              ...current,
+              data: exists
+                ? current.data.map((entry) =>
+                    String(getItemId(entry)) === String(id) ? result : entry,
+                  )
+                : [...current.data, result],
+            };
           });
 
           setItem((current) =>
@@ -439,18 +500,20 @@ export function useCrud(
           );
         }
 
-        invalidateCache();
-        await refreshList({ force: true });
+        await invalidateCache(options.invalidateKeys);
         return result;
       }, options),
-    [invalidateCache, refreshList, runRequest, service],
+    [invalidateCache, runRequest, service],
   );
 
-  // La carga automática es optativa y respeta el método de consulta y parámetros iniciales.
-  useEffect(() => {
-    if (!autoFetch) return;
-    fetchAll(paramsRef.current).catch(() => {});
-  }, [autoFetch, fetchAll]);
+  const data =
+    customList !== null ? customList.data : (listQuery.data?.data ?? []);
+  const pagination =
+    customList !== null
+      ? customList.pagination
+      : (listQuery.data?.pagination ?? null);
+  const loading = requestLoading || listQuery.isLoading;
+  const error = requestError ?? listQuery.error ?? null;
 
   return {
     data,
@@ -486,10 +549,12 @@ export function useCrud(
  * @param {ReturnType<typeof useCrud>} crud Instancia devuelta por useCrud.
  */
 export function useResourceExtras(service, crud) {
+  const queryClient = useQueryClient();
   const [estructura, setEstructura] = useState(null);
   const [dependencias, setDependencias] = useState(null);
 
   const { execute, mutateItemWith } = crud;
+  const resourceKey = service?.resourceName || service?.basePath || null;
 
   const hasEstructura = typeof service?.getEstructura === "function";
   const hasDependencias = typeof service?.getDependencias === "function";
@@ -499,25 +564,48 @@ export function useResourceExtras(service, crud) {
   const fetchEstructura = useCallback(
     (id, options = {}) =>
       execute(async (signal) => {
-        const result = await service.getEstructura(id, { ...options, signal });
+        const { force = false, ...requestOptions } = options;
+        const result = resourceKey
+          ? await queryClient.fetchQuery({
+              queryKey: queryKeys.custom(resourceKey, "estructura", String(id)),
+              queryFn: ({ signal: querySignal }) =>
+                service.getEstructura(id, {
+                  ...requestOptions,
+                  signal: querySignal,
+                }),
+              staleTime: force ? 0 : undefined,
+            })
+          : await service.getEstructura(id, { ...requestOptions, signal });
         setEstructura(result);
         return result;
       }, options),
-    [execute, service],
+    [execute, queryClient, resourceKey, service],
   );
 
   const fetchDependencias = useCallback(
     (id, options = {}) =>
       execute(async (signal) => {
-        const result = await service.getDependencias(id, {
-          ...options,
-          signal,
-        });
+        const { force = false, ...requestOptions } = options;
+        const result = resourceKey
+          ? await queryClient.fetchQuery({
+              queryKey: queryKeys.custom(
+                resourceKey,
+                "dependencias",
+                String(id),
+              ),
+              queryFn: ({ signal: querySignal }) =>
+                service.getDependencias(id, {
+                  ...requestOptions,
+                  signal: querySignal,
+                }),
+              staleTime: force ? 0 : undefined,
+            })
+          : await service.getDependencias(id, { ...requestOptions, signal });
 
         setDependencias(result);
         return result;
       }, options),
-    [execute, service],
+    [execute, queryClient, resourceKey, service],
   );
 
   const activar = useCallback(

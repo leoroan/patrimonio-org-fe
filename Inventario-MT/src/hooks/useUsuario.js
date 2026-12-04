@@ -1,59 +1,34 @@
-// Hook de usuario: suma perfil de sesión, gestión de estado de cuenta y flujo de credenciales al CRUD.
-import { useCallback, useEffect, useRef, useState } from "react";
+// Hook de usuario: suma perfil de sesión (TanStack Query), gestión de estado de cuenta y flujo de credenciales al CRUD.
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryClient";
 import { usuarioService } from "@/services/usuarioService";
 import { useCrud } from "@/hooks/useCrud";
 
 // Compone el CRUD de usuario y permite consultar el perfil sin enviar un identificador.
 export function useUsuario(options = {}) {
+  const queryClient = useQueryClient();
   const crud = useCrud(usuarioService, options);
   const { execute, mutateItemWith } = crud;
-  const [perfil, setPerfil] = useState(null);
-  const [perfilLoading, setPerfilLoading] = useState(false);
-  const [perfilError, setPerfilError] = useState(null);
-  const requestRef = useRef(null);
 
-  // Cancela la petición específica de perfil al desmontar el componente consumidor.
-  useEffect(
-    () => () => {
-      requestRef.current?.abort();
+  const perfilQuery = useQuery({
+    queryKey: queryKeys.perfil(),
+    queryFn: ({ signal }) => usuarioService.getPerfil({ signal }),
+    enabled: Boolean(options.autoFetchPerfil),
+  });
+
+  // Consulta o refresca el perfil en la caché de TanStack Query.
+  const fetchPerfil = useCallback(
+    (reqOptions = {}) => {
+      const { force = false, ...rest } = reqOptions;
+      return queryClient.fetchQuery({
+        queryKey: queryKeys.perfil(),
+        queryFn: ({ signal }) => usuarioService.getPerfil({ ...rest, signal }),
+        staleTime: force ? 0 : undefined,
+      });
     },
-    [],
+    [queryClient],
   );
-
-  // Reemplaza una carga previa del perfil y conserva el error para mostrarlo en la interfaz.
-  const fetchPerfil = useCallback(async (reqOptions = {}) => {
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
-    const externalSignal = reqOptions.signal;
-    const abortFromExternal = () => controller.abort();
-    if (externalSignal?.aborted) controller.abort();
-    else {
-      externalSignal?.addEventListener("abort", abortFromExternal, {
-        once: true,
-      });
-    }
-
-    setPerfilLoading(true);
-    setPerfilError(null);
-    try {
-      const result = await usuarioService.getPerfil({
-        ...reqOptions,
-        signal: controller.signal,
-      });
-      setPerfil(result);
-      return result;
-    } catch (error) {
-      if (error?.name !== "AbortError") setPerfilError(error);
-      throw error;
-    } finally {
-      externalSignal?.removeEventListener("abort", abortFromExternal);
-      if (requestRef.current === controller) {
-        requestRef.current = null;
-        setPerfilLoading(false);
-      }
-    }
-  }, []);
 
   const deshabilitar = useCallback(
     (id, reqOptions = {}) =>
@@ -142,9 +117,9 @@ export function useUsuario(options = {}) {
 
   return {
     ...crud,
-    perfil,
-    perfilLoading,
-    perfilError,
+    perfil: perfilQuery.data ?? null,
+    perfilLoading: perfilQuery.isFetching,
+    perfilError: perfilQuery.error ?? null,
     fetchPerfil,
     deshabilitar,
     rehabilitar,
