@@ -1,8 +1,31 @@
 // Pantalla pública de login: el action procesa credenciales sin recargar la página.
+import { useState } from "react";
 import { Form, redirect, useActionData, useNavigation } from "react-router";
 import { ApiError } from "@/lib/apiClient";
 import { authService } from "@/services/authService";
 import ErrorMessage from "@/components/ErrorMessage";
+
+const REMEMBERED_USERNAME_KEY = "inventario_mt_remembered_username";
+
+function getRememberedUsername() {
+  try {
+    return window.localStorage.getItem(REMEMBERED_USERNAME_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function setRememberedUsername(username) {
+  try {
+    if (username) {
+      window.localStorage.setItem(REMEMBERED_USERNAME_KEY, username);
+    } else {
+      window.localStorage.removeItem(REMEMBERED_USERNAME_KEY);
+    }
+  } catch {
+    // Ignorar errores de almacenamiento (modo privado o cuota excedida).
+  }
+}
 
 // Solo admite destinos relativos al origen actual para impedir redirecciones externas.
 function isInternalRedirect(value, origin) {
@@ -28,7 +51,10 @@ export async function loader() {
     session = await authService.getSession();
   } catch (error) {
     // El formulario sigue disponible cuando el backend cae; el action informará si no puede autenticar.
-    if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 0 || error.status >= 500)
+    ) {
       return null;
     }
     throw error;
@@ -42,6 +68,7 @@ export async function action({ request }) {
   const formData = await request.formData();
   const username = String(formData.get("username") || "").trim();
   const password = String(formData.get("password") || "");
+  const rememberMe = formData.get("rememberMe") === "on";
   const url = new URL(request.url);
   const redirectTo = url.searchParams.get("redirectTo");
 
@@ -51,6 +78,7 @@ export async function action({ request }) {
 
   try {
     await authService.login({ username, password });
+    setRememberedUsername(rememberMe ? username : "");
     const destination = isInternalRedirect(redirectTo, url.origin)
       ? redirectTo
       : "/";
@@ -70,43 +98,130 @@ export function Component() {
   const navigation = useNavigation();
   const isSubmitting = navigation.state === "submitting";
 
+  const [username, setUsername] = useState(() => getRememberedUsername());
+  const [rememberMe, setRememberMe] = useState(() =>
+    Boolean(getRememberedUsername()),
+  );
+  const [showPassword, setShowPassword] = useState(false);
+
   return (
-    <section className="mx-auto w-full max-w-md space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold text-on-surface">Ingresar</h1>
-        <p className="mt-2 text-sm text-on-surface-variant">
-          Usá las credenciales de tu cuenta para continuar.
-        </p>
+    <section className="mx-auto flex min-h-[70vh] w-full max-w-md items-center justify-center px-4 py-8">
+      <div className="w-full overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-sm">
+        {/* Encabezado institucional */}
+        <div className="border-b border-outline-variant bg-surface-container-low px-6 py-6 text-center">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary-container text-primary">
+            <i className="bi bi-shield-lock text-xl" aria-hidden="true" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-on-surface">
+            Iniciar sesión
+          </h1>
+          <p className="mt-1 text-xs text-on-surface-variant">
+            Ingresá con tus credenciales para acceder al sistema del inventario.
+          </p>
+        </div>
+
+        {/* Formulario */}
+        <div className="space-y-5 p-6">
+          <ErrorMessage message={actionData?.error} />
+
+          <Form method="post" className="space-y-4">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-on-surface">
+                Usuario
+              </span>
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-on-surface-variant">
+                  <i className="bi bi-person text-sm" aria-hidden="true" />
+                </span>
+                <input
+                  autoComplete="username"
+                  className="h-10 w-full rounded-lg border border-outline bg-surface pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  name="username"
+                  placeholder="Tu nombre de usuario"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+              </div>
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-on-surface">
+                Contraseña
+              </span>
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-on-surface-variant">
+                  <i className="bi bi-lock text-sm" aria-hidden="true" />
+                </span>
+                <input
+                  autoComplete="current-password"
+                  className="h-10 w-full rounded-lg border border-outline bg-surface pl-9 pr-10 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  name="password"
+                  placeholder="••••••••"
+                  required
+                  type={showPassword ? "text" : "password"}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                  }
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-on-surface-variant hover:text-on-surface"
+                >
+                  <i
+                    className={`bi ${showPassword ? "bi-eye-slash" : "bi-eye"} text-sm`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2 select-none pt-0.5">
+              <input
+                type="checkbox"
+                name="rememberMe"
+                checked={rememberMe}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRememberMe(checked);
+                  if (!checked) {
+                    setRememberedUsername("");
+                  }
+                }}
+                className="h-4 w-4 rounded border-outline accent-primary"
+              />
+              <span className="text-xs text-on-surface-variant">
+                Recordar mi nombre de usuario
+              </span>
+            </label>
+
+            <button
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isSubmitting}
+              type="submit"
+            >
+              {isSubmitting ? (
+                <>
+                  <i
+                    className="bi bi-arrow-repeat animate-spin text-sm"
+                    aria-hidden="true"
+                  />
+                  <span>Ingresando...</span>
+                </>
+              ) : (
+                <>
+                  <span>Ingresar</span>
+                  <i
+                    className="bi bi-box-arrow-in-right text-sm"
+                    aria-hidden="true"
+                  />
+                </>
+              )}
+            </button>
+          </Form>
+        </div>
       </div>
-      <ErrorMessage message={actionData?.error} />
-      <Form method="post" className="space-y-4">
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-on-surface">Usuario</span>
-          <input
-            autoComplete="username"
-            className="h-10 w-full rounded border border-outline bg-surface px-3 text-sm focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
-            name="username"
-            required
-          />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-on-surface">Contraseña</span>
-          <input
-            autoComplete="current-password"
-            className="h-10 w-full rounded border border-outline bg-surface px-3 text-sm focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
-            name="password"
-            required
-            type="password"
-          />
-        </label>
-        <button
-          className="h-10 rounded border border-transparent bg-primary px-4 text-xs font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-60 hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
-          disabled={isSubmitting}
-          type="submit"
-        >
-          {isSubmitting ? "Ingresando..." : "Ingresar"}
-        </button>
-      </Form>
     </section>
   );
 }
