@@ -37,6 +37,14 @@ const INITIAL_USER_FORM = {
   empleadoId: "",
 };
 
+const INITIAL_NEW_EMP_FORM = {
+  nombre: "",
+  apellido: "",
+  documento: "",
+  legajo: "",
+  email: "",
+};
+
 export function Component() {
   const { can } = useAuth();
   const usuarios = useUsuario({
@@ -57,6 +65,10 @@ export function Component() {
   });
   const sesion = useSession();
 
+  const [showForm, setShowForm] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewEmpleado, setShowNewEmpleado] = useState(false);
+  const [newEmpForm, setNewEmpForm] = useState(INITIAL_NEW_EMP_FORM);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_USER_FORM);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -107,6 +119,28 @@ export function Component() {
     [roles.data],
   );
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_USER_FORM);
+    setShowPassword(false);
+    setShowNewEmpleado(false);
+    setNewEmpForm(INITIAL_NEW_EMP_FORM);
+    setShowForm(false);
+  }
+
+  function handleNuevoUsuario() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_USER_FORM);
+    setShowPassword(false);
+    setShowNewEmpleado(false);
+    setNewEmpForm(INITIAL_NEW_EMP_FORM);
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -115,6 +149,50 @@ export function Component() {
       password: "",
       empleadoId: String(row.empleadoId ?? ""),
     });
+    setShowPassword(false);
+    setShowNewEmpleado(false);
+    setNewEmpForm(INITIAL_NEW_EMP_FORM);
+    setShowForm(true);
+  }
+
+  async function handleCrearEmpleadoRapido(event) {
+    event.preventDefault();
+    if (
+      !newEmpForm.nombre.trim() ||
+      !newEmpForm.apellido.trim() ||
+      !newEmpForm.documento.trim()
+    ) {
+      showError(
+        "Datos incompletos",
+        "Nombre, apellido y DNI son obligatorios para crear el empleado.",
+      );
+      return;
+    }
+
+    const payload = {
+      nombre: newEmpForm.nombre.trim(),
+      apellido: newEmpForm.apellido.trim(),
+      dni: newEmpForm.documento.trim(),
+      ...(newEmpForm.legajo.trim() ? { legajo: newEmpForm.legajo.trim() } : {}),
+      ...(newEmpForm.email.trim() ? { email: newEmpForm.email.trim() } : {}),
+    };
+
+    try {
+      const created = await empleados.create(payload);
+      const createdId = getEntityId(created);
+      if (createdId) {
+        setForm((prev) => ({
+          ...prev,
+          empleadoId: String(createdId),
+          email: prev.email || newEmpForm.email.trim() || "",
+        }));
+      }
+      setNewEmpForm(INITIAL_NEW_EMP_FORM);
+      setShowNewEmpleado(false);
+      showSuccess("Empleado creado y seleccionado");
+    } catch (err) {
+      showError("Error al crear empleado", extractErrorMessage(err));
+    }
   }
 
   async function handleSubmitUsuario(event) {
@@ -130,8 +208,7 @@ export function Component() {
     try {
       if (editId) await usuarios.update(editId, payload);
       else await usuarios.create(payload);
-      setEditId(null);
-      setForm(INITIAL_USER_FORM);
+      handleLimpiar();
     } catch {
       // Error gestionado por el hook.
     }
@@ -167,75 +244,236 @@ export function Component() {
       )}
       {usuarios.loading && <LoadingSpinner label="Procesando usuarios..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.USUARIO))) && (
-        <SectionCard
-          title={editId ? `Editar usuario #${editId}` : "Alta de usuario"}
-          subtitle="Relación 1:1 obligatoria con un Empleado registrado"
-          focusKey={editId}
-        >
-          <form
-            onSubmit={handleSubmitUsuario}
-            className="grid gap-3 md:grid-cols-4"
-          >
-            <input
-              placeholder="Nombre de usuario *"
-              value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              type="email"
-              placeholder="Correo electrónico *"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              type="password"
-              placeholder={
-                editId ? "Nueva contraseña (opcional)" : "Contraseña inicial"
-              }
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <SearchableSelect
-              value={form.empleadoId}
-              onChange={(val) => setForm({ ...form, empleadoId: val })}
-              options={empleadosOptions}
-              placeholder="Empleado vinculado (1:1) *"
-              emptyMessage="Sin empleados coincidentes"
-              required
-            />
-            <div className="flex gap-2 md:col-span-4">
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.USUARIO))) && (
+          <SectionCard
+            title={editId ? `Editar usuario #${editId}` : "Alta de usuario"}
+            subtitle="Asociá la cuenta de acceso a un empleado existente en el sistema"
+            focusKey={editId || "nuevo-usuario"}
+            actions={
               <button
-                type="submit"
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-2 py-1 text-xs"
               >
-                {editId ? "Guardar usuario" : "Crear usuario"}
+                Cerrar
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_USER_FORM);
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
-            </div>
-          </form>
-        </SectionCard>
-      )}
+            }
+          >
+            <div className="space-y-4">
+              {/* PASO 1: EMPLEADO VINCULADO (PRIMERO EN APARECER + ALTA RÁPIDA SI NO EXISTE) */}
+              <div className="space-y-2 rounded border border-outline-variant bg-surface-container-low p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-on-surface">
+                    1. Empleado vinculado
+                  </span>
+                  {can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO)) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewEmpleado((prev) => !prev)}
+                      className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                    >
+                      {showNewEmpleado
+                        ? "Volver al selector"
+                        : "+ No está en la lista, crear empleado"}
+                    </button>
+                  )}
+                </div>
 
-      <SectionCard title="Listado de usuarios">
+                {!showNewEmpleado ? (
+                  <SearchableSelect
+                    value={form.empleadoId}
+                    onChange={(val) => {
+                      const emp = empleadoMap.get(String(val));
+                      setForm((prev) => ({
+                        ...prev,
+                        empleadoId: val,
+                        email: emp?.email || prev.email,
+                      }));
+                    }}
+                    options={empleadosOptions}
+                    placeholder="Vincular con un empleado existente *"
+                    emptyMessage="Sin empleados coincidentes"
+                    required
+                  />
+                ) : (
+                  <form
+                    onSubmit={handleCrearEmpleadoRapido}
+                    className="grid gap-2 pt-1 md:grid-cols-3"
+                  >
+                    <input
+                      placeholder="Nombre *"
+                      value={newEmpForm.nombre}
+                      onChange={(e) =>
+                        setNewEmpForm({ ...newEmpForm, nombre: e.target.value })
+                      }
+                      className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <input
+                      placeholder="Apellido *"
+                      value={newEmpForm.apellido}
+                      onChange={(e) =>
+                        setNewEmpForm({
+                          ...newEmpForm,
+                          apellido: e.target.value,
+                        })
+                      }
+                      className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <input
+                      placeholder="DNI / Documento *"
+                      value={newEmpForm.documento}
+                      onChange={(e) =>
+                        setNewEmpForm({
+                          ...newEmpForm,
+                          documento: e.target.value,
+                        })
+                      }
+                      className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <input
+                      placeholder="Legajo (opcional)"
+                      value={newEmpForm.legajo}
+                      onChange={(e) =>
+                        setNewEmpForm({ ...newEmpForm, legajo: e.target.value })
+                      }
+                      className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                    />
+                    <input
+                      type="email"
+                      placeholder="Correo (opcional)"
+                      value={newEmpForm.email}
+                      onChange={(e) =>
+                        setNewEmpForm({ ...newEmpForm, email: e.target.value })
+                      }
+                      className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={empleados.mutating}
+                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                      >
+                        {empleados.mutating
+                          ? "Creando..."
+                          : "Crear y seleccionar"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowNewEmpleado(false);
+                          setNewEmpForm(INITIAL_NEW_EMP_FORM);
+                        }}
+                        className="rounded border border-outline bg-surface px-2.5 py-1.5 text-xs"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {/* PASO 2: CREDENCIALES DEL USUARIO */}
+              <form
+                onSubmit={handleSubmitUsuario}
+                className="grid gap-3 md:grid-cols-3"
+              >
+                <div className="text-xs font-semibold text-on-surface md:col-span-3">
+                  2. Datos de acceso del usuario
+                </div>
+                <input
+                  placeholder="Nombre de usuario *"
+                  value={form.username}
+                  onChange={(e) =>
+                    setForm({ ...form, username: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  required
+                />
+                <input
+                  type="email"
+                  placeholder="Correo electrónico *"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  required
+                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    placeholder={
+                      editId
+                        ? "Nueva contraseña (opcional)"
+                        : "Contraseña inicial"
+                    }
+                    value={form.password}
+                    onChange={(e) =>
+                      setForm({ ...form, password: e.target.value })
+                    }
+                    className="h-9 w-full rounded border border-outline bg-surface pl-2 pr-8 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                    }
+                    title={
+                      showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                    }
+                    className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-on-surface-variant hover:text-on-surface"
+                  >
+                    <i
+                      className={`bi ${showPassword ? "bi-eye-slash" : "bi-eye"} text-xs`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 md:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={!form.empleadoId || usuarios.mutating}
+                    className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                  >
+                    {editId ? "Guardar usuario" : "Crear usuario"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLimpiar}
+                    className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                  >
+                    Cancelar
+                  </button>
+                  {!form.empleadoId && (
+                    <span className="text-[11px] text-on-surface-variant">
+                      Seleccioná o creá un empleado primero para habilitar el alta.
+                    </span>
+                  )}
+                </div>
+              </form>
+            </div>
+          </SectionCard>
+        )}
+
+      <SectionCard
+        title="Listado de usuarios"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.USUARIO)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoUsuario}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo usuario"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
           columns={[
             {
