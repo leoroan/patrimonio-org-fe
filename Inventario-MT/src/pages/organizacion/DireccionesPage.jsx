@@ -90,6 +90,7 @@ export function Component() {
     return map;
   }, [direccionesCatalogo.data]);
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -206,6 +207,25 @@ export function Component() {
       direccionPadreId: String(row.direccionPadreId ?? ""),
     });
     setFormError("");
+    setShowForm(true);
+  }
+
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNueva() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
   }
 
   function handleSeleccionar(row) {
@@ -274,8 +294,7 @@ export function Component() {
         await direcciones.create(payload);
         showSuccess("Dirección creada");
       }
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch {
       // Error conservado por el hook.
     }
@@ -293,6 +312,15 @@ export function Component() {
         backLabel="Panel de dominio"
         actions={
           <>
+            {can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION)) && (
+              <button
+                type="button"
+                onClick={handleNueva}
+                className="rounded border border-transparent bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Nueva dirección
+              </button>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -326,9 +354,10 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(direcciones.error)} />
       {direcciones.loading && <LoadingSpinner label="Actualizando direcciones..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION))) && (
+      {(showForm || Boolean(editId)) &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION))) && (
         <SectionCard
           title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
           subtitle="Valida ausencia de autorreferencia jerárquica"
@@ -387,18 +416,13 @@ export function Component() {
             >
               {editId ? "Guardar dirección" : "Crear dirección"}
             </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-              >
-                Cancelar
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       </SectionCard>

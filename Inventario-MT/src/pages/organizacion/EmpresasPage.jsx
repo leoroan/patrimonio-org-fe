@@ -38,6 +38,7 @@ export function Component() {
     initialParams: { activo: true, page: 1, limit: 10 },
   });
   const [modoFiltro, setModoFiltro] = useState("activas");
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -61,12 +62,25 @@ export function Component() {
       descripcion: row.descripcion ?? "",
     });
     setFormError("");
+    setShowForm(true);
   }
 
   function handleLimpiar() {
     setEditId(null);
     setForm(INITIAL_FORM);
     setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNueva() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -128,6 +142,15 @@ export function Component() {
         backLabel="Panel de dominio"
         actions={
           <>
+            {can(permiso(ACCIONES.CREAR, RECURSOS.EMPRESA)) && (
+              <button
+                type="button"
+                onClick={handleNueva}
+                className="rounded border border-transparent bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Nueva empresa
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleCambiarFiltro("todas")}
@@ -157,9 +180,10 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(empresa.error)} />
       {empresa.loading && <LoadingSpinner label="Procesando empresas..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.EMPRESA))) && (
+      {(showForm || Boolean(editId)) &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.EMPRESA))) && (
         <SectionCard
           title={editId ? `Editar empresa #${editId}` : "Nueva empresa"}
           subtitle="Validación previa de CUIT en cliente antes de enviar al servidor"
@@ -212,15 +236,13 @@ export function Component() {
             >
               {editId ? "Guardar cambios" : "Crear empresa"}
             </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={handleLimpiar}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-              >
-                Cancelar edición
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       </SectionCard>

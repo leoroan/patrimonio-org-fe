@@ -44,6 +44,7 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -80,6 +81,25 @@ export function Component() {
       superiorId: String(row.superiorId ?? ""),
     });
     setFormError("");
+    setShowForm(true);
+  }
+
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevo() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -130,8 +150,7 @@ export function Component() {
         await empleados.create(payload);
         showSuccess("Empleado creado");
       }
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar empleado", extractErrorMessage(err));
     }
@@ -147,6 +166,15 @@ export function Component() {
         backLabel="Panel de dominio"
         actions={
           <>
+            {can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO)) && (
+              <button
+                type="button"
+                onClick={handleNuevo}
+                className="rounded border border-transparent bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Nuevo empleado
+              </button>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -182,9 +210,10 @@ export function Component() {
       />
       {empleados.loading && <LoadingSpinner label="Procesando empleados..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO))) && (
+      {(showForm || Boolean(editId)) &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO))) && (
         <SectionCard
           title={editId ? `Editar empleado #${editId}` : "Nuevo empleado"}
           subtitle="Valida no autorreferencia en superiorId"
@@ -255,18 +284,13 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Registrar empleado"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
