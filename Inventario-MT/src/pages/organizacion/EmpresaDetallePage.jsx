@@ -20,6 +20,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 
 export function Component() {
@@ -45,9 +46,9 @@ export function Component() {
     fetchOne(id).catch(() => {});
     fetchEstructura(id).catch(() => {});
     fetchDependencias(id).catch(() => {});
-    fetchDirecciones({ empresaId: id }).catch(() => {});
-    fetchEdificios({ empresaId: id }).catch(() => {});
-    fetchCategorias({ empresaId: id }).catch(() => {});
+    fetchDirecciones({ empresaId: id, page: 1, limit: 10 }).catch(() => {});
+    fetchEdificios({ empresaId: id, page: 1, limit: 10 }).catch(() => {});
+    fetchCategorias({ empresaId: id, page: 1, limit: 10 }).catch(() => {});
   }, [
     id,
     fetchOne,
@@ -89,7 +90,11 @@ export function Component() {
         ...(dirForm.codigo.trim() ? { codigo: dirForm.codigo.trim() } : {}),
       });
       setDirForm({ nombre: "", codigo: "" });
-      await direcciones.fetchAll({ empresaId: id });
+      await direcciones.fetchAll({
+        empresaId: id,
+        page: 1,
+        limit: direcciones.pagination?.limit ?? 10,
+      });
     } catch {
       // Error reflejado por el hook.
     }
@@ -106,7 +111,11 @@ export function Component() {
           : {}),
       });
       setEdiForm({ nombre: "", direccionPostal: "" });
-      await edificios.fetchAll({ empresaId: id });
+      await edificios.fetchAll({
+        empresaId: id,
+        page: 1,
+        limit: edificios.pagination?.limit ?? 10,
+      });
     } catch {
       // Error reflejado por el hook.
     }
@@ -123,16 +132,32 @@ export function Component() {
           : {}),
       });
       setCatForm({ nombre: "", descripcion: "" });
-      await categorias.fetchAll({ empresaId: id });
+      await categorias.fetchAll({
+        empresaId: id,
+        page: 1,
+        limit: categorias.pagination?.limit ?? 10,
+      });
     } catch {
       // Error reflejado por el hook.
     }
   }
 
   const tabs = [
-    { key: "direcciones", label: "Direcciones", count: dirsEmpresa.length },
-    { key: "edificios", label: "Edificios", count: edisEmpresa.length },
-    { key: "categorias", label: "Categorías de bien", count: catsEmpresa.length },
+    {
+      key: "direcciones",
+      label: "Direcciones",
+      count: direcciones.pagination?.total ?? dirsEmpresa.length,
+    },
+    {
+      key: "edificios",
+      label: "Edificios",
+      count: edificios.pagination?.total ?? edisEmpresa.length,
+    },
+    {
+      key: "categorias",
+      label: "Categorías de bien",
+      count: categorias.pagination?.total ?? catsEmpresa.length,
+    },
     { key: "estructura", label: "Estructura y dependencias" },
   ];
 
@@ -248,6 +273,12 @@ export function Component() {
             ]}
             rows={dirsEmpresa}
           />
+          <Pagination
+            pagination={direcciones.pagination}
+            onPageChange={direcciones.setPage}
+            onLimitChange={direcciones.setLimit}
+            loading={direcciones.loading}
+          />
         </SectionCard>
       )}
 
@@ -300,6 +331,12 @@ export function Component() {
                 Abrir edificio
               </Link>
             )}
+          />
+          <Pagination
+            pagination={edificios.pagination}
+            onPageChange={edificios.setPage}
+            onLimitChange={edificios.setLimit}
+            loading={edificios.loading}
           />
         </SectionCard>
       )}
@@ -361,6 +398,12 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={catsEmpresa}
+          />
+          <Pagination
+            pagination={categorias.pagination}
+            onPageChange={categorias.setPage}
+            onLimitChange={categorias.setLimit}
+            loading={categorias.loading}
           />
         </SectionCard>
       )}

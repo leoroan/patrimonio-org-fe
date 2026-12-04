@@ -1,6 +1,6 @@
 // Hook CRUD reutilizable: coordina estados de pantalla, paginación y caché en memoria con TanStack Query.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryClient";
 
 // Devuelve un identificador común para sincronizar colecciones con APIs que usen id o _id.
@@ -129,6 +129,7 @@ export function useCrud(
       return normalizeList(result);
     },
     enabled: Boolean(listEnabled && canFetchList),
+    placeholderData: keepPreviousData,
     staleTime: cacheEnabled ? undefined : 0,
     gcTime: cacheEnabled ? undefined : 0,
   });
