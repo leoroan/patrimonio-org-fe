@@ -1,11 +1,12 @@
 // Vista de perfil de usuario: muestra datos de cuenta, empleado, permisos y permite editar campos básicos.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { usuarioService } from "@/services/usuarioService";
+import Pagination from "@/components/base/Pagination";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 
 function formatDate(value) {
@@ -52,6 +53,9 @@ export function Component() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [permSearch, setPermSearch] = useState("");
+  const [permPage, setPermPage] = useState(1);
+  const [permLimit, setPermLimit] = useState(12);
   const [form, setForm] = useState({
     apodo: user?.apodo ?? "",
     email: user?.email ?? "",
@@ -119,9 +123,42 @@ export function Component() {
       ? [user.rol]
       : [];
 
-  const permisos = Array.isArray(user?.permisos)
-    ? user.permisos
-    : (session?.permissions ?? []).map((accion) => ({ accion }));
+  const permisos = useMemo(
+    () =>
+      Array.isArray(user?.permisos)
+        ? user.permisos
+        : (session?.permissions ?? []).map((accion) => ({ accion })),
+    [user?.permisos, session?.permissions],
+  );
+
+  const filteredPermisos = useMemo(() => {
+    const q = permSearch.trim().toLowerCase();
+    if (!q) return permisos;
+    return permisos.filter(
+      (p) =>
+        String(p.accion || "").toLowerCase().includes(q) ||
+        String(p.descripcion || "").toLowerCase().includes(q),
+    );
+  }, [permisos, permSearch]);
+
+  const permTotal = filteredPermisos.length;
+  const permPages = Math.max(1, Math.ceil(permTotal / permLimit));
+  const safePermPage = Math.min(permPage, permPages);
+
+  const paginatedPermisos = useMemo(() => {
+    const start = (safePermPage - 1) * permLimit;
+    return filteredPermisos.slice(start, start + permLimit);
+  }, [filteredPermisos, safePermPage, permLimit]);
+
+  const permPagination = useMemo(
+    () => ({
+      total: permTotal,
+      pages: permPages,
+      current: safePermPage,
+      limit: permLimit,
+    }),
+    [permTotal, permPages, safePermPage, permLimit],
+  );
 
   return (
     <section className="space-y-6">
@@ -367,33 +404,62 @@ export function Component() {
               Permisos asignados
             </h2>
           </div>
-          <span className="rounded bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant tabular-nums">
-            {permisos.length} {permisos.length === 1 ? "permiso" : "permisos"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {permisos.length > 0 && (
+              <input
+                type="text"
+                placeholder="Buscar permiso..."
+                value={permSearch}
+                onChange={(e) => {
+                  setPermSearch(e.target.value);
+                  setPermPage(1);
+                }}
+                className="h-8 w-48 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface"
+              />
+            )}
+            <span className="rounded bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant tabular-nums">
+              {permisos.length} {permisos.length === 1 ? "permiso" : "permisos"}
+            </span>
+          </div>
         </div>
         {permisos.length === 0 ? (
           <p className="mt-3 text-sm text-on-surface-variant">
             No tenés permisos asignados.
           </p>
+        ) : paginatedPermisos.length === 0 ? (
+          <p className="mt-3 text-sm text-on-surface-variant">
+            No se encontraron permisos que coincidan con &quot;{permSearch}&quot;.
+          </p>
         ) : (
-          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-            {permisos.map((permiso) => (
-              <li
-                key={permiso.id ?? permiso.accion}
-                className="flex items-start gap-2.5 rounded border border-outline-variant bg-surface-container p-3"
-              >
-                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary-container px-2 py-0.5 text-xs font-semibold text-primary">
-                  <i className="bi bi-shield-check" aria-hidden="true" />
-                  {permiso.accion}
-                </span>
-                {permiso.descripcion && (
-                  <span className="text-xs text-on-surface-variant">
-                    {permiso.descripcion}
+          <>
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+              {paginatedPermisos.map((p) => (
+                <li
+                  key={p.id ?? p.accion}
+                  className="flex items-start gap-2.5 rounded border border-outline-variant bg-surface-container p-3"
+                >
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary-container px-2 py-0.5 text-xs font-semibold text-primary">
+                    <i className="bi bi-shield-check" aria-hidden="true" />
+                    {p.accion}
                   </span>
-                )}
-              </li>
-            ))}
-          </ul>
+                  {p.descripcion && (
+                    <span className="text-xs text-on-surface-variant">
+                      {p.descripcion}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Pagination
+              pagination={permPagination}
+              onPageChange={setPermPage}
+              onLimitChange={(nextLimit) => {
+                setPermLimit(nextLimit);
+                setPermPage(1);
+              }}
+              limitOptions={[12, 24, 50, 100]}
+            />
+          </>
         )}
         <p className="mt-3 flex items-center gap-1.5 text-xs text-on-surface-variant">
           <i className="bi bi-info-circle text-primary" aria-hidden="true" />
