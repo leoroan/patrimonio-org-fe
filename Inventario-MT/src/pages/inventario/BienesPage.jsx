@@ -20,6 +20,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -46,12 +47,30 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const bienes = useBien({ autoFetch: true });
-  const categorias = useCategoriaBien({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
-  const marcas = useMarca({ autoFetch: true });
-  const modelos = useModelo({ autoFetch: true });
-  const ordenesCompra = useOrdenCompra({ autoFetch: true });
+  const bienes = useBien({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const categorias = useCategoriaBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const marcas = useMarca({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const modelos = useModelo({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ordenesCompra = useOrdenCompra({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -294,14 +313,18 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => bienes.fetchAll().catch(() => {})}
+              onClick={() =>
+                bienes.setFilters({ estado: undefined }).catch(() => {})
+              }
               className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
             >
               Todos
             </button>
             <button
               type="button"
-              onClick={() => bienes.fetchDisponibles().catch(() => {})}
+              onClick={() =>
+                bienes.setFilters({ estado: "DISPONIBLE" }).catch(() => {})
+              }
               className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
             >
               Solo disponibles
@@ -574,6 +597,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={bienes.pagination}
+          onPageChange={bienes.setPage}
+          onLimitChange={bienes.setLimit}
+          loading={bienes.loading}
         />
       </SectionCard>
     </div>

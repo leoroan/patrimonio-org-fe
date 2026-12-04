@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import {
   confirmAction,
@@ -33,9 +34,18 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const modelos = useModelo({ autoFetch: true });
-  const marcas = useMarca({ autoFetch: true });
-  const categorias = useCategoriaBien({ autoFetch: true });
+  const modelos = useModelo({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
+  const marcas = useMarca({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const categorias = useCategoriaBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -116,11 +126,7 @@ export function Component() {
 
   function handleFiltroMarca(marcaId) {
     setFiltroMarcaId(marcaId);
-    if (!marcaId) {
-      modelos.fetchActivos().catch(() => {});
-      return;
-    }
-    modelos.fetchPorMarca(marcaId).catch(() => {});
+    modelos.setFilters({ marcaId: marcaId || undefined }).catch(() => {});
   }
 
   async function handleActivar(id) {
@@ -214,9 +220,15 @@ export function Component() {
               type="button"
               onClick={() => {
                 setFiltroMarcaId("");
-                modelos.fetchAll().catch(() => {});
+                modelos
+                  .setFilters({ marcaId: undefined, activo: undefined })
+                  .catch(() => {});
               }}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              className={`rounded border px-3 py-1.5 text-xs ${
+                modelos.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todos
             </button>
@@ -224,9 +236,15 @@ export function Component() {
               type="button"
               onClick={() => {
                 setFiltroMarcaId("");
-                modelos.fetchActivos().catch(() => {});
+                modelos
+                  .setFilters({ marcaId: undefined, activo: true })
+                  .catch(() => {});
               }}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              className={`rounded border px-3 py-1.5 text-xs ${
+                modelos.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activos
             </button>
@@ -406,6 +424,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={modelos.pagination}
+          onPageChange={modelos.setPage}
+          onLimitChange={modelos.setLimit}
+          loading={modelos.loading}
         />
       </SectionCard>
     </div>

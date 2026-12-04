@@ -1,5 +1,11 @@
-// Hook CRUD reutilizable: coordina estados de pantalla, peticiones y cancelación al desmontar.
+// Hook CRUD reutilizable: coordina estados de pantalla, paginación, caché en sessionStorage y cancelación al desmontar.
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  buildCacheKey,
+  getCached,
+  invalidateResource,
+  setCached,
+} from "@/lib/sessionCache";
 
 // Devuelve un identificador común para sincronizar colecciones con APIs que usen id o _id.
 function getItemId(item) {
@@ -16,7 +22,7 @@ function hasEntityId(value) {
   return id !== undefined && id !== null;
 }
 
-// Normaliza respuestas de colecciones y conserva sus metadatos de paginación.
+// Normaliza respuestas de colecciones (paginadas o noPagination) y conserva sus metadatos de paginación.
 function normalizeList(result) {
   const payload = result?.payload ?? result;
 
@@ -32,32 +38,59 @@ function normalizeList(result) {
   }
 
   if (Array.isArray(payload?.items)) {
-    return { data: payload.items, pagination: null };
+    return {
+      data: payload.items,
+      pagination: payload.pagination ?? null,
+    };
   }
 
   if (Array.isArray(payload?.rows)) {
-    return { data: payload.rows, pagination: null };
+    return {
+      data: payload.rows,
+      pagination: payload.pagination ?? null,
+    };
   }
 
   return { data: [], pagination: null };
 }
 
 /**
- * Expone operaciones CRUD y estados reactivos respetando las capacidades declaradas en el servicio.
+ * Expone operaciones CRUD, paginación y caché en sessionStorage respetando las capacidades del servicio.
  * @param {object} service Servicio creado con createCrudService o compatible.
- * @param {{autoFetch?: boolean, fetchMethod?: string}} options
+ * @param {{
+ *   autoFetch?: boolean,
+ *   fetchMethod?: string,
+ *   cacheKey?: string | null,
+ *   initialParams?: Record<string, unknown>,
+ *   cache?: boolean,
+ * }} options
  */
 export function useCrud(
   service,
-  { autoFetch = false, fetchMethod = "getAll" } = {},
+  {
+    autoFetch = false,
+    fetchMethod = "getAll",
+    cacheKey,
+    initialParams = {},
+    cache = true,
+  } = {},
 ) {
+  const resolvedCacheKey =
+    cacheKey !== undefined
+      ? cacheKey
+      : (service?.resourceName || service?.basePath || null);
+  const cacheEnabled = Boolean(cache && resolvedCacheKey);
+
   const [data, setData] = useState([]);
   const [pagination, setPagination] = useState(null);
+  const [params, setParams] = useState(() => ({ ...initialParams }));
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState(null);
 
+  const paramsRef = useRef({ ...initialParams });
+  const initialParamsRef = useRef({ ...initialParams });
   const requestsRef = useRef(new Set());
   const mountedRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
@@ -80,6 +113,13 @@ export function useCrud(
       pendingRequests.clear();
     };
   }, []);
+
+  // Invalida todas las entradas de caché del recurso actual.
+  const invalidateCache = useCallback(() => {
+    if (resolvedCacheKey) {
+      invalidateResource(resolvedCacheKey);
+    }
+  }, [resolvedCacheKey]);
 
   // Ejecuta una operación con señal propia y sincroniza los estados compartidos del hook.
   const runRequest = useCallback(async (operation, options = {}) => {
@@ -153,16 +193,108 @@ export function useCrud(
     [runRequest],
   );
 
-  // Refresca silenciosamente la colección usando el método configurado.
-  const refreshList = useCallback(() => {
-    const fetcher = service?.[fetchMethod];
-    if (typeof fetcher === "function") {
-      return fetchListWith((signal) => fetcher({}, { signal }), {
-        silent: true,
-      }).catch(() => {});
-    }
-    return Promise.resolve();
-  }, [fetchListWith, fetchMethod, service]);
+  // Actualiza la lista desde caché o servidor, manteniendo sincronizados los parámetros activos.
+  const fetchAll = useCallback(
+    (overrideParams, options = {}) => {
+      const { force = false, ...requestOptions } = options;
+      const nextParams =
+        overrideParams !== undefined
+          ? { ...overrideParams }
+          : { ...paramsRef.current };
+
+      paramsRef.current = nextParams;
+      if (mountedRef.current) {
+        setParams(nextParams);
+      }
+
+      const fetcher = service?.[fetchMethod] ?? service?.getAll;
+      if (typeof fetcher !== "function") {
+        return Promise.resolve({ data: [], pagination: null });
+      }
+
+      const entryKey = cacheEnabled
+        ? buildCacheKey(resolvedCacheKey, {
+            __method: fetchMethod,
+            ...nextParams,
+          })
+        : null;
+
+      if (entryKey && !force) {
+        const cached = getCached(entryKey);
+        if (cached && typeof cached === "object" && Array.isArray(cached.data)) {
+          hasLoadedOnceRef.current = true;
+          if (mountedRef.current) {
+            setData(cached.data);
+            setPagination(cached.pagination ?? null);
+            setError(null);
+            setLoading(false);
+          }
+          return Promise.resolve(cached);
+        }
+      }
+
+      return runRequest(async (signal) => {
+        const result = await fetcher(nextParams, { ...requestOptions, signal });
+        const normalized = normalizeList(result);
+
+        if (entryKey) {
+          setCached(entryKey, normalized, { resource: resolvedCacheKey });
+        }
+
+        if (mountedRef.current) {
+          setData(normalized.data);
+          setPagination(normalized.pagination);
+        }
+
+        return result;
+      }, requestOptions);
+    },
+    [cacheEnabled, fetchMethod, resolvedCacheKey, runRequest, service],
+  );
+
+  // Refresca silenciosamente la colección usando los parámetros activos y omitiendo caché.
+  const refreshList = useCallback(
+    ({ force = true } = {}) => {
+      const fetcher = service?.[fetchMethod] ?? service?.getAll;
+      if (typeof fetcher === "function") {
+        return fetchAll(paramsRef.current, { force, silent: true }).catch(
+          () => {},
+        );
+      }
+      return Promise.resolve();
+    },
+    [fetchAll, fetchMethod, service],
+  );
+
+  // Helpers ergonómicos de paginación, orden y filtros.
+  const setPage = useCallback(
+    (page, options = {}) =>
+      fetchAll({ ...paramsRef.current, page }, options),
+    [fetchAll],
+  );
+
+  const setLimit = useCallback(
+    (limit, options = {}) =>
+      fetchAll({ ...paramsRef.current, limit, page: 1 }, options),
+    [fetchAll],
+  );
+
+  const setOrder = useCallback(
+    (order, direction, options = {}) =>
+      fetchAll({ ...paramsRef.current, order, direction, page: 1 }, options),
+    [fetchAll],
+  );
+
+  const setFilters = useCallback(
+    (newFilters = {}, options = {}) =>
+      fetchAll({ ...paramsRef.current, ...newFilters, page: 1 }, options),
+    [fetchAll],
+  );
+
+  const resetParams = useCallback(
+    (options = {}) => fetchAll({ ...initialParamsRef.current }, options),
+    [fetchAll],
+  );
 
   // Ejecuta una mutación puntual sobre un registro y sincroniza data e item cuando devuelve entidad.
   const mutateItemWith = useCallback(
@@ -184,10 +316,11 @@ export function useCrud(
           );
         }
 
-        await refreshList();
+        invalidateCache();
+        await refreshList({ force: true });
         return result;
       }, options),
-    [refreshList, runRequest],
+    [invalidateCache, refreshList, runRequest],
   );
 
   // Agrega un registro creado por una subruta jerárquica del mismo tipo de colección.
@@ -200,19 +333,10 @@ export function useCrud(
           setData((current) => [...current, result]);
         }
 
+        invalidateCache();
         return result;
       }, options),
-    [runRequest],
-  );
-
-  // Actualiza la lista desde el servidor y devuelve la respuesta original al consumidor.
-  const fetchAll = useCallback(
-    (params = {}, options = {}) =>
-      fetchListWith(
-        (signal) => service.getAll(params, { ...options, signal }),
-        options,
-      ),
-    [fetchListWith, service],
+    [invalidateCache, runRequest],
   );
 
   // Carga un registro y lo deja disponible como item seleccionado.
@@ -240,10 +364,11 @@ export function useCrud(
           setData((current) => [...current, result]);
         }
 
-        await refreshList();
+        invalidateCache();
+        await refreshList({ force: true });
         return result;
       }, options),
-    [refreshList, runRequest, service],
+    [invalidateCache, refreshList, runRequest, service],
   );
 
   // Actualiza la colección y el elemento seleccionado cuando coinciden sus identificadores.
@@ -253,11 +378,8 @@ export function useCrud(
         id,
         (signal) => service.update(id, payload, { ...options, signal }),
         options,
-      ).then(async (result) => {
-        await refreshList();
-        return result;
-      }),
-    [mutateItemWith, refreshList, service],
+      ),
+    [mutateItemWith, service],
   );
 
   // Elimina el elemento local después de desactivarlo (si aplica) y confirmar la baja en el servidor.
@@ -284,10 +406,11 @@ export function useCrud(
           );
         }
 
-        await refreshList();
+        invalidateCache();
+        await refreshList({ force: true });
         return result;
       }, options),
-    [refreshList, runRequest, service],
+    [invalidateCache, refreshList, runRequest, service],
   );
 
   // Restaura un elemento eliminado lógicamente y actualiza o reincorpora el registro en memoria.
@@ -316,26 +439,23 @@ export function useCrud(
           );
         }
 
-        await refreshList();
+        invalidateCache();
+        await refreshList({ force: true });
         return result;
       }, options),
-    [refreshList, runRequest, service],
+    [invalidateCache, refreshList, runRequest, service],
   );
 
-  // La carga automática es optativa y respeta el método de consulta configurado por cada recurso.
+  // La carga automática es optativa y respeta el método de consulta y parámetros iniciales.
   useEffect(() => {
     if (!autoFetch) return;
-
-    const fetcher = service?.[fetchMethod];
-
-    if (typeof fetcher === "function") {
-      fetchListWith((signal) => fetcher({}, { signal })).catch(() => {});
-    }
-  }, [autoFetch, fetchListWith, fetchMethod, service]);
+    fetchAll(paramsRef.current).catch(() => {});
+  }, [autoFetch, fetchAll]);
 
   return {
     data,
     pagination,
+    params,
     item,
     loading,
     mutating,
@@ -344,6 +464,13 @@ export function useCrud(
     fetchListWith,
     mutateItemWith,
     appendCreatedWith,
+    refreshList,
+    setPage,
+    setLimit,
+    setOrder,
+    setFilters,
+    resetParams,
+    invalidateCache,
     ...(canGetAll ? { fetchAll } : {}),
     ...(canGetById ? { fetchOne } : {}),
     ...(canCreate ? { create } : {}),

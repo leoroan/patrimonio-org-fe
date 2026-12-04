@@ -5,8 +5,8 @@ import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useCategoriaBien(options = {}) {
   const crud = useCrud(categoriaBienService, {
-    fetchMethod: "getActivas",
     ...options,
+    initialParams: { activo: true, ...options.initialParams },
   });
   const extras = useResourceExtras(categoriaBienService, crud);
   const { appendCreatedWith, execute, fetchListWith } = crud;

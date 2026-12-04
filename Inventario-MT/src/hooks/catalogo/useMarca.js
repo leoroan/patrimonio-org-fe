@@ -5,8 +5,8 @@ import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useMarca(options = {}) {
   const crud = useCrud(marcaService, {
-    fetchMethod: "getActivas",
     ...options,
+    initialParams: { activo: true, ...options.initialParams },
   });
   const extras = useResourceExtras(marcaService, crud);
   const { fetchListWith } = crud;

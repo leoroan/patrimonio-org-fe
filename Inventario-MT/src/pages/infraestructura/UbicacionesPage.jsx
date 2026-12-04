@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 import {
   confirmAction,
@@ -25,8 +26,14 @@ import {
 
 export function Component() {
   const { can } = useAuth();
-  const ubicaciones = useUbicacion({ autoFetch: true });
-  const edificios = useEdificio({ autoFetch: true });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const edificios = useEdificio({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const edificioMap = useMemo(() => {
     const map = new Map();
@@ -57,9 +64,10 @@ export function Component() {
   function handleFiltrar(event) {
     event.preventDefault();
     ubicaciones
-      .fetchAll({
-        ...(filtroTipo ? { tipo: filtroTipo } : {}),
-        ...(filtroEdificioId ? { edificioId: filtroEdificioId } : {}),
+      .setFilters({
+        tipo: filtroTipo || undefined,
+        edificioId: filtroEdificioId || undefined,
+        activo: undefined,
       })
       .catch(() => {});
   }
@@ -144,8 +152,14 @@ export function Component() {
           </button>
           <button
             type="button"
-            onClick={() => ubicaciones.fetchActivas().catch(() => {})}
-            className="h-9 rounded border border-outline bg-surface px-3 text-xs"
+            onClick={() =>
+              ubicaciones.setFilters({ activo: true }).catch(() => {})
+            }
+            className={`h-9 rounded border px-3 text-xs ${
+              ubicaciones.params.activo === true
+                ? "border-primary bg-primary-container font-semibold text-primary"
+                : "border-outline bg-surface"
+            }`}
           >
             Ver solo activas
           </button>
@@ -327,6 +341,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={ubicaciones.pagination}
+          onPageChange={ubicaciones.setPage}
+          onLimitChange={ubicaciones.setLimit}
+          loading={ubicaciones.loading}
         />
       </SectionCard>
 

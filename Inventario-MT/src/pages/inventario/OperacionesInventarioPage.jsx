@@ -1,5 +1,5 @@
 // Vista operativa transversal: asignaciones vigentes, autorizaciones activas, reparaciones abiertas y componentes instalados.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   useAsignacion,
@@ -24,17 +24,42 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import { confirmAction, showSuccess, showError } from "../../utils/alerts";
 
 export function Component() {
-  const asignaciones = useAsignacion();
-  const autorizaciones = useAutorizacionUso();
-  const reparaciones = useReparacionBien();
-  const componentes = useComponenteBien();
-  const bienes = useBien({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const oficinas = useOficina({ autoFetch: true });
-  const direcciones = useDireccion({ autoFetch: true });
+  const asignaciones = useAsignacion({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const autorizaciones = useAutorizacionUso({
+    autoFetch: true,
+    initialParams: { activa: true, page: 1, limit: 10 },
+  });
+  const reparaciones = useReparacionBien({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const componentes = useComponenteBien({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const bienes = useBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const oficinas = useOficina({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [activeTab, setActiveTab] = useState("asignaciones");
   const [estadoRepFiltro, setEstadoRepFiltro] = useState("");
@@ -100,43 +125,26 @@ export function Component() {
     );
   }
 
-  const { fetchVigentes: fetchAsigVigentes } = asignaciones;
-  const { fetchActivas: fetchAutActivas } = autorizaciones;
-  const { fetchAbiertas: fetchRepAbiertas } = reparaciones;
-  const { fetchVigentes: fetchCompVigentes } = componentes;
-
-  useEffect(() => {
-    fetchAsigVigentes().catch(() => {});
-    fetchAutActivas().catch(() => {});
-    fetchRepAbiertas().catch(() => {});
-    fetchCompVigentes().catch(() => {});
-  }, [
-    fetchAsigVigentes,
-    fetchAutActivas,
-    fetchRepAbiertas,
-    fetchCompVigentes,
-  ]);
-
   const tabs = [
     {
       key: "asignaciones",
       label: "Asignaciones vigentes",
-      count: asignaciones.data.length,
+      count: asignaciones.pagination?.total ?? asignaciones.data.length,
     },
     {
       key: "autorizaciones",
       label: "Autorizaciones activas",
-      count: autorizaciones.data.length,
+      count: autorizaciones.pagination?.total ?? autorizaciones.data.length,
     },
     {
       key: "reparaciones",
       label: "Reparaciones",
-      count: reparaciones.data.length,
+      count: reparaciones.pagination?.total ?? reparaciones.data.length,
     },
     {
       key: "componentes",
       label: "Componentes vigentes",
-      count: componentes.data.length,
+      count: componentes.pagination?.total ?? componentes.data.length,
     },
   ];
 
@@ -232,6 +240,12 @@ export function Component() {
               </button>
             )}
           />
+          <Pagination
+            size="small"
+            pagination={asignaciones.pagination}
+            onPageChange={asignaciones.setPage}
+            loading={asignaciones.loading}
+          />
         </SectionCard>
       )}
 
@@ -253,6 +267,12 @@ export function Component() {
             ]}
             rows={autorizaciones.data}
           />
+          <Pagination
+            size="small"
+            pagination={autorizaciones.pagination}
+            onPageChange={autorizaciones.setPage}
+            loading={autorizaciones.loading}
+          />
         </SectionCard>
       )}
 
@@ -266,12 +286,13 @@ export function Component() {
                 onChange={(e) => {
                   const val = e.target.value;
                   setEstadoRepFiltro(val);
-                  if (val) reparaciones.fetchPorEstado(val).catch(() => {});
-                  else reparaciones.fetchAbiertas().catch(() => {});
+                  reparaciones
+                    .setFilters({ estado: val || undefined })
+                    .catch(() => {});
                 }}
                 className="h-8 rounded border border-outline bg-surface px-2 text-xs"
               >
-                <option value="">Solo abiertas (/abiertas)</option>
+                <option value="">Todos los estados</option>
                 {ESTADOS_REPARACION.map((est) => (
                   <option key={est} value={est}>
                     Estado: {est}
@@ -303,6 +324,12 @@ export function Component() {
             ]}
             rows={reparaciones.data}
           />
+          <Pagination
+            size="small"
+            pagination={reparaciones.pagination}
+            onPageChange={reparaciones.setPage}
+            loading={reparaciones.loading}
+          />
         </SectionCard>
       )}
 
@@ -329,6 +356,12 @@ export function Component() {
               },
             ]}
             rows={componentes.data}
+          />
+          <Pagination
+            size="small"
+            pagination={componentes.pagination}
+            onPageChange={componentes.setPage}
+            loading={componentes.loading}
           />
         </SectionCard>
       )}

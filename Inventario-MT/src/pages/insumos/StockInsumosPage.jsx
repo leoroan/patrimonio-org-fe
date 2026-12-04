@@ -15,6 +15,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 
 const INITIAL_AJUSTE_FORM = {
@@ -28,10 +29,22 @@ const INITIAL_AJUSTE_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const stock = useStockInsumo({ autoFetch: true });
-  const insumos = useInsumo({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
+  const stock = useStockInsumo({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const insumos = useInsumo({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [filtroModo, setFiltroModo] = useState("todos");
   const [filtroUbicacionId, setFiltroUbicacionId] = useState("");
@@ -44,20 +57,16 @@ export function Component() {
     if (filtroModo === "bajo-minimo") {
       return stock.fetchBajoMinimo().catch(() => {});
     }
-    if (filtroUbicacionId) {
-      return stock.fetchPorUbicacion(filtroUbicacionId).catch(() => {});
-    }
-    if (filtroInsumoId) {
-      return stock.fetchPorInsumo(filtroInsumoId).catch(() => {});
-    }
-    return stock.fetchAll().catch(() => {});
+    return stock.fetchAll(undefined, { force: true }).catch(() => {});
   }
 
   function handleTodoElStock() {
     setFiltroModo("todos");
     setFiltroUbicacionId("");
     setFiltroInsumoId("");
-    stock.fetchAll().catch(() => {});
+    stock
+      .setFilters({ ubicacionId: undefined, insumoId: undefined })
+      .catch(() => {});
   }
 
   function handleBajoMinimo() {
@@ -68,27 +77,27 @@ export function Component() {
   }
 
   function handleFiltroUbicacion(ubicacionId) {
-    setFiltroModo("ubicacion");
+    setFiltroModo(ubicacionId ? "ubicacion" : "todos");
     setFiltroUbicacionId(ubicacionId);
     setFiltroInsumoId("");
-    if (!ubicacionId) {
-      setFiltroModo("todos");
-      stock.fetchAll().catch(() => {});
-      return;
-    }
-    stock.fetchPorUbicacion(ubicacionId).catch(() => {});
+    stock
+      .setFilters({
+        ubicacionId: ubicacionId || undefined,
+        insumoId: undefined,
+      })
+      .catch(() => {});
   }
 
   function handleFiltroInsumo(insumoId) {
-    setFiltroModo("insumo");
+    setFiltroModo(insumoId ? "insumo" : "todos");
     setFiltroInsumoId(insumoId);
     setFiltroUbicacionId("");
-    if (!insumoId) {
-      setFiltroModo("todos");
-      stock.fetchAll().catch(() => {});
-      return;
-    }
-    stock.fetchPorInsumo(insumoId).catch(() => {});
+    stock
+      .setFilters({
+        insumoId: insumoId || undefined,
+        ubicacionId: undefined,
+      })
+      .catch(() => {});
   }
 
   async function handleAjustarStock(event) {
@@ -342,7 +351,7 @@ export function Component() {
 
       <SectionCard
         title="Existencias actuales"
-        subtitle={`${stock.data.length} registros`}
+        subtitle={`${stock.pagination?.total ?? stock.data.length} registros`}
       >
         <DataTable
           rows={stock.data}
@@ -414,6 +423,12 @@ export function Component() {
               },
             },
           ]}
+        />
+        <Pagination
+          pagination={stock.pagination}
+          onPageChange={stock.setPage}
+          onLimitChange={stock.setLimit}
+          loading={stock.loading}
         />
       </SectionCard>
     </div>

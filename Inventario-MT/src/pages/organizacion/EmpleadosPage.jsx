@@ -15,6 +15,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -34,18 +35,25 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const empleados = useEmpleado({ autoFetch: true });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
+  const empleadosCatalogo = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
-    for (const emp of empleados.data) {
+    for (const emp of empleadosCatalogo.data) {
       map.set(String(getEntityId(emp)), emp);
     }
     return map;
-  }, [empleados.data]);
+  }, [empleadosCatalogo.data]);
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -127,15 +135,27 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => empleados.fetchAll().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                empleados.setFilters({ activo: undefined }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                empleados.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todos
             </button>
             <button
               type="button"
-              onClick={() => empleados.fetchActivos().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                empleados.setFilters({ activo: true }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                empleados.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activos
             </button>
@@ -212,7 +232,7 @@ export function Component() {
                 className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
               >
                 <option value="">Sin superior asignado</option>
-                {empleados.data.map((emp) => {
+                {empleadosCatalogo.data.map((emp) => {
                   const eId = getEntityId(emp);
                   return (
                     <option key={eId} value={eId}>
@@ -398,6 +418,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={empleados.pagination}
+          onPageChange={empleados.setPage}
+          onLimitChange={empleados.setLimit}
+          loading={empleados.loading}
         />
       </SectionCard>
     </div>

@@ -5,8 +5,8 @@ import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useInsumo(options = {}) {
   const crud = useCrud(insumoService, {
-    fetchMethod: "getActivos",
     ...options,
+    initialParams: { activo: true, ...options.initialParams },
   });
   const extras = useResourceExtras(insumoService, crud);
   const { execute, fetchListWith } = crud;

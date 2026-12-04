@@ -24,6 +24,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 
 function formatInsumoNombre(ins, fallbackId) {
   if (ins) {
@@ -48,12 +49,30 @@ function formatEmpleadoNombre(emp, fallbackId) {
 }
 
 export function Component() {
-  const movimientos = useMovimientoInsumo({ autoFetch: true });
-  const insumos = useInsumo({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const oficinas = useOficina({ autoFetch: true });
-  const direcciones = useDireccion({ autoFetch: true });
+  const movimientos = useMovimientoInsumo({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const insumos = useInsumo({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const oficinas = useOficina({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroInsumoId, setFiltroInsumoId] = useState("");
@@ -91,27 +110,31 @@ export function Component() {
   function handleVerTodos() {
     setFiltroTipo("");
     setFiltroInsumoId("");
-    movimientos.fetchAll().catch(() => {});
+    movimientos
+      .setFilters({ tipoMovimiento: undefined, insumoId: undefined })
+      .catch(() => {});
   }
 
   function handleFiltrarTipo(tipo) {
     setFiltroTipo(tipo);
     setFiltroInsumoId("");
-    if (!tipo) {
-      movimientos.fetchAll().catch(() => {});
-    } else {
-      movimientos.fetchPorTipo(tipo).catch(() => {});
-    }
+    movimientos
+      .setFilters({
+        tipoMovimiento: tipo || undefined,
+        insumoId: undefined,
+      })
+      .catch(() => {});
   }
 
   function handleFiltrarInsumo(insumoId) {
     setFiltroInsumoId(insumoId);
     setFiltroTipo("");
-    if (!insumoId) {
-      movimientos.fetchAll().catch(() => {});
-    } else {
-      movimientos.fetchPorInsumo(insumoId).catch(() => {});
-    }
+    movimientos
+      .setFilters({
+        insumoId: insumoId || undefined,
+        tipoMovimiento: undefined,
+      })
+      .catch(() => {});
   }
 
   function formatOrigenDestino(r) {
@@ -293,6 +316,12 @@ export function Component() {
             },
           ]}
           rows={movimientos.data}
+        />
+        <Pagination
+          pagination={movimientos.pagination}
+          onPageChange={movimientos.setPage}
+          onLimitChange={movimientos.setLimit}
+          loading={movimientos.loading}
         />
       </SectionCard>
     </div>

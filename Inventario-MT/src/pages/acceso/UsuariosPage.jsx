@@ -27,6 +27,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 
 const INITIAL_USER_FORM = {
   username: "",
@@ -37,10 +38,22 @@ const INITIAL_USER_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const usuarios = useUsuario({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const roles = useRol({ autoFetch: true });
-  const usuarioRoles = useUsuarioRol({ autoFetch: true });
+  const usuarios = useUsuario({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const roles = useRol({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const usuarioRoles = useUsuarioRol({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const sesion = useSession();
 
   const [editId, setEditId] = useState(null);
@@ -340,6 +353,12 @@ export function Component() {
             );
           }}
         />
+        <Pagination
+          pagination={usuarios.pagination}
+          onPageChange={usuarios.setPage}
+          onLimitChange={usuarios.setLimit}
+          loading={usuarios.loading}
+        />
       </SectionCard>
 
       {selectedUser && (
@@ -553,7 +572,7 @@ export function Component() {
                   setMensajeOperacion(
                     "Registro vía /session/register completado.",
                   );
-                  return usuarios.fetchAll();
+                  return usuarios.fetchAll(undefined, { force: true });
                 })
                 .catch(() => {});
             }}

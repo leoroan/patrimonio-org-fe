@@ -14,12 +14,16 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 import { showSuccess, showError } from "../../utils/alerts";
 
 export function Component() {
   const { can } = useAuth();
-  const auditoria = useAuditoria({ autoFetch: true });
+  const auditoria = useAuditoria({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
 
   const [filtros, setFiltros] = useState({
     entidadTipo: "",
@@ -38,20 +42,12 @@ export function Component() {
 
   function handleFiltrar(event) {
     event.preventDefault();
-    auditoria
-      .fetchAll({
-        ...(filtros.entidadTipo.trim()
-          ? { entidadTipo: filtros.entidadTipo.trim() }
-          : {}),
-        ...(filtros.entidadId.trim()
-          ? { entidadId: filtros.entidadId.trim() }
-          : {}),
-        ...(filtros.accion.trim() ? { accion: filtros.accion.trim() } : {}),
-        ...(filtros.usuarioId.trim()
-          ? { usuarioId: filtros.usuarioId.trim() }
-          : {}),
-      })
-      .catch(() => {});
+    auditoria.setFilters({
+      entidadTipo: filtros.entidadTipo.trim() || undefined,
+      entidadId: filtros.entidadId.trim() || undefined,
+      accion: filtros.accion.trim() || undefined,
+      usuarioId: filtros.usuarioId.trim() || undefined,
+    });
   }
 
   async function handleCrearEventoManual(event) {
@@ -147,7 +143,12 @@ export function Component() {
                   accion: "",
                   usuarioId: "",
                 });
-                auditoria.fetchAll().catch(() => {});
+                auditoria.setFilters({
+                  entidadTipo: undefined,
+                  entidadId: undefined,
+                  accion: undefined,
+                  usuarioId: undefined,
+                });
               }}
               className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
             >
@@ -189,6 +190,12 @@ export function Component() {
               Inspeccionar cambios
             </button>
           )}
+        />
+        <Pagination
+          pagination={auditoria.pagination}
+          onPageChange={auditoria.setPage}
+          onLimitChange={auditoria.setLimit}
+          loading={auditoria.loading}
         />
       </SectionCard>
 

@@ -18,6 +18,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -37,9 +38,18 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const ordenes = useOrdenCompra({ autoFetch: true });
-  const empresas = useEmpresa({ autoFetch: true });
-  const proveedores = useProveedor({ autoFetch: true });
+  const ordenes = useOrdenCompra({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const empresas = useEmpresa({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const proveedores = useProveedor({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -101,11 +111,7 @@ export function Component() {
 
   function handleFiltroEstado(estado) {
     setFiltroEstado(estado);
-    if (!estado) {
-      ordenes.fetchAll().catch(() => {});
-      return;
-    }
-    ordenes.fetchPorEstado(estado).catch(() => {});
+    ordenes.setFilters({ estado: estado || undefined }).catch(() => {});
   }
 
   async function handleCerrar(id) {
@@ -411,6 +417,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={ordenes.pagination}
+          onPageChange={ordenes.setPage}
+          onLimitChange={ordenes.setLimit}
+          loading={ordenes.loading}
         />
       </SectionCard>
     </div>

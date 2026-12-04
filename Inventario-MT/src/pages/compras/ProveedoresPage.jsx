@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -34,7 +35,10 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const proveedores = useProveedor({ autoFetch: true });
+  const proveedores = useProveedor({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -152,15 +156,27 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => proveedores.fetchAll().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() => {
+                proveedores.setFilters({ activo: undefined }).catch(() => {});
+              }}
+              className={`rounded border px-3 py-1.5 text-xs ${
+                proveedores.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todos
             </button>
             <button
               type="button"
-              onClick={() => proveedores.fetchActivos().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() => {
+                proveedores.setFilters({ activo: true }).catch(() => {});
+              }}
+              className={`rounded border px-3 py-1.5 text-xs ${
+                proveedores.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activos
             </button>
@@ -336,6 +352,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={proveedores.pagination}
+          onPageChange={proveedores.setPage}
+          onLimitChange={proveedores.setLimit}
+          loading={proveedores.loading}
         />
       </SectionCard>
     </div>

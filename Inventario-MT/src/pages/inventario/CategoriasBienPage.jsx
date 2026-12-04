@@ -20,6 +20,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmDelete,
   confirmRestore,
@@ -236,8 +237,22 @@ function normalizeDependencias(rawDependencias, subcategoriasCount = 0) {
 
 export function Component() {
   const { can } = useAuth();
-  const categorias = useCategoriaBien({ autoFetch: true });
-  const empresas = useEmpresa({ autoFetch: true });
+  const categorias = useCategoriaBien({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
+  const categoriasLookup = useCategoriaBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const subcategoriasDetalle = useCategoriaBien({
+    autoFetch: false,
+    initialParams: { page: 1, limit: 5 },
+  });
+  const empresas = useEmpresa({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -257,18 +272,20 @@ export function Component() {
 
   const categoriasPorId = useMemo(() => {
     const map = new Map();
-    for (const cat of categorias.data) {
+    for (const cat of categoriasLookup.data) {
       map.set(String(getEntityId(cat)), cat);
     }
     return map;
-  }, [categorias.data]);
+  }, [categoriasLookup.data]);
 
   const posiblesPadres = useMemo(
     () =>
-      categoriasGenerales.filter(
-        (cat) => !editId || String(getEntityId(cat)) !== String(editId),
+      categoriasLookup.data.filter(
+        (cat) =>
+          !cat.categoriaPadreId &&
+          (!editId || String(getEntityId(cat)) !== String(editId)),
       ),
-    [categoriasGenerales, editId],
+    [categoriasLookup.data, editId],
   );
 
   function getNombrePadre(categoriaPadreId) {
@@ -295,6 +312,11 @@ export function Component() {
     setSelectedCat(row);
     categorias.fetchEstructura(cId).catch(() => {});
     categorias.fetchDependencias(cId).catch(() => {});
+    if (!row.categoriaPadreId) {
+      subcategoriasDetalle
+        .fetchAll({ categoriaPadreId: cId, page: 1, limit: 5 })
+        .catch(() => {});
+    }
   }
 
   async function handleSubmit(event) {
@@ -322,6 +344,7 @@ export function Component() {
     try {
       if (editId) await categorias.update(editId, payload);
       else await categorias.create(payload);
+      categoriasLookup.refreshList({ force: true });
       showSuccess(
         editId
           ? "Categoría actualizada correctamente"
@@ -492,29 +515,73 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => categorias.fetchAll().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                categorias
+                  .setFilters({
+                    activo: undefined,
+                    naturaleza: undefined,
+                    naturaleza__in: undefined,
+                  })
+                  .catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                categorias.params.activo === undefined &&
+                !categorias.params.naturaleza &&
+                !categorias.params.naturaleza__in
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todas
             </button>
             <button
               type="button"
-              onClick={() => categorias.fetchActivas().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                categorias.setFilters({ activo: true }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                categorias.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activas
             </button>
-            {NATURALEZA_CATEGORIA.map((nat) => (
-              <button
-                key={nat}
-                type="button"
-                title={NATURALEZA_DESCRIPCIONES[nat]}
-                onClick={() => categorias.fetchPorNaturaleza(nat).catch(() => {})}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-              >
-                {NATURALEZA_CATEGORIA_LABELS[nat]}
-              </button>
-            ))}
+            {NATURALEZA_CATEGORIA.map((nat) => {
+              const isMixta = nat === "MIXTA";
+              const isSelected = isMixta
+                ? Boolean(categorias.params.naturaleza__in)
+                : categorias.params.naturaleza === nat;
+              return (
+                <button
+                  key={nat}
+                  type="button"
+                  title={NATURALEZA_DESCRIPCIONES[nat]}
+                  onClick={() =>
+                    categorias
+                      .setFilters(
+                        isMixta
+                          ? {
+                              naturaleza: undefined,
+                              naturaleza__in: "PATRIMONIAL,CONSUMIBLE",
+                            }
+                          : {
+                              naturaleza: nat,
+                              naturaleza__in: undefined,
+                            },
+                      )
+                      .catch(() => {})
+                  }
+                  className={`rounded border px-3 py-1.5 text-xs ${
+                    isSelected
+                      ? "border-primary bg-primary-container font-semibold text-primary"
+                      : "border-outline bg-surface"
+                  }`}
+                >
+                  {NATURALEZA_CATEGORIA_LABELS[nat]}
+                </button>
+              );
+            })}
           </>
         }
       />
@@ -680,6 +747,12 @@ export function Component() {
           rows={subcategorias}
           renderActions={renderRowActions}
         />
+        <Pagination
+          pagination={categorias.pagination}
+          onPageChange={categorias.setPage}
+          onLimitChange={categorias.setLimit}
+          loading={categorias.loading}
+        />
       </SectionCard>
 
       {selectedCat && (
@@ -710,6 +783,9 @@ export function Component() {
                   await categorias.crearSubcategoria(getEntityId(selectedCat), {
                     nombre: subNombre.trim(),
                   });
+                  subcategoriasDetalle.refreshList({ force: true });
+                  categoriasLookup.refreshList({ force: true });
+                  categorias.refreshList({ force: true });
                   showSuccess("Subcategoría creada correctamente");
                   setSubNombre("");
                 } catch (err) {
@@ -813,13 +889,16 @@ export function Component() {
                   </span>
                   .
                 </p>
-              ) : estructuraSubcategorias.length > 0 ? (
+              ) : subcategoriasDetalle.data.length > 0 ? (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-medium text-on-surface-variant">
-                    Subcategorías registradas ({estructuraSubcategorias.length})
+                    Subcategorías registradas (
+                    {subcategoriasDetalle.pagination?.total ??
+                      subcategoriasDetalle.data.length}
+                    )
                   </p>
                   <ul className="space-y-1.5">
-                    {estructuraSubcategorias.map((sub, idx) => (
+                    {subcategoriasDetalle.data.map((sub, idx) => (
                       <li
                         key={getEntityId(sub) || idx}
                         className="rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
@@ -844,6 +923,12 @@ export function Component() {
                       </li>
                     ))}
                   </ul>
+                  <Pagination
+                    size="small"
+                    pagination={subcategoriasDetalle.pagination}
+                    onPageChange={subcategoriasDetalle.setPage}
+                    loading={subcategoriasDetalle.loading}
+                  />
                 </div>
               ) : (
                 <p className="text-on-surface-variant">

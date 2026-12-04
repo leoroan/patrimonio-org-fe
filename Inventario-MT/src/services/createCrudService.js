@@ -1,8 +1,12 @@
 // Fábrica de servicios REST: cada recurso comparte rutas y comportamiento CRUD predecibles.
 import { api } from "@/lib/apiClient";
 
+const RAW_BOOLEAN_QUERY_KEYS = new Set(["noPagination", "paranoid"]);
+
 /**
  * Convierte filtros planos a query string y admite varios valores para una misma clave.
+ * Los filtros booleanos de columnas (ej. activo, vigente) se serializan como 1/0 para MySQL/Sequelize,
+ * mientras que las opciones de control de findAll (noPagination, paranoid) conservan true/false.
  * @param {Record<string, unknown>|URLSearchParams} params
  * @returns {string}
  */
@@ -16,6 +20,11 @@ export function serializeParams(params = {}) {
     if (value === undefined || value === null || value === "") continue;
     if (Array.isArray(value)) {
       value.forEach((entry) => search.append(key, String(entry)));
+    } else if (typeof value === "boolean") {
+      search.set(
+        key,
+        RAW_BOOLEAN_QUERY_KEYS.has(key) ? String(value) : value ? "1" : "0",
+      );
     } else if (typeof value === "object") {
       search.set(key, JSON.stringify(value));
     } else {
@@ -42,7 +51,8 @@ export function createCrudService(
     paranoid = false,
   } = {},
 ) {
-  const collectionPath = `/${String(resourcePath).replace(/^\/+|\/+$/g, "")}`;
+  const cleanResource = String(resourcePath).replace(/^\/+|\/+$/g, "");
+  const collectionPath = `/${cleanResource}`;
 
   // Lee la colección con filtros opcionales y permite cancelar la solicitud.
   function getAll(params = {}, options = {}) {
@@ -79,6 +89,8 @@ export function createCrudService(
   }
 
   return {
+    resourceName: cleanResource,
+    basePath: collectionPath,
     getAll,
     getById,
     ...(canCreate ? { create } : {}),

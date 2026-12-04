@@ -5,8 +5,8 @@ import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useAutorizacionUso(options = {}) {
   const crud = useCrud(autorizacionUsoService, {
-    fetchMethod: "getActivas",
     ...options,
+    initialParams: { activa: true, ...options.initialParams },
   });
   const extras = useResourceExtras(autorizacionUsoService, crud);
   const { fetchListWith } = crud;

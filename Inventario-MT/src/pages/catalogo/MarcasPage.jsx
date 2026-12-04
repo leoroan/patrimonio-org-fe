@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -28,7 +29,10 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const marcas = useMarca({ autoFetch: true });
+  const marcas = useMarca({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -132,15 +136,27 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => marcas.fetchAll().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                marcas.setFilters({ activo: undefined }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                marcas.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todas
             </button>
             <button
               type="button"
-              onClick={() => marcas.fetchActivas().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                marcas.setFilters({ activo: true }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                marcas.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activas
             </button>
@@ -265,6 +281,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={marcas.pagination}
+          onPageChange={marcas.setPage}
+          onLimitChange={marcas.setLimit}
+          loading={marcas.loading}
         />
       </SectionCard>
     </div>

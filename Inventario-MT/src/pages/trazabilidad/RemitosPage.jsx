@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import { confirmDelete, showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
@@ -28,9 +29,18 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const remitos = useRemito({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const ordenesCompra = useOrdenCompra({ autoFetch: true });
+  const remitos = useRemito({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ordenesCompra = useOrdenCompra({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
 
@@ -128,14 +138,14 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => remitos.fetchAll().catch(() => {})}
+              onClick={() => remitos.setFilters({ estado: undefined })}
               className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
             >
               Todos
             </button>
             <button
               type="button"
-              onClick={() => remitos.fetchPendientes().catch(() => {})}
+              onClick={() => remitos.setFilters({ estado: "PENDIENTE" })}
               className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
             >
               Solo pendientes
@@ -334,6 +344,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={remitos.pagination}
+          onPageChange={remitos.setPage}
+          onLimitChange={remitos.setLimit}
+          loading={remitos.loading}
         />
       </SectionCard>
     </div>

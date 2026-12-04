@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -32,8 +33,14 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const edificios = useEdificio({ autoFetch: true });
-  const empresas = useEmpresa({ autoFetch: true });
+  const edificios = useEdificio({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const empresas = useEmpresa({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
 
@@ -89,15 +96,27 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => edificios.fetchAll().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                edificios.setFilters({ activo: undefined }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                edificios.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todos
             </button>
             <button
               type="button"
-              onClick={() => edificios.fetchActivos().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                edificios.setFilters({ activo: true }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                edificios.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activos
             </button>
@@ -328,6 +347,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={edificios.pagination}
+          onPageChange={edificios.setPage}
+          onLimitChange={edificios.setLimit}
+          loading={edificios.loading}
         />
       </SectionCard>
     </div>

@@ -16,6 +16,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -83,9 +84,18 @@ async function promptMotivoAnulacion() {
 
 export function Component() {
   const { can } = useAuth();
-  const remitos = useRemitoInsumo({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const ordenesCompra = useOrdenCompra({ autoFetch: true });
+  const remitos = useRemitoInsumo({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ordenesCompra = useOrdenCompra({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [filtroEstado, setFiltroEstado] = useState("TODOS");
   const [editId, setEditId] = useState(null);
@@ -100,15 +110,19 @@ export function Component() {
   }, [empleados.data]);
 
   function recargarLista(estado = filtroEstado) {
-    if (estado === "TODOS") {
-      return remitos.fetchAll().catch(() => {});
-    }
-    return remitos.fetchPorEstado(estado).catch(() => {});
+    return remitos
+      .setFilters(
+        { estado: estado === "TODOS" ? undefined : estado },
+        { force: true },
+      )
+      .catch(() => {});
   }
 
   function handleFiltroEstado(estado) {
     setFiltroEstado(estado);
-    recargarLista(estado);
+    remitos
+      .setFilters({ estado: estado === "TODOS" ? undefined : estado })
+      .catch(() => {});
   }
 
   function handleEditar(row) {
@@ -473,6 +487,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={remitos.pagination}
+          onPageChange={remitos.setPage}
+          onLimitChange={remitos.setLimit}
+          loading={remitos.loading}
         />
       </SectionCard>
     </div>

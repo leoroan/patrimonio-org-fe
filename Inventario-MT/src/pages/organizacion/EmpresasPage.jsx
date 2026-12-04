@@ -15,6 +15,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -32,7 +33,10 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const empresa = useEmpresa({ autoFetch: true });
+  const empresa = useEmpresa({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
   const [modoFiltro, setModoFiltro] = useState("activas");
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -41,8 +45,8 @@ export function Component() {
   async function handleCambiarFiltro(modo) {
     setModoFiltro(modo);
     try {
-      if (modo === "activas") await empresa.fetchActivas();
-      else await empresa.fetchAll();
+      if (modo === "activas") await empresa.setFilters({ activo: true });
+      else await empresa.setFilters({ activo: undefined });
     } catch {
       // El hook conserva el error para su visualización.
     }
@@ -334,6 +338,12 @@ export function Component() {
               </>
             );
           }}
+        />
+        <Pagination
+          pagination={empresa.pagination}
+          onPageChange={empresa.setPage}
+          onLimitChange={empresa.setLimit}
+          loading={empresa.loading}
         />
       </SectionCard>
     </div>

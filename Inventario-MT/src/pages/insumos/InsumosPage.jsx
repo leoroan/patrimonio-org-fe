@@ -27,6 +27,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
   confirmDelete,
@@ -57,10 +58,22 @@ const INITIAL_COMPAT_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const insumos = useInsumo({ autoFetch: true });
-  const categorias = useCategoriaBien({ autoFetch: true });
-  const marcas = useMarca({ autoFetch: true });
-  const modelos = useModelo({ autoFetch: true });
+  const insumos = useInsumo({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
+  const categorias = useCategoriaBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const marcas = useMarca({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const modelos = useModelo({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const compatibilidades = useCompatibilidadModeloInsumo({ autoFetch: false });
 
   const [editId, setEditId] = useState(null);
@@ -190,9 +203,19 @@ export function Component() {
 
   function handleFiltroVista(vista) {
     setFiltroVista(vista);
-    if (vista === "todos") insumos.fetchAll().catch(() => {});
-    else if (vista === "toners") insumos.fetchToners().catch(() => {});
-    else insumos.fetchActivos().catch(() => {});
+    if (vista === "todos") {
+      insumos
+        .setFilters({ activo: undefined, tipoInsumo: undefined })
+        .catch(() => {});
+    } else if (vista === "toners") {
+      insumos
+        .setFilters({ activo: undefined, tipoInsumo: "TONER_CARTUCHO" })
+        .catch(() => {});
+    } else {
+      insumos
+        .setFilters({ activo: true, tipoInsumo: undefined })
+        .catch(() => {});
+    }
   }
 
   async function handleActivar(id) {
@@ -552,7 +575,7 @@ export function Component() {
 
       <SectionCard
         title="Listado de insumos"
-        subtitle={`${insumos.data.length} registros`}
+        subtitle={`${insumos.pagination?.total ?? insumos.data.length} registros`}
       >
         <DataTable
           rows={insumos.data}
@@ -679,6 +702,12 @@ export function Component() {
             },
           ]}
         />
+        <Pagination
+          pagination={insumos.pagination}
+          onPageChange={insumos.setPage}
+          onLimitChange={insumos.setLimit}
+          loading={insumos.loading}
+        />
       </SectionCard>
 
       {selectedInsumo && (
@@ -780,6 +809,12 @@ export function Component() {
                     ),
                 },
               ]}
+            />
+            <Pagination
+              size="small"
+              pagination={compatibilidades.pagination}
+              onPageChange={compatibilidades.setPage}
+              loading={compatibilidades.loading}
             />
           </div>
         </SectionCard>

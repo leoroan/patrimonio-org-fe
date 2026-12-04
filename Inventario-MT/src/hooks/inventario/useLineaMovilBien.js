@@ -5,8 +5,8 @@ import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 
 export function useLineaMovilBien(options = {}) {
   const crud = useCrud(lineaMovilBienService, {
-    fetchMethod: "getActivas",
     ...options,
+    initialParams: { activo: true, ...options.initialParams },
   });
   const extras = useResourceExtras(lineaMovilBienService, crud);
   const { fetchListWith } = crud;

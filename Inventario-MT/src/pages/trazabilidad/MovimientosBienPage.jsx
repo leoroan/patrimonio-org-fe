@@ -25,6 +25,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import { showSuccess, showError } from "../../utils/alerts";
 
@@ -67,10 +68,22 @@ function getUbicacionDisplayName(ubic, fallbackId) {
 
 export function Component() {
   const { can } = useAuth();
-  const movimientos = useMovimientoBien({ autoFetch: true });
-  const bienes = useBien({ autoFetch: true });
-  const empleados = useEmpleado({ autoFetch: true });
-  const ubicaciones = useUbicacion({ autoFetch: true });
+  const movimientos = useMovimientoBien({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const bienes = useBien({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const [filtroBienId, setFiltroBienId] = useState("");
   const [filtroRemitoId, setFiltroRemitoId] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
@@ -152,7 +165,10 @@ export function Component() {
             onSubmit={(e) => {
               e.preventDefault();
               if (filtroBienId.trim()) {
-                movimientos.fetchPorBien(filtroBienId.trim()).catch(() => {});
+                movimientos.setFilters({
+                  bienId: filtroBienId.trim(),
+                  remitoId: undefined,
+                });
               }
             }}
             className="flex gap-2"
@@ -176,9 +192,10 @@ export function Component() {
             onSubmit={(e) => {
               e.preventDefault();
               if (filtroRemitoId.trim()) {
-                movimientos
-                  .fetchPorRemito(filtroRemitoId.trim())
-                  .catch(() => {});
+                movimientos.setFilters({
+                  remitoId: filtroRemitoId.trim(),
+                  bienId: undefined,
+                });
               }
             }}
             className="flex gap-2"
@@ -199,7 +216,11 @@ export function Component() {
 
           <button
             type="button"
-            onClick={() => movimientos.fetchAll().catch(() => {})}
+            onClick={() => {
+              setFiltroBienId("");
+              setFiltroRemitoId("");
+              movimientos.setFilters({ bienId: undefined, remitoId: undefined });
+            }}
             className="h-9 rounded border border-outline bg-surface px-3 text-xs"
           >
             Ver todos
@@ -410,6 +431,12 @@ export function Component() {
             },
           ]}
           rows={movimientos.data}
+        />
+        <Pagination
+          pagination={movimientos.pagination}
+          onPageChange={movimientos.setPage}
+          onLimitChange={movimientos.setLimit}
+          loading={movimientos.loading}
         />
       </SectionCard>
     </div>

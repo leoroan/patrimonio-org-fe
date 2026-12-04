@@ -22,6 +22,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -41,12 +42,34 @@ const INITIAL_FORM = {
 
 export function Component() {
   const { can } = useAuth();
-  const direcciones = useDireccion({ autoFetch: true });
-  const empresas = useEmpresa({ autoFetch: true });
-  const edificios = useEdificio({ autoFetch: false });
-  const ubicaciones = useUbicacion({ autoFetch: false });
-  const empleados = useEmpleado({ autoFetch: false });
-  const bienes = useBien({ autoFetch: false });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { activo: true, page: 1, limit: 10 },
+  });
+  const direccionesCatalogo = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const empresas = useEmpresa({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const edificios = useEdificio({
+    autoFetch: false,
+    initialParams: { noPagination: true },
+  });
+  const ubicaciones = useUbicacion({
+    autoFetch: false,
+    initialParams: { noPagination: true },
+  });
+  const empleados = useEmpleado({
+    autoFetch: false,
+    initialParams: { noPagination: true },
+  });
+  const bienes = useBien({
+    autoFetch: false,
+    initialParams: { noPagination: true },
+  });
 
   const [catalogsLoaded, setCatalogsLoaded] = useState(false);
   const [catalogsLoading, setCatalogsLoading] = useState(false);
@@ -61,11 +84,11 @@ export function Component() {
 
   const direccionMap = useMemo(() => {
     const map = new Map();
-    for (const dir of direcciones.data) {
+    for (const dir of direccionesCatalogo.data) {
       map.set(String(getEntityId(dir)), dir);
     }
     return map;
-  }, [direcciones.data]);
+  }, [direccionesCatalogo.data]);
 
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -169,10 +192,10 @@ export function Component() {
     if (!catalogsLoaded && !catalogsLoading) {
       setCatalogsLoading(true);
       Promise.allSettled([
-        edificios.fetchAll({}, { silent: true }),
-        ubicaciones.fetchAll({}, { silent: true }),
-        empleados.fetchAll({}, { silent: true }),
-        bienes.fetchAll({}, { silent: true }),
+        edificios.fetchAll({ noPagination: true }, { silent: true }),
+        ubicaciones.fetchAll({ noPagination: true }, { silent: true }),
+        empleados.fetchAll({ noPagination: true }, { silent: true }),
+        bienes.fetchAll({ noPagination: true }, { silent: true }),
       ]).finally(() => {
         setCatalogsLoaded(true);
         setCatalogsLoading(false);
@@ -247,15 +270,27 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() => direcciones.fetchAll().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                direcciones.setFilters({ activo: undefined }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                direcciones.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Todas
             </button>
             <button
               type="button"
-              onClick={() => direcciones.fetchActivas().catch(() => {})}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              onClick={() =>
+                direcciones.setFilters({ activo: true }).catch(() => {})
+              }
+              className={`rounded border px-3 py-1.5 text-xs ${
+                direcciones.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
             >
               Solo activas
             </button>
@@ -326,7 +361,7 @@ export function Component() {
               className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
             >
               <option value="">Sin padre (raíz)</option>
-              {direcciones.data.map((dir) => {
+              {direccionesCatalogo.data.map((dir) => {
                 const dId = getEntityId(dir);
                 return (
                   <option key={dId} value={dId}>
@@ -509,6 +544,12 @@ export function Component() {
             );
           }}
         />
+        <Pagination
+          pagination={direcciones.pagination}
+          onPageChange={direcciones.setPage}
+          onLimitChange={direcciones.setLimit}
+          loading={direcciones.loading}
+        />
       </SectionCard>
 
       {selectedRow && (
@@ -555,7 +596,8 @@ export function Component() {
                       setSubNombre("");
                       await Promise.all([
                         direcciones.fetchEstructura(selectedId),
-                        direcciones.fetchAll({}, { silent: true }),
+                        direcciones.refreshList({ force: true }),
+                        direccionesCatalogo.refreshList({ force: true }),
                       ]);
                       showSuccess("Subdirección creada");
                     } catch (err) {

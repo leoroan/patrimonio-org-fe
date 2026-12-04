@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 import {
   confirmAction,
@@ -25,9 +26,22 @@ import {
 
 export function Component() {
   const { can } = useAuth();
-  const roles = useRol({ autoFetch: true });
-  const permisos = usePermiso({ autoFetch: true });
-  const rolPermisos = useRolPermiso({ autoFetch: true });
+  const roles = useRol({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const permisos = usePermiso({
+    autoFetch: true,
+    initialParams: { page: 1, limit: 10 },
+  });
+  const permisosCatalogo = usePermiso({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const rolPermisos = useRolPermiso({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
 
   const [rolForm, setRolForm] = useState({ nombre: "", descripcion: "" });
   const [permForm, setPermForm] = useState({
@@ -71,15 +85,23 @@ export function Component() {
             <>
               <button
                 type="button"
-                onClick={() => roles.fetchAll().catch(() => {})}
-                className="rounded border border-outline px-2 py-1 text-xs"
+                onClick={() => roles.setFilters({ activo: undefined })}
+                className={`rounded border px-2 py-1 text-xs ${
+                  roles.params.activo === undefined
+                    ? "border-primary bg-primary-container font-semibold text-primary"
+                    : "border-outline bg-surface"
+                }`}
               >
                 Todos
               </button>
               <button
                 type="button"
-                onClick={() => roles.fetchActivos().catch(() => {})}
-                className="rounded border border-outline px-2 py-1 text-xs"
+                onClick={() => roles.setFilters({ activo: true })}
+                className={`rounded border px-2 py-1 text-xs ${
+                  roles.params.activo === true
+                    ? "border-primary bg-primary-container font-semibold text-primary"
+                    : "border-outline bg-surface"
+                }`}
               >
                 Activos
               </button>
@@ -253,6 +275,13 @@ export function Component() {
               );
             }}
           />
+          <Pagination
+            size="small"
+            pagination={roles.pagination}
+            onPageChange={roles.setPage}
+            onLimitChange={roles.setLimit}
+            loading={roles.loading}
+          />
         </SectionCard>
 
         <SectionCard title="Catálogo de permisos">
@@ -338,7 +367,7 @@ export function Component() {
                     .fetchPorAccion(accionFiltro.trim().toLowerCase())
                     .catch(() => {});
                 } else {
-                  permisos.fetchAll().catch(() => {});
+                  permisos.setFilters({ accion: undefined });
                 }
               }}
               className="rounded border border-outline px-2.5 py-1 text-xs"
@@ -372,6 +401,13 @@ export function Component() {
                 Dependencias
               </button>
             )}
+          />
+          <Pagination
+            size="small"
+            pagination={permisos.pagination}
+            onPageChange={permisos.setPage}
+            onLimitChange={permisos.setLimit}
+            loading={permisos.loading}
           />
         </SectionCard>
       </div>
@@ -421,7 +457,7 @@ export function Component() {
               required
             >
               <option value="">Seleccionar permiso *</option>
-              {permisos.data.map((p) => {
+              {permisosCatalogo.data.map((p) => {
                 const pId = getEntityId(p);
                 return (
                   <option key={pId} value={pId}>
@@ -446,7 +482,7 @@ export function Component() {
                 key: "accion",
                 label: "Acción",
                 render: (r) => {
-                  const found = permisos.data.find(
+                  const found = permisosCatalogo.data.find(
                     (p) => String(getEntityId(p)) === String(r.permisoId),
                   );
                   return found?.accion || found?.nombre || "—";
