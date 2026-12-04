@@ -19,16 +19,20 @@ async function logoutAction() {
   return redirect("/login");
 }
 
-// El loader raíz hidrata la sesión; una API caída no debe impedir el acceso a páginas públicas.
+// El loader raíz hidrata la sesión; una API caída o un 403 en perfil no debe trabar la aplicación.
 async function rootLoader() {
   try {
     return await authService.getSession();
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 0 || error.status === 403 || error.status >= 500)
+    ) {
       return {
         user: null,
         permissions: [],
-        sessionUnavailable: true,
+        sessionUnavailable: error.status !== 403,
+        sessionForbidden: error.status === 403,
       };
     }
     throw error;
@@ -37,7 +41,15 @@ async function rootLoader() {
 
 // Protege todas las rutas privadas: exige sesión y verifica el permiso declarado en handle.permiso.
 async function protectedLoader({ request }) {
-  const session = await authService.getSession();
+  let session;
+  try {
+    session = await authService.getSession();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) {
+      throw redirect("/403");
+    }
+    throw error;
+  }
   const url = new URL(request.url);
   if (!session) {
     const returnTo = `${url.pathname}${url.search}`;

@@ -50,10 +50,10 @@ export async function loader() {
   try {
     session = await authService.getSession();
   } catch (error) {
-    // El formulario sigue disponible cuando el backend cae; el action informará si no puede autenticar.
+    // El formulario sigue disponible cuando el backend cae o el perfil devuelve 403.
     if (
       error instanceof ApiError &&
-      (error.status === 0 || error.status >= 500)
+      (error.status === 0 || error.status === 403 || error.status >= 500)
     ) {
       return null;
     }
@@ -84,6 +84,12 @@ export async function action({ request }) {
       : "/";
     return redirect(destination);
   } catch (error) {
+    if (error instanceof ApiError && error.status === 429) {
+      return {
+        error:
+          "Demasiados intentos de inicio de sesión. Por seguridad, esperá unos minutos antes de volver a intentarlo.",
+      };
+    }
     const message =
       error instanceof ApiError
         ? error.message

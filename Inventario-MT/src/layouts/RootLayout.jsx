@@ -1,6 +1,7 @@
 // Marco común de la SPA: menú lateral fijo, barra superior, área de trabajo y pie de página.
 import { useEffect, useState } from "react";
 import {
+  Form,
   Outlet,
   useLocation,
   useNavigation,
@@ -54,7 +55,39 @@ export default function RootLayout() {
           </p>
         )}
         <main className="flex-1 overflow-y-auto bg-background px-4 py-6 md:px-8">
-          <Outlet />
+          {session?.sessionForbidden ? (
+            <section
+              className="mx-auto my-12 max-w-md rounded-xl border border-outline-variant bg-surface p-6 text-center shadow-sm"
+              role="alert"
+            >
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-error/10 text-error">
+                <i
+                  className="bi bi-shield-exclamation text-xl"
+                  aria-hidden="true"
+                />
+              </div>
+              <h1 className="text-xl font-semibold text-on-surface">
+                Tu cuenta no tiene permisos asignados
+              </h1>
+              <p className="mt-2 text-sm text-on-surface-variant">
+                Iniciaste sesión correctamente, pero todavía no tenés un rol o
+                permisos habilitados para operar en el sistema. Contactá a un
+                administrador para solicitar acceso o cerrá sesión para ingresar
+                con otra cuenta.
+              </p>
+              <Form method="post" action="/logout" className="mt-6">
+                <button
+                  type="submit"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  <i className="bi bi-box-arrow-right text-sm" aria-hidden="true" />
+                  <span>Cerrar sesión</span>
+                </button>
+              </Form>
+            </section>
+          ) : (
+            <Outlet />
+          )}
         </main>
         <Footer />
       </div>

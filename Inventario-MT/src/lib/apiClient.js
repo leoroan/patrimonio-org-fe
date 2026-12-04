@@ -188,6 +188,13 @@ export async function request(
   }
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new ApiError(
+        429,
+        "Demasiados intentos en poco tiempo. Por seguridad, esperá unos minutos y volvé a intentarlo.",
+        rawData,
+      );
+    }
     const message =
       findErrorMessage(rawData) ||
       response.statusText ||
