@@ -1,11 +1,10 @@
-// Administración de roles, catálogo de permisos y matriz N:N RolPermiso.
-import { useMemo, useState } from "react";
+// Administración de roles y matriz N:N de permisos por rol (RolPermiso).
+import { useEffect, useMemo, useState } from "react";
 import { usePermiso, useRol, useRolPermiso } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
-  formatBooleanFlag,
   formatEstadoActivo,
   getEntityId,
 } from "@/lib/formatters";
@@ -15,7 +14,6 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
-import JsonPreview from "@/components/base/JsonPreview";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
@@ -25,13 +23,67 @@ import {
   showSuccess,
 } from "../../utils/alerts";
 
+const ACCION_LABELS = {
+  [ACCIONES.VER]: "Ver",
+  [ACCIONES.CREAR]: "Crear",
+  [ACCIONES.EDITAR]: "Editar",
+  [ACCIONES.BORRAR]: "Borrar",
+};
+
+const RECURSO_LABELS = {
+  [RECURSOS.ADSCRIPCION_EMPLEADO]: "Adscripción de empleado",
+  [RECURSOS.ASIGNACION]: "Asignación",
+  [RECURSOS.AUDITORIA]: "Auditoría",
+  [RECURSOS.AUTORIZACION_USO]: "Autorización de uso",
+  [RECURSOS.BIEN]: "Bien",
+  [RECURSOS.CATEGORIA_BIEN]: "Categoría de bien",
+  [RECURSOS.COMPATIBILIDAD_MODELO_INSUMO]: "Compatibilidad modelo-insumo",
+  [RECURSOS.COMPONENTE_BIEN]: "Componente de bien",
+  [RECURSOS.DEPOSITO]: "Depósito",
+  [RECURSOS.DIRECCION]: "Dirección",
+  [RECURSOS.EDIFICIO]: "Edificio",
+  [RECURSOS.EMPLEADO]: "Empleado",
+  [RECURSOS.EMPRESA]: "Empresa",
+  [RECURSOS.INSUMO]: "Insumo",
+  [RECURSOS.LINEA_MOVIL_BIEN]: "Línea móvil de bien",
+  [RECURSOS.LOG]: "Log",
+  [RECURSOS.MARCA]: "Marca",
+  [RECURSOS.MODELO]: "Modelo",
+  [RECURSOS.MOVIMIENTO_BIEN]: "Movimiento de bien",
+  [RECURSOS.MOVIMIENTO_INSUMO]: "Movimiento de insumo",
+  [RECURSOS.OFICINA]: "Oficina",
+  [RECURSOS.ORDEN_COMPRA]: "Orden de compra",
+  [RECURSOS.PERMISO]: "Permiso",
+  [RECURSOS.PROVEEDOR]: "Proveedor",
+  [RECURSOS.REMITO]: "Remito",
+  [RECURSOS.REMITO_DETALLE]: "Detalle de remito",
+  [RECURSOS.REMITO_INSUMO]: "Remito de insumo",
+  [RECURSOS.REMITO_INSUMO_DETALLE]: "Detalle de remito de insumo",
+  [RECURSOS.REPARACION_BIEN]: "Reparación de bien",
+  [RECURSOS.RESPONSABILIDAD_OFICINA]: "Responsabilidad de oficina",
+  [RECURSOS.ROL]: "Rol",
+  [RECURSOS.ROL_PERMISO]: "Rol-Permiso",
+  [RECURSOS.STOCK_INSUMO]: "Stock de insumo",
+  [RECURSOS.UBICACION]: "Ubicación",
+  [RECURSOS.USUARIO]: "Usuario",
+  [RECURSOS.USUARIO_ROL]: "Usuario-Rol",
+};
+
+function parsePermisoParts(accionStr = "") {
+  const parts = String(accionStr).trim().toLowerCase().split(/\s+/);
+  const verb = parts[0] || "";
+  const resource = parts.slice(1).join(" ") || "";
+  return {
+    verb,
+    verbLabel: ACCION_LABELS[verb] || verb || "—",
+    resource,
+    resourceLabel: RECURSO_LABELS[resource] || resource || "—",
+  };
+}
+
 export function Component() {
   const { can } = useAuth();
   const roles = useRol({
-    autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
-  });
-  const permisos = usePermiso({
     autoFetch: true,
     initialParams: { page: 1, limit: 10 },
   });
@@ -44,87 +96,342 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  // Formulario de alta de rol
   const [rolForm, setRolForm] = useState({ nombre: "", descripcion: "" });
-  const [permForm, setPermForm] = useState({
-    nombre: "",
-    accion: "",
-    descripcion: "",
-    puedeVer: true,
-  });
-  const [accionFiltro, setAccionFiltro] = useState("");
+
+  // Matriz de permisos del rol seleccionado
   const [selectedRol, setSelectedRol] = useState(null);
-  const [permisoAsignarId, setPermisoAsignarId] = useState("");
+  const [matrizTab, setMatrizTab] = useState("asignados"); // "asignados" | "disponibles" | "todos"
+  const [matrizRecurso, setMatrizRecurso] = useState("");
+  const [matrizSearch, setMatrizSearch] = useState("");
+  const [matrizPage, setMatrizPage] = useState(1);
+  const [matrizLimit, setMatrizLimit] = useState(10);
+
+  // Edición inline de descripción de permiso
+  const [editingPermisoId, setEditingPermisoId] = useState(null);
+  const [editingDescripcion, setEditingDescripcion] = useState("");
 
   const selRolId = getEntityId(selectedRol);
-  const permisosDelRol = rolPermisos.data.filter(
-    (rp) => String(rp.rolId) === String(selRolId),
+
+  // Resetear paginación al cambiar de rol, pestaña o filtros
+  useEffect(() => {
+    setMatrizPage(1);
+  }, [selRolId, matrizTab, matrizRecurso, matrizSearch, matrizLimit]);
+
+  // Vínculos RolPermiso del rol seleccionado (mapa permisoId -> registro RolPermiso)
+  const rolPermisoByPermisoId = useMemo(() => {
+    const map = new Map();
+    if (!selRolId) return map;
+    for (const rp of rolPermisos.data) {
+      if (String(rp.rolId) === String(selRolId)) {
+        map.set(String(rp.permisoId), rp);
+      }
+    }
+    return map;
+  }, [rolPermisos.data, selRolId]);
+
+  // Catálogo enriquecido con estado de asignación para el rol actual
+  const allPermisosEnriched = useMemo(() => {
+    return permisosCatalogo.data
+      .map((p) => {
+        const pId = String(getEntityId(p));
+        const accion = p.accion || p.nombre || `Permiso #${pId}`;
+        const parts = parsePermisoParts(accion);
+        const rolPermisoRow = rolPermisoByPermisoId.get(pId) || null;
+        return {
+          ...p,
+          _permisoId: pId,
+          _accion: accion,
+          _verbo: parts.verb,
+          _verboLabel: parts.verbLabel,
+          _recurso: parts.resource,
+          _recursoLabel: parts.resourceLabel,
+          _asignado: Boolean(rolPermisoRow),
+          _rolPermisoRow: rolPermisoRow,
+        };
+      })
+      .sort((a, b) => {
+        const byRec = a._recursoLabel.localeCompare(b._recursoLabel, "es");
+        if (byRec !== 0) return byRec;
+        return a._accion.localeCompare(b._accion, "es");
+      });
+  }, [permisosCatalogo.data, rolPermisoByPermisoId]);
+
+  // Opciones dinámicas de recursos presentes en el catálogo
+  const recursoFilterOptions = useMemo(() => {
+    const seen = new Map();
+    for (const item of allPermisosEnriched) {
+      if (item._recurso && !seen.has(item._recurso)) {
+        seen.set(item._recurso, {
+          value: item._recurso,
+          label: item._recursoLabel,
+          sublabel: item._recurso,
+        });
+      }
+    }
+    return [...seen.values()].sort((a, b) =>
+      a.label.localeCompare(b.label, "es"),
+    );
+  }, [allPermisosEnriched]);
+
+  const totalAsignados = useMemo(
+    () => allPermisosEnriched.filter((p) => p._asignado).length,
+    [allPermisosEnriched],
+  );
+  const totalDisponibles = allPermisosEnriched.length - totalAsignados;
+
+  // Filas filtradas por pestaña, recurso y búsqueda de texto
+  const matrizFilteredRows = useMemo(() => {
+    const q = matrizSearch.trim().toLowerCase();
+    return allPermisosEnriched.filter((row) => {
+      if (matrizTab === "asignados" && !row._asignado) return false;
+      if (matrizTab === "disponibles" && row._asignado) return false;
+      if (matrizRecurso && row._recurso !== matrizRecurso) return false;
+      if (q) {
+        return (
+          row._accion.toLowerCase().includes(q) ||
+          row._recursoLabel.toLowerCase().includes(q) ||
+          row._verboLabel.toLowerCase().includes(q) ||
+          String(row.descripcion || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [allPermisosEnriched, matrizTab, matrizRecurso, matrizSearch]);
+
+  const matrizTotal = matrizFilteredRows.length;
+  const matrizPages = Math.max(1, Math.ceil(matrizTotal / matrizLimit));
+  const safeMatrizPage = Math.min(matrizPage, matrizPages);
+
+  const matrizPaginatedRows = useMemo(() => {
+    const start = (safeMatrizPage - 1) * matrizLimit;
+    return matrizFilteredRows.slice(start, start + matrizLimit);
+  }, [matrizFilteredRows, safeMatrizPage, matrizLimit]);
+
+  const matrizPagination = useMemo(
+    () => ({
+      total: matrizTotal,
+      pages: matrizPages,
+      current: safeMatrizPage,
+      limit: matrizLimit,
+    }),
+    [matrizTotal, matrizPages, safeMatrizPage, matrizLimit],
   );
 
-  const permisosOptions = useMemo(
-    () =>
-      permisosCatalogo.data.map((p) => {
-        const pId = getEntityId(p);
-        return {
-          value: String(pId),
-          label: p.accion || p.nombre || `Permiso #${pId}`,
-          sublabel: `#${pId}`,
-        };
-      }),
-    [permisosCatalogo.data],
-  );
+  async function handleVincularPermiso(permisoIdToLink) {
+    if (!selRolId || !permisoIdToLink) return;
+    try {
+      await rolPermisos.create({
+        rolId: Number(selRolId) || selRolId,
+        permisoId: Number(permisoIdToLink) || permisoIdToLink,
+      });
+      showSuccess("Permiso asignado al rol");
+    } catch (err) {
+      showError("Error al asignar permiso", extractErrorMessage(err));
+    }
+  }
+
+  async function handleRevocarPermiso(row) {
+    if (!row?._rolPermisoRow) return;
+    const ok = await confirmAction({
+      title: "¿Revocar permiso?",
+      text: `Se quitará "${row._accion}" del rol "${selectedRol?.nombre}".`,
+      confirmText: "Sí, revocar",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await rolPermisos.remove(getEntityId(row._rolPermisoRow));
+      showSuccess("Permiso revocado");
+    } catch (err) {
+      showError("Error al revocar permiso", extractErrorMessage(err));
+    }
+  }
+
+  const canCreateRolPermiso = can(permiso(ACCIONES.CREAR, RECURSOS.ROL_PERMISO));
+  const canDeleteRolPermiso = can(permiso(ACCIONES.BORRAR, RECURSOS.ROL_PERMISO));
+  const canEditPermiso = can(permiso(ACCIONES.EDITAR, RECURSOS.PERMISO));
+
+  async function handleSaveDescripcion(permisoId) {
+    try {
+      await permisosCatalogo.update(permisoId, {
+        descripcion: editingDescripcion.trim(),
+      });
+      setEditingPermisoId(null);
+      setEditingDescripcion("");
+      showSuccess("Descripción actualizada");
+    } catch (err) {
+      showError("Error al actualizar descripción", extractErrorMessage(err));
+    }
+  }
+
+  const matrizColumns = [
+    {
+      key: "recurso",
+      label: "Recurso",
+      render: (r) => <span className="font-medium">{r._recursoLabel}</span>,
+    },
+    {
+      key: "verbo",
+      label: "Acción",
+      render: (r) => (
+        <span className="inline-flex rounded border border-outline-variant bg-surface-container-low px-2 py-0.5 text-[11px] font-medium">
+          {r._verboLabel}
+        </span>
+      ),
+    },
+    {
+      key: "accion",
+      label: "Permiso",
+      render: (r) => (
+        <code className="rounded bg-surface-container-low px-1.5 py-0.5 font-mono text-xs">
+          {r._accion}
+        </code>
+      ),
+    },
+    {
+      key: "descripcion",
+      label: "Descripción",
+      render: (r) => {
+        const isEditing = editingPermisoId === r._permisoId;
+        if (isEditing) {
+          return (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={editingDescripcion}
+                onChange={(e) => setEditingDescripcion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSaveDescripcion(r._permisoId);
+                  } else if (e.key === "Escape") {
+                    setEditingPermisoId(null);
+                    setEditingDescripcion("");
+                  }
+                }}
+                placeholder="Descripción del permiso..."
+                autoFocus
+                className="h-7 min-w-[200px] flex-1 rounded border border-primary bg-surface px-2 text-xs"
+              />
+              <button
+                type="button"
+                disabled={permisosCatalogo.mutating}
+                onClick={() => handleSaveDescripcion(r._permisoId)}
+                className="rounded bg-primary px-2 py-1 text-[11px] font-semibold text-on-primary disabled:opacity-50"
+              >
+                Guardar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingPermisoId(null);
+                  setEditingDescripcion("");
+                }}
+                className="rounded border border-outline px-2 py-1 text-[11px]"
+              >
+                Cancelar
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-on-surface-variant">
+              {r.descripcion || "—"}
+            </span>
+            {canEditPermiso && (
+              <button
+                type="button"
+                title="Editar descripción"
+                onClick={() => {
+                  setEditingPermisoId(r._permisoId);
+                  setEditingDescripcion(r.descripcion || "");
+                }}
+                className="shrink-0 rounded border border-outline-variant px-1.5 py-0.5 text-[11px] text-on-surface-variant hover:border-primary hover:text-primary"
+              >
+                Editar
+              </button>
+            )}
+          </div>
+        );
+      },
+    },
+    ...(matrizTab === "todos"
+      ? [
+          {
+            key: "estado",
+            label: "Estado",
+            render: (r) =>
+              r._asignado ? (
+                <span className="inline-flex rounded-full bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  Asignado
+                </span>
+              ) : (
+                <span className="inline-flex rounded-full border border-outline-variant px-2 py-0.5 text-[11px] text-on-surface-variant">
+                  Disponible
+                </span>
+              ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         subdomain="Acceso y auditoría"
-        title="Roles, permisos y matriz de autorización"
-        description="Gestión de perfiles de acceso (Rol), acciones atómicas en minúsculas (Permiso) y vinculación N:N (RolPermiso sin operación update)."
+        title="Roles y permisos"
+        description="Administrá los roles del sistema y gestioná qué permisos tiene asignado cada uno."
         backTo="/panel"
         backLabel="Panel de dominio"
       />
 
       <ErrorMessage
         message={extractErrorMessage(
-          roles.error || permisos.error || rolPermisos.error,
+          roles.error || permisosCatalogo.error || rolPermisos.error,
         )}
       />
-      {(roles.loading || permisos.loading) && (
+      {(roles.loading || permisosCatalogo.loading) && (
         <LoadingSpinner label="Actualizando roles y permisos..." />
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <SectionCard
-          title="Roles del sistema"
-          actions={
-            <>
-              <button
-                type="button"
-                onClick={() => roles.setFilters({ activo: undefined })}
-                className={`rounded border px-2 py-1 text-xs ${
-                  roles.params.activo === undefined
-                    ? "border-primary bg-primary-container font-semibold text-primary"
-                    : "border-outline bg-surface"
-                }`}
-              >
-                Todos
-              </button>
-              <button
-                type="button"
-                onClick={() => roles.setFilters({ activo: true })}
-                className={`rounded border px-2 py-1 text-xs ${
-                  roles.params.activo === true
-                    ? "border-primary bg-primary-container font-semibold text-primary"
-                    : "border-outline bg-surface"
-                }`}
-              >
-                Activos
-              </button>
-            </>
-          }
-        >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.ROL)) && (
-            <form
-              onSubmit={(e) => {
+      {/* ROLES DEL SISTEMA */}
+      <SectionCard
+        title="Roles del sistema"
+        subtitle="Seleccioná un rol en la tabla para administrar sus permisos"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => roles.setFilters({ activo: undefined })}
+              className={`rounded border px-2 py-1 text-xs ${
+                roles.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              onClick={() => roles.setFilters({ activo: true })}
+              className={`rounded border px-2 py-1 text-xs ${
+                roles.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
+            >
+              Activos
+            </button>
+          </>
+        }
+      >
+        {can(permiso(ACCIONES.CREAR, RECURSOS.ROL)) && (
+          <form
+            onSubmit={(e) => {
               e.preventDefault();
               roles
                 .create({
@@ -168,268 +475,151 @@ export function Component() {
               Crear rol
             </button>
           </form>
-          )}
+        )}
 
-          <DataTable
-            columns={[
-              { key: "nombre", label: "Rol" },
-              { key: "estado", label: "Estado", render: formatEstadoActivo },
-            ]}
-            rows={roles.data}
-            renderActions={(r) => {
-              const rId = getEntityId(r);
-              return (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRol(r);
-                      roles.fetchDependencias(rId).catch(() => {});
-                    }}
-                    className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                  >
-                    Permisos
-                  </button>
-                  {can(permiso(ACCIONES.EDITAR, RECURSOS.ROL)) && (
-                    <>
-                      {r.activo !== false ? (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await confirmAction({
-                              title: "¿Desactivar rol?",
-                              text: `Se desactivará el rol "${r.nombre}".`,
-                              confirmText: "Sí, desactivar",
-                              icon: "warning",
-                              danger: true,
-                            });
-                            if (!ok) return;
-                            try {
-                              await roles.desactivar(rId);
-                              showSuccess("Rol desactivado");
-                            } catch (err) {
-                              showError(
-                                "Error al desactivar rol",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          }}
-                          className="rounded border border-outline px-2 py-1 text-xs"
-                        >
-                          Desactivar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await confirmAction({
-                              title: "¿Activar rol?",
-                              text: `Se activará el rol "${r.nombre}".`,
-                              confirmText: "Sí, activar",
-                            });
-                            if (!ok) return;
-                            try {
-                              await roles.activar(rId);
-                              showSuccess("Rol activado");
-                            } catch (err) {
-                              showError(
-                                "Error al activar rol",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          }}
-                          className="rounded border border-outline px-2 py-1 text-xs"
-                        >
-                          Activar
-                        </button>
-                      )}
+        <DataTable
+          columns={[
+            { key: "nombre", label: "Rol" },
+            {
+              key: "descripcion",
+              label: "Descripción",
+              render: (r) => r.descripcion || "—",
+            },
+            { key: "estado", label: "Estado", render: formatEstadoActivo },
+          ]}
+          rows={roles.data}
+          renderActions={(r) => {
+            const rId = getEntityId(r);
+            const isSelected = String(rId) === String(selRolId);
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRol(r);
+                  }}
+                  className={`rounded border px-2 py-1 text-xs ${
+                    isSelected
+                      ? "border-primary bg-primary font-semibold text-on-primary"
+                      : "border-primary text-primary hover:bg-primary-container"
+                  }`}
+                >
+                  {isSelected ? "Viendo permisos" : "Permisos"}
+                </button>
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.ROL)) && (
+                  <>
+                    {r.activo !== false ? (
                       <button
                         type="button"
                         onClick={async () => {
-                          const ok = await confirmRestore(`el rol "${r.nombre}"`);
+                          const ok = await confirmAction({
+                            title: "¿Desactivar rol?",
+                            text: `Se desactivará el rol "${r.nombre}".`,
+                            confirmText: "Sí, desactivar",
+                            icon: "warning",
+                            danger: true,
+                          });
                           if (!ok) return;
                           try {
-                            await roles.restaurar(rId);
-                            showSuccess("Rol restaurado");
+                            await roles.desactivar(rId);
+                            showSuccess("Rol desactivado");
                           } catch (err) {
                             showError(
-                              "Error al restaurar rol",
+                              "Error al desactivar rol",
                               extractErrorMessage(err),
                             );
                           }
                         }}
                         className="rounded border border-outline px-2 py-1 text-xs"
                       >
-                        Restaurar
+                        Desactivar
                       </button>
-                    </>
-                  )}
-                  {can(permiso(ACCIONES.BORRAR, RECURSOS.ROL)) && (
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: "¿Activar rol?",
+                            text: `Se activará el rol "${r.nombre}".`,
+                            confirmText: "Sí, activar",
+                          });
+                          if (!ok) return;
+                          try {
+                            await roles.activar(rId);
+                            showSuccess("Rol activado");
+                          } catch (err) {
+                            showError(
+                              "Error al activar rol",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        }}
+                        className="rounded border border-outline px-2 py-1 text-xs"
+                      >
+                        Activar
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={async () => {
-                        const ok = await confirmDelete(`el rol "${r.nombre}"`);
+                        const ok = await confirmRestore(`el rol "${r.nombre}"`);
                         if (!ok) return;
                         try {
-                          await roles.remove(rId);
-                          showSuccess("Rol eliminado");
+                          await roles.restaurar(rId);
+                          showSuccess("Rol restaurado");
                         } catch (err) {
                           showError(
-                            "Error al eliminar rol",
+                            "Error al restaurar rol",
                             extractErrorMessage(err),
                           );
                         }
                       }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
+                      className="rounded border border-outline px-2 py-1 text-xs"
                     >
-                      Eliminar
+                      Restaurar
                     </button>
-                  )}
-                </>
-              );
-            }}
-          />
-          <Pagination
-            size="small"
-            pagination={roles.pagination}
-            onPageChange={roles.setPage}
-            onLimitChange={roles.setLimit}
-            loading={roles.loading}
-          />
-        </SectionCard>
+                  </>
+                )}
+                {can(permiso(ACCIONES.BORRAR, RECURSOS.ROL)) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmDelete(`el rol "${r.nombre}"`);
+                      if (!ok) return;
+                      try {
+                        await roles.remove(rId);
+                        if (isSelected) setSelectedRol(null);
+                        showSuccess("Rol eliminado");
+                      } catch (err) {
+                        showError(
+                          "Error al eliminar rol",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    }}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Eliminar
+                  </button>
+                )}
+              </>
+            );
+          }}
+        />
+        <Pagination
+          size="small"
+          pagination={roles.pagination}
+          onPageChange={roles.setPage}
+          onLimitChange={roles.setLimit}
+          loading={roles.loading}
+        />
+      </SectionCard>
 
-        <SectionCard title="Catálogo de permisos">
-          {can(permiso(ACCIONES.CREAR, RECURSOS.PERMISO)) && (
-            <form
-              onSubmit={(e) => {
-              e.preventDefault();
-              permisos
-                .create({
-                  ...(permForm.nombre.trim()
-                    ? { nombre: permForm.nombre.trim() }
-                    : {}),
-                  accion: permForm.accion.trim().toLowerCase(),
-                  ...(permForm.descripcion.trim()
-                    ? { descripcion: permForm.descripcion.trim() }
-                    : {}),
-                  puedeVer: permForm.puedeVer,
-                })
-                .then(() => {
-                  setPermForm({
-                    nombre: "",
-                    accion: "",
-                    descripcion: "",
-                    puedeVer: true,
-                  });
-                  showSuccess("Permiso creado");
-                })
-                .catch((err) =>
-                  showError("Error al crear permiso", extractErrorMessage(err)),
-                );
-            }}
-            className="grid gap-2 md:grid-cols-2"
-          >
-            <input
-              placeholder="Acción en minúsculas (ej. ver bien) *"
-              value={permForm.accion}
-              onChange={(e) =>
-                setPermForm({ ...permForm, accion: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              placeholder="Nombre descriptivo"
-              value={permForm.nombre}
-              onChange={(e) =>
-                setPermForm({ ...permForm, nombre: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={permForm.puedeVer}
-                onChange={(e) =>
-                  setPermForm({ ...permForm, puedeVer: e.target.checked })
-                }
-              />
-              <span>Habilita visualización (puedeVer)</span>
-            </label>
-            <button
-              type="submit"
-              disabled={permisos.mutating}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-            >
-              Crear permiso
-            </button>
-          </form>
-          )}
-
-          <div className="flex gap-2 pt-2">
-            <input
-              placeholder="Buscar por acción (/permiso/accion/:accion)"
-              value={accionFiltro}
-              onChange={(e) => setAccionFiltro(e.target.value)}
-              className="h-8 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (accionFiltro.trim()) {
-                  permisos
-                    .fetchPorAccion(accionFiltro.trim().toLowerCase())
-                    .catch(() => {});
-                } else {
-                  permisos.setFilters({ accion: undefined });
-                }
-              }}
-              className="rounded border border-outline px-2.5 py-1 text-xs"
-            >
-              Consultar
-            </button>
-          </div>
-
-          <DataTable
-            columns={[
-              {
-                key: "accion",
-                label: "Acción",
-                render: (r) => r.accion || r.codigo || "—",
-              },
-              {
-                key: "puedeVer",
-                label: "Puede ver",
-                render: (r) => formatBooleanFlag(r.puedeVer),
-              },
-            ]}
-            rows={permisos.data}
-            renderActions={(r) => (
-              <button
-                type="button"
-                onClick={() =>
-                  permisos.fetchDependencias(getEntityId(r)).catch(() => {})
-                }
-                className="rounded border border-outline px-2 py-1 text-xs"
-              >
-                Dependencias
-              </button>
-            )}
-          />
-          <Pagination
-            size="small"
-            pagination={permisos.pagination}
-            onPageChange={permisos.setPage}
-            onLimitChange={permisos.setLimit}
-            loading={permisos.loading}
-          />
-        </SectionCard>
-      </div>
-
+      {/* MATRIZ DE PERMISOS DEL ROL SELECCIONADO */}
       {selectedRol && (
         <SectionCard
-          title={`Matriz de permisos del rol: ${selectedRol.nombre} (#${selRolId})`}
-          subtitle="Vínculo RolPermiso: alta y revocación directa"
+          title={`Matriz de permisos del rol: ${selectedRol.nombre}`}
+          subtitle={`${totalAsignados} asignado(s) · ${totalDisponibles} disponible(s)`}
           focusKey={selRolId || selectedRol.nombre}
           actions={
             <button
@@ -441,96 +631,108 @@ export function Component() {
             </button>
           }
         >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.ROL_PERMISO)) && (
-            <form
-              onSubmit={(e) => {
-              e.preventDefault();
-              if (!permisoAsignarId) return;
-              rolPermisos
-                .create({
-                  rolId: Number(selRolId) || selRolId,
-                  permisoId: Number(permisoAsignarId) || permisoAsignarId,
-                })
-                .then(() => {
-                  setPermisoAsignarId("");
-                  showSuccess("Permiso vinculado al rol");
-                })
-                .catch((err) =>
-                  showError(
-                    "Error al vincular permiso",
-                    extractErrorMessage(err),
-                  ),
-                );
-            }}
-            className="flex gap-2"
-          >
-            <SearchableSelect
-              value={permisoAsignarId}
-              onChange={(val) => setPermisoAsignarId(val)}
-              options={permisosOptions}
-              placeholder="Seleccionar permiso *"
-              emptyMessage="Sin permisos coincidentes"
-              className="flex-1"
-              required
-            />
-            <button
-              type="submit"
-              disabled={rolPermisos.mutating}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-            >
-              Vincular permiso
-            </button>
-          </form>
-          )}
+          {/* PESTAÑAS + FILTRO POR RECURSO + BUSCADOR */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMatrizTab("asignados")}
+                className={`rounded border px-3 py-1.5 text-xs ${
+                  matrizTab === "asignados"
+                    ? "border-primary bg-primary-container font-semibold text-primary"
+                    : "border-outline bg-surface"
+                }`}
+              >
+                Asignados ({totalAsignados})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMatrizTab("disponibles")}
+                className={`rounded border px-3 py-1.5 text-xs ${
+                  matrizTab === "disponibles"
+                    ? "border-primary bg-primary-container font-semibold text-primary"
+                    : "border-outline bg-surface"
+                }`}
+              >
+                Disponibles ({totalDisponibles})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMatrizTab("todos")}
+                className={`rounded border px-3 py-1.5 text-xs ${
+                  matrizTab === "todos"
+                    ? "border-primary bg-primary-container font-semibold text-primary"
+                    : "border-outline bg-surface"
+                }`}
+              >
+                Todos ({allPermisosEnriched.length})
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchableSelect
+                value={matrizRecurso}
+                onChange={(val) => setMatrizRecurso(val)}
+                options={recursoFilterOptions}
+                placeholder="Filtrar por recurso..."
+                emptyMessage="Sin recursos coincidentes"
+                className="w-56"
+              />
+              <input
+                placeholder="Buscar permiso o acción..."
+                value={matrizSearch}
+                onChange={(e) => setMatrizSearch(e.target.value)}
+                className="h-9 w-52 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              {(matrizRecurso || matrizSearch) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMatrizRecurso("");
+                    setMatrizSearch("");
+                  }}
+                  className="rounded border border-outline px-2.5 py-1.5 text-xs text-on-surface-variant"
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          </div>
 
           <DataTable
-            columns={[
-              {
-                key: "accion",
-                label: "Acción",
-                render: (r) => {
-                  const found = permisosCatalogo.data.find(
-                    (p) => String(getEntityId(p)) === String(r.permisoId),
-                  );
-                  return found?.accion || found?.nombre || "—";
-                },
-              },
-            ]}
-            rows={permisosDelRol}
-            renderActions={(r) =>
-              can(permiso(ACCIONES.BORRAR, RECURSOS.ROL_PERMISO)) ? (
+            columns={matrizColumns}
+            rows={matrizPaginatedRows}
+            renderActions={(r) => {
+              if (r._asignado) {
+                return canDeleteRolPermiso ? (
+                  <button
+                    type="button"
+                    disabled={rolPermisos.mutating}
+                    onClick={() => handleRevocarPermiso(r)}
+                    className="rounded border border-error px-2 py-1 text-xs text-error disabled:opacity-50"
+                  >
+                    Revocar
+                  </button>
+                ) : null;
+              }
+              return canCreateRolPermiso ? (
                 <button
-                type="button"
-                onClick={async () => {
-                  const ok = await confirmAction({
-                    title: "¿Revocar permiso?",
-                    text: "Se quitará este permiso del rol seleccionado.",
-                    confirmText: "Sí, revocar",
-                    icon: "warning",
-                    danger: true,
-                  });
-                  if (!ok) return;
-                  try {
-                    await rolPermisos.remove(getEntityId(r));
-                    showSuccess("Permiso revocado");
-                  } catch (err) {
-                    showError(
-                      "Error al revocar permiso",
-                      extractErrorMessage(err),
-                    );
-                  }
-                }}
-                className="rounded border border-error px-2 py-1 text-xs text-error"
-              >
-                Revocar
-              </button>
-              ) : null
-            }
+                  type="button"
+                  disabled={rolPermisos.mutating}
+                  onClick={() => handleVincularPermiso(r._permisoId)}
+                  className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container disabled:opacity-50"
+                >
+                  Asignar
+                </button>
+              ) : null;
+            }}
           />
 
-          <JsonPreview
-            label="Dependencias del rol seleccionado"
-            data={roles.dependencias}
+          <Pagination
+            pagination={matrizPagination}
+            onPageChange={setMatrizPage}
+            onLimitChange={setMatrizLimit}
+            loading={rolPermisos.loading}
           />
         </SectionCard>
       )}
