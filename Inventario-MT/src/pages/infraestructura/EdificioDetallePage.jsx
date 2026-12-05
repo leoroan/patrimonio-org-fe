@@ -32,6 +32,7 @@ import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import DetailSkeleton from "@/components/base/DetailSkeleton";
 
 export function Component() {
   const { can } = useAuth();
@@ -238,6 +239,10 @@ export function Component() {
 
   const reg = edificio.item;
 
+  if (!reg && !edificio.error) {
+    return <DetailSkeleton cards={2} />;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -318,6 +323,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={ubicacionesEdificio}
+            loading={ubicaciones.loading}
           />
         </SectionCard>
       )}
@@ -403,6 +409,7 @@ export function Component() {
                 { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
               rows={oficinasEdificio}
+              loading={oficinas.loading}
               renderActions={(r) => {
                 const oId = getEntityId(r);
                 return (
@@ -526,6 +533,7 @@ export function Component() {
                   },
                 ]}
                 rows={responsabilidades.data}
+                loading={responsabilidades.loading}
               />
             </SectionCard>
           )}
@@ -597,6 +605,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={depositosEdificio}
+            loading={depositos.loading}
             renderActions={(r) => {
               const dId = getEntityId(r);
               return (

@@ -16,6 +16,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -390,9 +391,16 @@ export function Component() {
               <button
                 type="submit"
                 disabled={remitos.mutating || remitos.loading}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear remito pendiente"}
+                {remitos.mutating && <ButtonSpinner />}
+                <span>
+                  {remitos.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear remito pendiente"}
+                </span>
               </button>
               <button
                 type="button"
@@ -475,6 +483,7 @@ export function Component() {
             },
           ]}
           rows={remitos.data}
+          loading={remitos.loading}
           renderActions={(r) => {
             const rId = getEntityId(r);
             const esPendiente = (r.estado || "PENDIENTE") === "PENDIENTE";

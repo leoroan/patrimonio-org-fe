@@ -49,6 +49,7 @@ import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import DetailSkeleton from "@/components/base/DetailSkeleton";
 import { confirmAction, showSuccess, showError } from "../../utils/alerts";
 
 const ENVELOPE_KEYS = new Set([
@@ -940,6 +941,10 @@ export function Component() {
         movimientos.error,
     );
 
+  if (!reg && !bien.error) {
+    return <DetailSkeleton cards={2} />;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -1649,6 +1654,7 @@ export function Component() {
               },
             ]}
             rows={asignaciones.data}
+            loading={asignaciones.loading}
             renderActions={(r) =>
               !r.fechaHasta && can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
                 <button
@@ -1762,6 +1768,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={autorizacionesBien}
+            loading={autorizaciones.loading}
             renderActions={(r) => {
               const aId = getEntityId(r);
               const estaActiva = r.activo !== false && r.activa !== false && r.vigente !== false;
@@ -1886,6 +1893,7 @@ export function Component() {
                 },
               ]}
               rows={componentesPadre.data}
+              loading={componentesPadre.loading}
               renderActions={(r) =>
                 !(r.fechaDesinstalacion || r.fechaHasta) ? (
                   <button
@@ -1939,6 +1947,7 @@ export function Component() {
                 },
               ]}
               rows={componentesHijo.data}
+              loading={componentesHijo.loading}
             />
           </SectionCard>
         </div>
@@ -2046,6 +2055,7 @@ export function Component() {
               },
             ]}
             rows={reparaciones.data}
+            loading={reparaciones.loading}
             renderActions={(r) => {
               const rId = getEntityId(r);
               return (
@@ -2197,6 +2207,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={lineasBien}
+            loading={lineasMoviles.loading}
             renderActions={(r) => {
               const lId = getEntityId(r);
               return (
@@ -2316,6 +2327,7 @@ export function Component() {
                 },
               ]}
               rows={insumosCompatibles}
+            loading={insumosLoading}
             />
           )}
         </SectionCard>
@@ -2449,6 +2461,7 @@ export function Component() {
               },
             ]}
             rows={movimientos.data}
+            loading={movimientos.loading}
           />
         </SectionCard>
       )}

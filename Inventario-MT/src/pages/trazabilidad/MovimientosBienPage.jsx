@@ -25,6 +25,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import { showSuccess, showError } from "../../utils/alerts";
@@ -172,7 +173,7 @@ export function Component() {
       />
 
       <ErrorMessage message={extractErrorMessage(movimientos.error)} />
-      {movimientos.loading && <LoadingSpinner label="Consultando movimientos..." />}
+      {movimientos.mutating && <LoadingSpinner label="Procesando movimientos..." />}
 
       <SectionCard title="Consultas focalizadas">
         <div className="flex flex-wrap items-end gap-3">
@@ -317,9 +318,12 @@ export function Component() {
             <button
               type="submit"
               disabled={movimientos.mutating || movimientos.loading}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              Asentar movimiento
+              {movimientos.mutating && <ButtonSpinner />}
+              <span>
+                {movimientos.mutating ? "Asentando..." : "Asentar movimiento"}
+              </span>
             </button>
             <button
               type="button"
@@ -476,6 +480,7 @@ export function Component() {
             },
           ]}
           rows={movimientos.data}
+          loading={movimientos.loading}
         />
         <Pagination
           pagination={movimientos.pagination}

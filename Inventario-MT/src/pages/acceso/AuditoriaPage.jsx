@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 import { showSuccess, showError } from "../../utils/alerts";
@@ -93,7 +94,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(auditoria.error)} />
-      {auditoria.loading && <LoadingSpinner label="Consultando auditoría..." />}
+      {auditoria.mutating && <LoadingSpinner label="Procesando auditoría..." />}
 
       <SectionCard title="Filtros de búsqueda">
         <form onSubmit={handleFiltrar} className="grid gap-2 md:grid-cols-5">
@@ -181,6 +182,7 @@ export function Component() {
             },
           ]}
           rows={auditoria.data}
+          loading={auditoria.loading}
           renderActions={(r) => (
             <button
               type="button"
@@ -278,9 +280,14 @@ export function Component() {
               <button
                 type="submit"
                 disabled={auditoria.mutating}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                Registrar entrada de auditoría
+                {auditoria.mutating && <ButtonSpinner />}
+                <span>
+                  {auditoria.mutating
+                    ? "Registrando..."
+                    : "Registrar entrada de auditoría"}
+                </span>
               </button>
             </div>
           </form>

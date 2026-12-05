@@ -15,6 +15,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
@@ -268,7 +269,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(stock.error)} />
-      {stock.loading && <LoadingSpinner label="Actualizando stock..." />}
+      {stock.mutating && <LoadingSpinner label="Actualizando stock..." />}
 
       {showForm && can(permiso(ACCIONES.EDITAR, RECURSOS.STOCK_INSUMO)) && (
         <SectionCard
@@ -356,9 +357,13 @@ export function Component() {
             <div className="flex items-center gap-2">
               <button
                 type="submit"
-                className="h-9 rounded bg-primary px-4 text-xs font-semibold text-on-primary"
+                disabled={stock.mutating}
+                className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                Registrar ajuste
+                {stock.mutating && <ButtonSpinner />}
+                <span>
+                  {stock.mutating ? "Registrando..." : "Registrar ajuste"}
+                </span>
               </button>
               <button
                 type="button"
@@ -389,6 +394,7 @@ export function Component() {
       >
         <DataTable
           rows={stock.data}
+          loading={stock.loading}
           emptyMessage="No hay registros de stock para el filtro seleccionado."
           columns={[
             {

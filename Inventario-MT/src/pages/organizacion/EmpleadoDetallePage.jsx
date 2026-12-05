@@ -745,6 +745,7 @@ export function Component() {
               },
             ]}
             rows={adscripciones.data}
+            loading={adscripciones.loading}
             renderActions={(r) =>
               !r.fechaHasta ? (
                 <button
@@ -843,6 +844,7 @@ export function Component() {
               },
             ]}
             rows={responsabilidades.data}
+            loading={responsabilidades.loading}
             renderActions={(r) =>
               !r.fechaHasta ? (
                 <button
@@ -888,6 +890,7 @@ export function Component() {
                 },
               ]}
               rows={asignaciones.data}
+              loading={asignaciones.loading}
             />
           </SectionCard>
 
@@ -905,6 +908,7 @@ export function Component() {
                 { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
               rows={autorizacionesEmpleado}
+              loading={autorizaciones.loading}
             />
           </SectionCard>
         </div>

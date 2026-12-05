@@ -11,7 +11,6 @@ import { env } from "@/lib/env";
 import Navbar from "@/components/Navbar";
 import Sidebar from "@/components/Sidebar";
 import Footer from "@/components/Footer";
-import LoadingSpinner from "@/components/LoadingSpinner";
 
 // Renderiza la estructura compartida y mantiene visible la navegación durante cambios de ruta.
 export default function RootLayout() {
@@ -39,11 +38,18 @@ export default function RootLayout() {
       />
       <div className="flex flex-1 flex-col lg:ml-64">
         <Navbar onOpenMenu={() => setMobileMenuOpen(true)} />
-        {isNavigating && (
-          <div className="mx-auto w-full max-w-5xl px-4 pt-3">
-            <LoadingSpinner label="Cargando página" />
-          </div>
-        )}
+        <div
+          className="relative h-0.5 w-full overflow-hidden bg-transparent"
+          aria-hidden={!isNavigating}
+        >
+          {isNavigating && (
+            <div
+              role="progressbar"
+              aria-label="Cargando página"
+              className="h-full w-1/2 bg-primary animate-nav-progress"
+            />
+          )}
+        </div>
         {session?.sessionUnavailable && (
           <p
             className="mx-auto mt-4 w-full max-w-5xl rounded border border-outline px-4 py-3 text-sm"
@@ -54,7 +60,11 @@ export default function RootLayout() {
             esté iniciado.
           </p>
         )}
-        <main className="flex-1 overflow-y-auto bg-background px-4 py-6 md:px-8">
+        <main
+          className={`flex-1 overflow-y-auto bg-background px-4 py-6 transition-opacity duration-150 md:px-8 ${
+            isNavigating ? "pointer-events-none opacity-55" : "opacity-100"
+          }`}
+        >
           {session?.sessionForbidden ? (
             <section
               className="mx-auto my-12 max-w-md rounded-xl border border-outline-variant bg-surface p-6 text-center shadow-sm"
@@ -86,7 +96,9 @@ export default function RootLayout() {
               </Form>
             </section>
           ) : (
-            <Outlet />
+            <div key={location.pathname} className="animate-route-in">
+              <Outlet />
+            </div>
           )}
         </main>
         <Footer />

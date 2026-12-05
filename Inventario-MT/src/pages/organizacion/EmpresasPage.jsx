@@ -15,6 +15,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import {
@@ -179,7 +180,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(empresa.error)} />
-      {empresa.loading && <LoadingSpinner label="Procesando empresas..." />}
+      {empresa.mutating && <LoadingSpinner label="Procesando empresas..." />}
 
       {(showForm || Boolean(editId)) &&
         (editId
@@ -232,10 +233,17 @@ export function Component() {
           <div className="flex items-center gap-2 md:col-span-4">
             <button
               type="submit"
-              disabled={empresa.loading}
-              className="rounded border border-transparent bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={empresa.mutating || empresa.loading}
+              className="inline-flex items-center gap-1.5 rounded border border-transparent bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              {editId ? "Guardar cambios" : "Crear empresa"}
+              {empresa.mutating && <ButtonSpinner />}
+              <span>
+                {empresa.mutating
+                  ? "Guardando..."
+                  : editId
+                    ? "Guardar cambios"
+                    : "Crear empresa"}
+              </span>
             </button>
             <button
               type="button"
@@ -253,6 +261,7 @@ export function Component() {
         <DataTable
           columns={columns}
           rows={empresa.data}
+          loading={empresa.loading}
           emptyMessage="No se encontraron empresas registradas."
           actionsWidthClass="w-52"
           renderActions={(row) => {

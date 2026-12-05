@@ -27,6 +27,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import RowActionMenu from "@/components/base/RowActionMenu";
@@ -243,7 +244,7 @@ export function Component() {
           {mensajeOperacion}
         </p>
       )}
-      {usuarios.loading && <LoadingSpinner label="Procesando usuarios..." />}
+      {usuarios.mutating && <LoadingSpinner label="Procesando usuarios..." />}
 
       {showForm &&
         (editId
@@ -358,11 +359,14 @@ export function Component() {
                       <button
                         type="submit"
                         disabled={empleados.mutating}
-                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
                       >
-                        {empleados.mutating
-                          ? "Creando..."
-                          : "Crear y seleccionar"}
+                        {empleados.mutating && <ButtonSpinner />}
+                        <span>
+                          {empleados.mutating
+                            ? "Creando..."
+                            : "Crear y seleccionar"}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -439,9 +443,16 @@ export function Component() {
                   <button
                     type="submit"
                     disabled={!form.empleadoId || usuarios.mutating}
-                    className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
                   >
-                    {editId ? "Guardar usuario" : "Crear usuario"}
+                    {usuarios.mutating && <ButtonSpinner />}
+                    <span>
+                      {usuarios.mutating
+                        ? "Guardando..."
+                        : editId
+                          ? "Guardar usuario"
+                          : "Crear usuario"}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -510,6 +521,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={usuarios.data}
+          loading={usuarios.loading}
           renderActions={(r) => {
             const uId = getEntityId(r);
             const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO));
@@ -688,6 +700,7 @@ export function Component() {
               },
             ]}
             rows={rolesDeUsuario}
+            loading={usuarioRoles.loading}
             renderActions={(r) =>
               can(permiso(ACCIONES.BORRAR, RECURSOS.USUARIO_ROL)) ? (
                 <button

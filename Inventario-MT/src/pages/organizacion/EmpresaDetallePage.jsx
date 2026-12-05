@@ -22,6 +22,7 @@ import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
+import DetailSkeleton from "@/components/base/DetailSkeleton";
 
 export function Component() {
   const { can } = useAuth();
@@ -163,6 +164,10 @@ export function Component() {
 
   const registro = empresa.item;
 
+  if (!registro && !empresa.error) {
+    return <DetailSkeleton cards={2} />;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -272,6 +277,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={dirsEmpresa}
+            loading={direcciones.loading}
           />
           <Pagination
             pagination={direcciones.pagination}
@@ -323,6 +329,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={edisEmpresa}
+            loading={edificios.loading}
             renderActions={(r) => (
               <Link
                 to={`/infraestructura/edificios/${getEntityId(r)}`}
@@ -398,6 +405,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={catsEmpresa}
+            loading={categorias.loading}
           />
           <Pagination
             pagination={categorias.pagination}

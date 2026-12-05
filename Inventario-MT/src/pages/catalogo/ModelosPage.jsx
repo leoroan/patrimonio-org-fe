@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
@@ -284,7 +285,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(modelos.error)} />
-      {modelos.loading && <LoadingSpinner label="Actualizando modelos..." />}
+      {modelos.mutating && <LoadingSpinner label="Actualizando modelos..." />}
 
       {showForm &&
         (editId
@@ -368,9 +369,16 @@ export function Component() {
               <button
                 type="submit"
                 disabled={modelos.mutating || modelos.loading}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear modelo"}
+                {modelos.mutating && <ButtonSpinner />}
+                <span>
+                  {modelos.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear modelo"}
+                </span>
               </button>
               <button
                 type="button"
@@ -412,6 +420,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={modelos.data}
+          loading={modelos.loading}
           renderActions={(r) => {
             const id = getEntityId(r);
             const estaActivo = r.activo !== false;

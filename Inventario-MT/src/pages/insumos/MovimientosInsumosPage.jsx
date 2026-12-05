@@ -322,6 +322,7 @@ export function Component() {
             },
           ]}
           rows={movimientos.data}
+          loading={movimientos.loading}
         />
         <Pagination
           pagination={movimientos.pagination}

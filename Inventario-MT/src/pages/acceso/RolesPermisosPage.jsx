@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -471,9 +472,10 @@ export function Component() {
             <button
               type="submit"
               disabled={roles.mutating}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              Crear rol
+              {roles.mutating && <ButtonSpinner />}
+              <span>{roles.mutating ? "Creando..." : "Crear rol"}</span>
             </button>
           </form>
         )}
@@ -490,6 +492,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={roles.data}
+          loading={roles.loading}
           renderActions={(r) => {
             const rId = getEntityId(r);
             const isSelected = String(rId) === String(selRolId);
@@ -691,6 +694,7 @@ export function Component() {
           <DataTable
             columns={matrizColumns}
             rows={matrizPaginatedRows}
+          loading={permisosCatalogo.loading || rolPermisos.loading}
             renderActions={(r) => {
               if (r._asignado) {
                 return canDeleteRolPermiso ? (

@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -174,7 +175,7 @@ export function Component() {
       <ErrorMessage
         message={formError || extractErrorMessage(empleados.error)}
       />
-      {empleados.loading && <LoadingSpinner label="Procesando empleados..." />}
+      {empleados.mutating && <LoadingSpinner label="Procesando empleados..." />}
 
       {showForm && can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO)) && (
         <SectionCard
@@ -244,9 +245,15 @@ export function Component() {
             <div className="flex gap-2 md:col-span-3">
               <button
                 type="submit"
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                disabled={empleados.mutating}
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                Registrar empleado
+                {empleados.mutating && <ButtonSpinner />}
+                <span>
+                  {empleados.mutating
+                    ? "Registrando..."
+                    : "Registrar empleado"}
+                </span>
               </button>
               <button
                 type="button"
@@ -296,6 +303,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={empleados.data}
+          loading={empleados.loading}
           renderActions={(row) => {
             const eId = getEntityId(row);
             return (

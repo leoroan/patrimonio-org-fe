@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import {
@@ -185,7 +186,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(marcas.error)} />
-      {marcas.loading && <LoadingSpinner label="Actualizando marcas..." />}
+      {marcas.mutating && <LoadingSpinner label="Actualizando marcas..." />}
 
       {showForm &&
         (editId
@@ -232,9 +233,16 @@ export function Component() {
               <button
                 type="submit"
                 disabled={marcas.mutating || marcas.loading}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear marca"}
+                {marcas.mutating && <ButtonSpinner />}
+                <span>
+                  {marcas.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear marca"}
+                </span>
               </button>
               <button
                 type="button"
@@ -274,6 +282,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={marcas.data}
+          loading={marcas.loading}
           renderActions={(r) => {
             const id = getEntityId(r);
             const estaActiva = r.activo !== false;

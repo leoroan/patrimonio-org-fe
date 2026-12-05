@@ -4,6 +4,7 @@ import { Form, redirect, useActionData, useNavigation } from "react-router";
 import { ApiError } from "@/lib/apiClient";
 import { authService } from "@/services/authService";
 import ErrorMessage from "@/components/ErrorMessage";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 
 const REMEMBERED_USERNAME_KEY = "inventario_mt_remembered_username";
 
@@ -209,10 +210,7 @@ export function Component() {
             >
               {isSubmitting ? (
                 <>
-                  <i
-                    className="bi bi-arrow-repeat animate-spin text-sm"
-                    aria-hidden="true"
-                  />
+                  <ButtonSpinner className="text-sm" />
                   <span>Ingresando...</span>
                 </>
               ) : (

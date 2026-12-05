@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { usuarioService } from "@/services/usuarioService";
 import Pagination from "@/components/base/Pagination";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 
 function formatDate(value) {
@@ -329,7 +330,11 @@ export function Component() {
                 disabled={saving}
                 className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 text-xs font-medium text-on-primary transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                <i className="bi bi-check2" aria-hidden="true" />
+                {saving ? (
+                  <ButtonSpinner />
+                ) : (
+                  <i className="bi bi-check2" aria-hidden="true" />
+                )}
                 <span>{saving ? "Guardando..." : "Guardar cambios"}</span>
               </button>
               <button

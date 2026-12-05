@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
@@ -137,7 +138,7 @@ export function Component() {
       />
 
       <ErrorMessage message={extractErrorMessage(ubicaciones.error)} />
-      {ubicaciones.loading && <LoadingSpinner label="Procesando ubicaciones..." />}
+      {ubicaciones.mutating && <LoadingSpinner label="Procesando ubicaciones..." />}
 
       <SectionCard title="Filtros de consulta">
         <form onSubmit={handleFiltrar} className="flex flex-wrap items-end gap-2">
@@ -242,9 +243,13 @@ export function Component() {
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={ubicaciones.mutating}
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              Crear ubicación
+              {ubicaciones.mutating && <ButtonSpinner />}
+              <span>
+                {ubicaciones.mutating ? "Creando..." : "Crear ubicación"}
+              </span>
             </button>
             <button
               type="button"
@@ -292,6 +297,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={ubicaciones.data}
+          loading={ubicaciones.loading}
           renderActions={(r) => {
             const uId = getEntityId(r);
             const estaActivo = r.activo !== false;

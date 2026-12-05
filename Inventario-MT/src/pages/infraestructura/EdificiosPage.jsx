@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -156,7 +157,7 @@ export function Component() {
       />
 
       <ErrorMessage message={extractErrorMessage(edificios.error)} />
-      {edificios.loading && <LoadingSpinner label="Procesando edificios..." />}
+      {edificios.mutating && <LoadingSpinner label="Procesando edificios..." />}
 
       {showForm &&
         (editId
@@ -223,9 +224,17 @@ export function Component() {
           <div className="flex gap-2 md:col-span-5">
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              disabled={edificios.mutating}
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              {editId ? "Guardar edificio" : "Crear edificio"}
+              {edificios.mutating && <ButtonSpinner />}
+              <span>
+                {edificios.mutating
+                  ? "Guardando..."
+                  : editId
+                    ? "Guardar edificio"
+                    : "Crear edificio"}
+              </span>
             </button>
             <button
               type="button"
@@ -282,6 +291,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={edificios.data}
+          loading={edificios.loading}
           renderActions={(row) => {
             const id = getEntityId(row);
             const estaActivo = row.activo !== false;

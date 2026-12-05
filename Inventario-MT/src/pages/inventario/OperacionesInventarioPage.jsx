@@ -212,6 +212,7 @@ export function Component() {
               },
             ]}
             rows={asignaciones.data}
+            loading={asignaciones.loading}
             renderActions={(r) => (
               <button
                 type="button"
@@ -266,6 +267,7 @@ export function Component() {
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
             rows={autorizaciones.data}
+            loading={autorizaciones.loading}
           />
           <Pagination
             size="small"
@@ -323,6 +325,7 @@ export function Component() {
               { key: "estado", label: "Estado" },
             ]}
             rows={reparaciones.data}
+            loading={reparaciones.loading}
           />
           <Pagination
             size="small"
@@ -356,6 +359,7 @@ export function Component() {
               },
             ]}
             rows={componentes.data}
+            loading={componentes.loading}
           />
           <Pagination
             size="small"

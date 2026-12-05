@@ -27,6 +27,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -450,7 +451,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(insumos.error)} />
-      {insumos.loading && <LoadingSpinner label="Actualizando insumos..." />}
+      {insumos.mutating && <LoadingSpinner label="Actualizando insumos..." />}
 
       {showForm &&
         (editId
@@ -601,9 +602,17 @@ export function Component() {
             <div className="flex items-center gap-2 md:col-span-4">
               <button
                 type="submit"
-                className="h-9 rounded bg-primary px-4 text-xs font-semibold text-on-primary"
+                disabled={insumos.mutating}
+                className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear insumo"}
+                {insumos.mutating && <ButtonSpinner />}
+                <span>
+                  {insumos.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear insumo"}
+                </span>
               </button>
               <button
                 type="button"
@@ -634,6 +643,7 @@ export function Component() {
       >
         <DataTable
           rows={insumos.data}
+          loading={insumos.loading}
           emptyMessage="No hay insumos registrados para el filtro seleccionado."
           columns={[
             {
@@ -825,6 +835,7 @@ export function Component() {
 
             <DataTable
               rows={compatibilidades.data}
+            loading={compatibilidades.loading}
               emptyMessage="Este insumo aún no tiene modelos compatibles asociados."
               columns={[
                 {

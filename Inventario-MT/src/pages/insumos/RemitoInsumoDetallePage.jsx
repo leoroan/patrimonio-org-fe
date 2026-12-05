@@ -29,6 +29,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import DetailSkeleton from "@/components/base/DetailSkeleton";
 import {
   confirmAction,
   confirmDelete,
@@ -550,6 +551,10 @@ export function Component() {
     lineForm.tipoOperacion === "DEVOLUCION";
   const destinatarioObligatorio = lineForm.tipoOperacion === "ENTREGA";
 
+  if (!reg && !remitoHook.error) {
+    return <DetailSkeleton cards={2} />;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -917,6 +922,7 @@ export function Component() {
             },
           ]}
           rows={lineas}
+          loading={detallesHook.loading}
           renderActions={
             esPendiente &&
             (can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO_DETALLE)) ||

@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
@@ -296,9 +297,16 @@ export function Component() {
               <button
                 type="submit"
                 disabled={proveedores.mutating || proveedores.loading}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear proveedor"}
+                {proveedores.mutating && <ButtonSpinner />}
+                <span>
+                  {proveedores.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear proveedor"}
+                </span>
               </button>
               <button
                 type="button"
@@ -343,6 +351,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={proveedores.data}
+          loading={proveedores.loading}
           renderActions={(r) => {
             const id = getEntityId(r);
             const estaActivo = r.activo !== false;

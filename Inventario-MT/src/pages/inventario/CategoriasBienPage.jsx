@@ -20,6 +20,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -612,7 +613,7 @@ export function Component() {
       </div>
 
       <ErrorMessage message={formError || extractErrorMessage(categorias.error)} />
-      {categorias.loading && <LoadingSpinner label="Actualizando clasificador..." />}
+      {categorias.mutating && <LoadingSpinner label="Actualizando clasificador..." />}
 
       {showForm &&
         (editId
@@ -688,9 +689,16 @@ export function Component() {
               <button
                 type="submit"
                 disabled={categorias.mutating || categorias.loading}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear categoría"}
+                {categorias.mutating && <ButtonSpinner />}
+                <span>
+                  {categorias.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear categoría"}
+                </span>
               </button>
               <button
                 type="button"
@@ -736,6 +744,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={categoriasGenerales}
+          loading={categorias.loading}
           renderActions={renderRowActions}
         />
       </SectionCard>
@@ -761,6 +770,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={subcategorias}
+          loading={categorias.loading}
           renderActions={renderRowActions}
         />
         <Pagination

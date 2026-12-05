@@ -18,6 +18,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -368,9 +369,16 @@ export function Component() {
               <button
                 type="submit"
                 disabled={ordenes.mutating || ordenes.loading}
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
-                {editId ? "Guardar cambios" : "Crear orden de compra"}
+                {ordenes.mutating && <ButtonSpinner />}
+                <span>
+                  {ordenes.mutating
+                    ? "Guardando..."
+                    : editId
+                      ? "Guardar cambios"
+                      : "Crear orden de compra"}
+                </span>
               </button>
               <button
                 type="button"
@@ -418,6 +426,7 @@ export function Component() {
             { key: "estado", label: "Estado", render: renderEstadoBadge },
           ]}
           rows={ordenes.data}
+          loading={ordenes.loading}
           renderActions={(r) => {
             const id = getEntityId(r);
             const esVigente = r.estado === "VIGENTE";

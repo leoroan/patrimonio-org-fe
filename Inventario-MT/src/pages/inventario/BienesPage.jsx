@@ -20,6 +20,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
@@ -393,7 +394,7 @@ export function Component() {
       />
 
       <ErrorMessage message={formError || extractErrorMessage(bienes.error)} />
-      {bienes.loading && <LoadingSpinner label="Consultando bienes..." />}
+      {bienes.mutating && <LoadingSpinner label="Procesando bienes..." />}
 
       {showForm &&
         (editId
@@ -522,9 +523,16 @@ export function Component() {
             <button
               type="submit"
               disabled={bienes.mutating || bienes.loading}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
             >
-              {editId ? "Guardar bien" : "Registrar bien"}
+              {bienes.mutating && <ButtonSpinner />}
+              <span>
+                {bienes.mutating
+                  ? "Guardando..."
+                  : editId
+                    ? "Guardar bien"
+                    : "Registrar bien"}
+              </span>
             </button>
             <button
               type="button"
@@ -598,6 +606,7 @@ export function Component() {
             },
           ]}
           rows={bienes.data}
+          loading={bienes.loading}
           renderActions={(r) => {
             const bId = getEntityId(r);
             const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));

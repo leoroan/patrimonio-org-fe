@@ -35,6 +35,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import DetailSkeleton from "@/components/base/DetailSkeleton";
 
 const INITIAL_DETALLE = {
   bienId: "",
@@ -235,6 +236,10 @@ export function Component() {
     } catch {
       // Error gestionado por el hook.
     }
+  }
+
+  if (!reg && !remito.error) {
+    return <DetailSkeleton cards={3} />;
   }
 
   return (
@@ -538,6 +543,7 @@ export function Component() {
             },
           ]}
           rows={detalles.data}
+          loading={detalles.loading}
           renderActions={
             esPendiente && can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_DETALLE))
               ? (r) => (
@@ -582,6 +588,7 @@ export function Component() {
             },
           ]}
           rows={movimientos.data}
+          loading={movimientos.loading}
         />
       </SectionCard>
     </div>
