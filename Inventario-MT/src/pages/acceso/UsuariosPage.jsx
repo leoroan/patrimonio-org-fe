@@ -86,6 +86,10 @@ export function Component() {
     password: "",
   });
   const [mensajeOperacion, setMensajeOperacion] = useState("");
+  const [searchUsuario, setSearchUsuario] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState("todos");
+  const [sortBy, setSortBy] = useState("username");
+  const [sortDir, setSortDir] = useState("asc");
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -199,6 +203,12 @@ export function Component() {
 
   async function handleSubmitUsuario(event) {
     event.preventDefault();
+    const ok = await confirmAction({
+      title: editId ? "¿Guardar cambios del usuario?" : "¿Crear nuevo usuario?",
+      confirmText: editId ? "Sí, guardar" : "Sí, crear",
+    });
+    if (!ok) return;
+
     const payload = {
       username: form.username.trim(),
       email: form.email.trim(),
@@ -208,13 +218,66 @@ export function Component() {
         : {}),
     };
     try {
-      if (editId) await usuarios.update(editId, payload);
-      else await usuarios.create(payload);
+      if (editId) {
+        await usuarios.update(editId, payload);
+        showSuccess("Usuario actualizado");
+      } else {
+        await usuarios.create(payload);
+        showSuccess("Usuario creado");
+      }
       handleLimpiar();
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError(
+        editId ? "Error al actualizar usuario" : "Error al crear usuario",
+        extractErrorMessage(err),
+      );
     }
   }
+
+  const usuariosFiltradosYOrdenados = useMemo(() => {
+    const q = searchUsuario.trim().toLowerCase();
+
+    const getEmpleadoNombre = (u) => {
+      const empId = u.empleadoId ?? getEntityId(u.empleado);
+      const emp = u.empleado || (empId ? empleadoMap.get(String(empId)) : null);
+      if (!emp) return "";
+      return [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+    };
+
+    const filtered = usuarios.data.filter((u) => {
+      const isActivo = u.activo !== false && !u.deletedAt && !u.eliminado;
+      if (estadoFiltro === "activos" && !isActivo) return false;
+      if (estadoFiltro === "inactivos" && isActivo) return false;
+
+      if (!q) return true;
+      const empLabel = getEmpleadoNombre(u).toLowerCase();
+      return (
+        String(u.username || "").toLowerCase().includes(q) ||
+        String(u.email || "").toLowerCase().includes(q) ||
+        empLabel.includes(q)
+      );
+    });
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let valA = "";
+      let valB = "";
+      if (sortBy === "username") {
+        valA = String(a.username || "").toLowerCase();
+        valB = String(b.username || "").toLowerCase();
+      } else if (sortBy === "email") {
+        valA = String(a.email || "").toLowerCase();
+        valB = String(b.email || "").toLowerCase();
+      } else if (sortBy === "empleado") {
+        valA = getEmpleadoNombre(a).toLowerCase();
+        valB = getEmpleadoNombre(b).toLowerCase();
+      } else if (sortBy === "estado") {
+        valA = formatEstadoActivo(a).toLowerCase();
+        valB = formatEstadoActivo(b).toLowerCase();
+      }
+      return valA.localeCompare(valB, "es") * dir;
+    });
+  }, [usuarios.data, empleadoMap, searchUsuario, estadoFiltro, sortBy, sortDir]);
 
   const selUserId = getEntityId(selectedUser);
   const rolesDeUsuario = usuarioRoles.data.filter(
@@ -486,6 +549,68 @@ export function Component() {
           ) : null
         }
       >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={searchUsuario}
+              onChange={(e) => setSearchUsuario(e.target.value)}
+              placeholder="Buscar por usuario, correo o empleado..."
+              className="h-9 w-64 rounded border border-outline bg-surface px-2.5 text-xs"
+            />
+            <select
+              aria-label="Filtrar por estado"
+              value={estadoFiltro}
+              onChange={(e) => setEstadoFiltro(e.target.value)}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="todos">Estado: Todos</option>
+              <option value="activos">Activos</option>
+              <option value="inactivos">Inactivos / eliminados</option>
+            </select>
+            {(searchUsuario || estadoFiltro !== "todos") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchUsuario("");
+                  setEstadoFiltro("todos");
+                }}
+                className="h-9 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface-variant hover:bg-surface-container"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-on-surface-variant">Ordenar por:</span>
+            <select
+              aria-label="Ordenar usuarios por"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="username">Usuario</option>
+              <option value="email">Correo</option>
+              <option value="empleado">Empleado</option>
+              <option value="estado">Estado</option>
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+              }
+              title={
+                sortDir === "asc" ? "Orden ascendente" : "Orden descendente"
+              }
+              className="h-9 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface hover:bg-surface-container"
+            >
+              <i
+                className={`bi ${sortDir === "asc" ? "bi-sort-alpha-down" : "bi-sort-alpha-up"}`}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
@@ -520,7 +645,7 @@ export function Component() {
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
-          rows={usuarios.data}
+          rows={usuariosFiltradosYOrdenados}
           loading={usuarios.loading}
           renderActions={(r) => {
             const uId = getEntityId(r);

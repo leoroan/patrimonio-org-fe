@@ -30,6 +30,7 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import {
   confirmAction,
   confirmDelete,
@@ -711,61 +712,47 @@ export function Component() {
               header: "Estado",
               render: (r) => formatEstadoActivo(r.activo),
             },
-            {
-              key: "acciones",
-              header: "Acciones",
-              render: (r) => {
-                const id = getEntityId(r);
-                return (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleVerCompatibilidades(r)}
-                      className="text-xs font-medium text-secondary hover:underline"
-                    >
-                      Compatibilidades
-                    </button>
-                    {can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO)) && (
-                      <button
-                        type="button"
-                        onClick={() => handleEditar(r)}
-                        className="text-xs font-medium text-primary hover:underline"
-                      >
-                        Editar
-                      </button>
-                    )}
-                    {can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO)) &&
-                      (r.activo === false ? (
-                        <button
-                          type="button"
-                          onClick={() => handleActivar(id)}
-                          className="text-xs font-medium text-primary hover:underline"
-                        >
-                          Activar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleDesactivar(id)}
-                          className="text-xs font-medium text-on-surface-variant hover:underline"
-                        >
-                          Desactivar
-                        </button>
-                      ))}
-                    {can(permiso(ACCIONES.BORRAR, RECURSOS.INSUMO)) && (
-                      <button
-                        type="button"
-                        onClick={() => handleEliminar(id)}
-                        className="text-xs font-medium text-error hover:underline"
-                      >
-                        Eliminar
-                      </button>
-                    )}
-                  </div>
-                );
-              },
-            },
           ]}
+          actionsWidthClass="w-52"
+          renderActions={(r) => {
+            const id = getEntityId(r);
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.INSUMO));
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleVerCompatibilidades(r)}
+                  className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                >
+                  Compatibilidades
+                </button>
+                <RowActionMenu
+                  items={[
+                    canEdit && {
+                      label: "Editar",
+                      onClick: () => handleEditar(r),
+                    },
+                    canEdit &&
+                      (r.activo === false
+                        ? {
+                            label: "Activar",
+                            onClick: () => handleActivar(id),
+                          }
+                        : {
+                            label: "Desactivar",
+                            onClick: () => handleDesactivar(id),
+                          }),
+                    canDelete && {
+                      label: "Eliminar",
+                      variant: "danger",
+                      onClick: () => handleEliminar(id),
+                    },
+                  ]}
+                />
+              </>
+            );
+          }}
         />
         <Pagination
           pagination={insumos.pagination}
@@ -848,25 +835,25 @@ export function Component() {
                   header: "Observaciones",
                   render: (c) => c.observaciones || "—",
                 },
-                {
-                  key: "acciones",
-                  header: "Acciones",
-                  render: (c) =>
-                    can(permiso(ACCIONES.BORRAR, RECURSOS.COMPATIBILIDAD_MODELO_INSUMO)) ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleEliminarCompatibilidad(getEntityId(c))
-                        }
-                        className="text-xs font-medium text-error hover:underline"
-                      >
-                        Quitar
-                      </button>
-                    ) : (
-                      "—"
-                    ),
-                },
               ]}
+              renderActions={(c) =>
+                can(
+                  permiso(
+                    ACCIONES.BORRAR,
+                    RECURSOS.COMPATIBILIDAD_MODELO_INSUMO,
+                  ),
+                ) ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleEliminarCompatibilidad(getEntityId(c))
+                    }
+                    className="rounded border border-error px-2 py-1 text-xs text-error hover:bg-error-container"
+                  >
+                    Quitar
+                  </button>
+                ) : null
+              }
             />
             <Pagination
               size="small"

@@ -36,7 +36,7 @@ export default function DataTable({
                 key={column.key}
                 className={`px-3 py-2 font-semibold ${column.widthClass || ""}`}
               >
-                {column.label}
+                {column.label ?? column.header}
               </th>
             ))}
             {renderActions && (

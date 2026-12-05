@@ -299,65 +299,30 @@ export function Component() {
         const isEditing = editingPermisoId === r._permisoId;
         if (isEditing) {
           return (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={editingDescripcion}
-                onChange={(e) => setEditingDescripcion(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleSaveDescripcion(r._permisoId);
-                  } else if (e.key === "Escape") {
-                    setEditingPermisoId(null);
-                    setEditingDescripcion("");
-                  }
-                }}
-                placeholder="Descripción del permiso..."
-                autoFocus
-                className="h-7 min-w-[200px] flex-1 rounded border border-primary bg-surface px-2 text-xs"
-              />
-              <button
-                type="button"
-                disabled={permisosCatalogo.mutating}
-                onClick={() => handleSaveDescripcion(r._permisoId)}
-                className="rounded bg-primary px-2 py-1 text-[11px] font-semibold text-on-primary disabled:opacity-50"
-              >
-                Guardar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
+            <input
+              type="text"
+              value={editingDescripcion}
+              onChange={(e) => setEditingDescripcion(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleSaveDescripcion(r._permisoId);
+                } else if (e.key === "Escape") {
                   setEditingPermisoId(null);
                   setEditingDescripcion("");
-                }}
-                className="rounded border border-outline px-2 py-1 text-[11px]"
-              >
-                Cancelar
-              </button>
-            </div>
+                }
+              }}
+              placeholder="Descripción del permiso..."
+              autoFocus
+              className="h-7 w-full rounded border border-primary bg-surface px-2 text-xs"
+            />
           );
         }
 
         return (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-on-surface-variant">
-              {r.descripcion || "—"}
-            </span>
-            {canEditPermiso && (
-              <button
-                type="button"
-                title="Editar descripción"
-                onClick={() => {
-                  setEditingPermisoId(r._permisoId);
-                  setEditingDescripcion(r.descripcion || "");
-                }}
-                className="shrink-0 rounded border border-outline-variant px-1.5 py-0.5 text-[11px] text-on-surface-variant hover:border-primary hover:text-primary"
-              >
-                Editar
-              </button>
-            )}
-          </div>
+          <span className="text-xs text-on-surface-variant">
+            {r.descripcion || "—"}
+          </span>
         );
       },
     },
@@ -694,30 +659,71 @@ export function Component() {
           <DataTable
             columns={matrizColumns}
             rows={matrizPaginatedRows}
-          loading={permisosCatalogo.loading || rolPermisos.loading}
+            loading={permisosCatalogo.loading || rolPermisos.loading}
             renderActions={(r) => {
-              if (r._asignado) {
-                return canDeleteRolPermiso ? (
-                  <button
-                    type="button"
-                    disabled={rolPermisos.mutating}
-                    onClick={() => handleRevocarPermiso(r)}
-                    className="rounded border border-error px-2 py-1 text-xs text-error disabled:opacity-50"
-                  >
-                    Revocar
-                  </button>
-                ) : null;
+              const isEditing = editingPermisoId === r._permisoId;
+              if (isEditing) {
+                return (
+                  <>
+                    <button
+                      type="button"
+                      disabled={permisosCatalogo.mutating}
+                      onClick={() => handleSaveDescripcion(r._permisoId)}
+                      className="rounded bg-primary px-2 py-1 text-xs font-semibold text-on-primary disabled:opacity-50"
+                    >
+                      Guardar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPermisoId(null);
+                        setEditingDescripcion("");
+                      }}
+                      className="rounded border border-outline bg-surface px-2 py-1 text-xs text-on-surface hover:bg-surface-container"
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                );
               }
-              return canCreateRolPermiso ? (
-                <button
-                  type="button"
-                  disabled={rolPermisos.mutating}
-                  onClick={() => handleVincularPermiso(r._permisoId)}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container disabled:opacity-50"
-                >
-                  Asignar
-                </button>
-              ) : null;
+              return (
+                <>
+                  {canEditPermiso && (
+                    <button
+                      type="button"
+                      title="Editar descripción"
+                      onClick={() => {
+                        setEditingPermisoId(r._permisoId);
+                        setEditingDescripcion(r.descripcion || "");
+                      }}
+                      className="rounded border border-outline bg-surface px-2 py-1 text-xs text-on-surface hover:border-primary hover:text-primary"
+                    >
+                      Editar
+                    </button>
+                  )}
+                  {r._asignado
+                    ? canDeleteRolPermiso && (
+                        <button
+                          type="button"
+                          disabled={rolPermisos.mutating}
+                          onClick={() => handleRevocarPermiso(r)}
+                          className="rounded border border-error px-2 py-1 text-xs text-error hover:bg-error-container disabled:opacity-50"
+                        >
+                          Revocar
+                        </button>
+                      )
+                    : canCreateRolPermiso && (
+                        <button
+                          type="button"
+                          disabled={rolPermisos.mutating}
+                          onClick={() => handleVincularPermiso(r._permisoId)}
+                          className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container disabled:opacity-50"
+                        >
+                          Asignar
+                        </button>
+                      )}
+                </>
+              );
             }}
           />
 
