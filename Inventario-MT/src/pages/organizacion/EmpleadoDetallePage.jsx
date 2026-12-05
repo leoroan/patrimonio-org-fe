@@ -1,4 +1,4 @@
-﻿// Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
+// Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
@@ -231,6 +231,99 @@ export function Component() {
     (u) => String(u.empleadoId) === String(id),
   );
 
+  const [adsFormOpen, setAdsFormOpen] = useState(false);
+  const tieneAdscripcionVigente = adscripciones.data.some(
+    (a) => !a.fechaHasta,
+  );
+  const mostrarAdsForm =
+    adsFormOpen || (!adscripciones.loading && !tieneAdscripcionVigente);
+
+  const [asigFormOpen, setAsigFormOpen] = useState(false);
+  const [asigForm, setAsigForm] = useState({
+    bienId: "",
+    fechaDesde: "",
+    observaciones: "",
+  });
+  const [autFormOpen, setAutFormOpen] = useState(false);
+  const [autForm, setAutForm] = useState({ bienId: "", observaciones: "" });
+
+  const bienesOptions = useMemo(
+    () =>
+      bienes.data.map((b) => {
+        const bId = getEntityId(b);
+        return {
+          value: String(bId),
+          label:
+            [b.numeroPatrimonio, b.descripcion || b.nombre]
+              .filter(Boolean)
+              .join(" — ") || `Bien #${bId}`,
+          sublabel: `#${bId}`,
+        };
+      }),
+    [bienes.data],
+  );
+
+  async function handleCrearAsignacion(event) {
+    event.preventDefault();
+    setFormError("");
+    try {
+      await asignaciones.create({
+        bienId: Number(asigForm.bienId) || asigForm.bienId,
+        empleadoId: Number(id) || id,
+        ...(asigForm.fechaDesde ? { fechaDesde: asigForm.fechaDesde } : {}),
+        ...(asigForm.observaciones.trim()
+          ? { observaciones: asigForm.observaciones.trim() }
+          : {}),
+      });
+      showSuccess("Bien asignado correctamente");
+      setAsigForm({ bienId: "", fechaDesde: "", observaciones: "" });
+      setAsigFormOpen(false);
+      await asignaciones.fetchPorEmpleado(id);
+    } catch (err) {
+      showError("Error al asignar el bien", extractErrorMessage(err));
+    }
+  }
+
+  async function handleFinalizarAsignacion(asigId) {
+    try {
+      await asignaciones.finalizar(asigId, {});
+      showSuccess("Asignación finalizada");
+      await asignaciones.fetchPorEmpleado(id);
+    } catch (err) {
+      showError("Error al finalizar la asignación", extractErrorMessage(err));
+    }
+  }
+
+  async function handleCrearAutorizacion(event) {
+    event.preventDefault();
+    setFormError("");
+    try {
+      await autorizaciones.create({
+        bienId: Number(autForm.bienId) || autForm.bienId,
+        empleadoId: Number(id) || id,
+        ...(autForm.observaciones.trim()
+          ? { observaciones: autForm.observaciones.trim() }
+          : {}),
+      });
+      showSuccess("Autorización otorgada correctamente");
+      setAutForm({ bienId: "", observaciones: "" });
+      setAutFormOpen(false);
+      await fetchAutorizaciones({ empleadoId: id });
+    } catch (err) {
+      showError("Error al otorgar la autorización", extractErrorMessage(err));
+    }
+  }
+
+  async function handleDesactivarAutorizacion(autId) {
+    try {
+      await autorizaciones.desactivar(autId);
+      showSuccess("Autorización desactivada");
+      await fetchAutorizaciones({ empleadoId: id });
+    } catch (err) {
+      showError("Error al desactivar la autorización", extractErrorMessage(err));
+    }
+  }
+
   async function handleCrearAdscripcion(event) {
     event.preventDefault();
     setFormError("");
@@ -258,6 +351,7 @@ export function Component() {
         fechaDesde: "",
         fechaHasta: "",
       });
+      setAdsFormOpen(false);
       await adscripciones.fetchPorEmpleado(id);
     } catch {
       // Error gestionado por el hook.
@@ -691,8 +785,21 @@ export function Component() {
         <SectionCard
           title="Adscripciones organizacionales"
           subtitle="Regla de dominio: cada empleado mantiene como máximo una adscripción vigente sin fechaHasta."
+          actions={
+            tieneAdscripcionVigente &&
+            can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) ? (
+              <button
+                type="button"
+                onClick={() => setAdsFormOpen((v) => !v)}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                {adsFormOpen ? "Cerrar formulario" : "+ Nueva adscripción"}
+              </button>
+            ) : null
+          }
         >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) && (
+          {mostrarAdsForm &&
+            can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) && (
             <form
               onSubmit={handleCrearAdscripcion}
               className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
@@ -929,7 +1036,73 @@ export function Component() {
           <SectionCard
             title="Asignaciones directas al empleado (tenencia)"
             subtitle="Bienes cuya custodia recae directamente sobre este empleado"
+            actions={
+              can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) ? (
+                <button
+                  type="button"
+                  onClick={() => setAsigFormOpen((v) => !v)}
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  {asigFormOpen ? "Cerrar formulario" : "+ Asignar bien"}
+                </button>
+              ) : null
+            }
           >
+            {asigFormOpen && (
+              <form
+                onSubmit={handleCrearAsignacion}
+                className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
+              >
+                <label className="space-y-1 lg:col-span-2">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Bien *
+                  </span>
+                  <SearchableSelect
+                    value={asigForm.bienId}
+                    onChange={(val) => setAsigForm({ ...asigForm, bienId: val })}
+                    options={bienesOptions}
+                    placeholder="Buscar por patrimonio o descripción"
+                    emptyMessage="Sin bienes coincidentes"
+                    required
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Fecha desde
+                  </span>
+                  <input
+                    type="date"
+                    lang="es-AR"
+                    value={asigForm.fechaDesde}
+                    onChange={(e) =>
+                      setAsigForm({ ...asigForm, fechaDesde: e.target.value })
+                    }
+                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  />
+                </label>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={asignaciones.mutating}
+                    className="h-9 w-full rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50"
+                  >
+                    Asignar bien
+                  </button>
+                </div>
+                <label className="space-y-1 md:col-span-2 lg:col-span-4">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Observaciones
+                  </span>
+                  <input
+                    value={asigForm.observaciones}
+                    onChange={(e) =>
+                      setAsigForm({ ...asigForm, observaciones: e.target.value })
+                    }
+                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  />
+                </label>
+              </form>
+            )}
             <DataTable
               columns={[
                 {
@@ -951,13 +1124,77 @@ export function Component() {
               ]}
               rows={asignaciones.data}
               loading={asignaciones.loading}
+              renderActions={(r) =>
+                !r.fechaHasta &&
+                can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
+                  <button
+                    type="button"
+                    onClick={() => handleFinalizarAsignacion(getEntityId(r))}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Finalizar
+                  </button>
+                ) : null
+              }
             />
           </SectionCard>
 
           <SectionCard
             title="Autorizaciones de uso operativo"
             subtitle="Permisos para utilizar bienes asignados a una oficina o dirección"
+            actions={
+              can(permiso(ACCIONES.CREAR, RECURSOS.AUTORIZACION_USO)) ? (
+                <button
+                  type="button"
+                  onClick={() => setAutFormOpen((v) => !v)}
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  {autFormOpen ? "Cerrar formulario" : "+ Otorgar autorización"}
+                </button>
+              ) : null
+            }
           >
+            {autFormOpen && (
+              <form
+                onSubmit={handleCrearAutorizacion}
+                className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
+              >
+                <label className="space-y-1 lg:col-span-2">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Bien a utilizar *
+                  </span>
+                  <SearchableSelect
+                    value={autForm.bienId}
+                    onChange={(val) => setAutForm({ ...autForm, bienId: val })}
+                    options={bienesOptions}
+                    placeholder="Buscar por patrimonio o descripción"
+                    emptyMessage="Sin bienes coincidentes"
+                    required
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Observaciones
+                  </span>
+                  <input
+                    value={autForm.observaciones}
+                    onChange={(e) =>
+                      setAutForm({ ...autForm, observaciones: e.target.value })
+                    }
+                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  />
+                </label>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={autorizaciones.mutating}
+                    className="h-9 w-full rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50"
+                  >
+                    Otorgar autorización
+                  </button>
+                </div>
+              </form>
+            )}
             <DataTable
               columns={[
                 {
@@ -969,6 +1206,18 @@ export function Component() {
               ]}
               rows={autorizacionesEmpleado}
               loading={autorizaciones.loading}
+              renderActions={(r) =>
+                r.activa !== false &&
+                can(permiso(ACCIONES.EDITAR, RECURSOS.AUTORIZACION_USO)) ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDesactivarAutorizacion(getEntityId(r))}
+                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                  >
+                    Desactivar
+                  </button>
+                ) : null
+              }
             />
           </SectionCard>
         </div>
