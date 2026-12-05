@@ -43,6 +43,13 @@ const INITIAL_FORM = {
   direccionPadreId: "",
 };
 
+const EDITOR_TABS = [
+  { key: "sub", label: "Subdirección", hint: "Crear una dependiente" },
+  { key: "ofi", label: "Oficina", hint: "Crear en un edificio" },
+  { key: "ads", label: "Empleado", hint: "Asociar a la dirección" },
+  { key: "asig", label: "Bienes/Equipos", hint: "Asignar a la dirección" },
+];
+
 export function Component() {
   const { can } = useAuth();
   const direcciones = useDireccion({
@@ -98,11 +105,16 @@ export function Component() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
   const [selectedRow, setSelectedRow] = useState(null);
+  const [showEditor, setShowEditor] = useState(false);
+  const [editorTab, setEditorTab] = useState("sub");
   const [subNombre, setSubNombre] = useState("");
   const [ofiForm, setOfiForm] = useState({
     nombre: "",
     edificioId: "",
     ubicacionId: "",
+    numero: "",
+    piso: "",
+    internoTelefonico: "",
   });
   const [adsForm, setAdsForm] = useState({ empleadoId: "", fechaDesde: "" });
   const [asigForm, setAsigForm] = useState({ bienId: "", fechaDesde: "" });
@@ -234,6 +246,7 @@ export function Component() {
   function handleSeleccionar(row) {
     const id = getEntityId(row);
     setSelectedRow(row);
+    setShowEditor(false);
     direcciones.fetchEstructura(id).catch(() => {});
     direcciones.fetchDependencias(id).catch(() => {});
 
@@ -270,12 +283,16 @@ export function Component() {
     }
 
     if (!esJerarquiaValida(editId, form.direccionPadreId)) {
-      setFormError("Una dirección no puede referenciarse a sí misma como dirección padre.");
+      setFormError(
+        "Una dirección no puede referenciarse a sí misma como dirección padre.",
+      );
       return;
     }
 
     const ok = await confirmAction({
-      title: editId ? "¿Guardar cambios de la dirección?" : "¿Crear nueva dirección?",
+      title: editId
+        ? "¿Guardar cambios de la dirección?"
+        : "¿Crear nueva dirección?",
       confirmText: editId ? "Sí, guardar" : "Sí, crear",
     });
     if (!ok) return;
@@ -354,90 +371,94 @@ export function Component() {
         }
       />
 
-      <ErrorMessage message={formError || extractErrorMessage(direcciones.error)} />
-      {direcciones.mutating && <LoadingSpinner label="Actualizando direcciones..." />}
+      <ErrorMessage
+        message={formError || extractErrorMessage(direcciones.error)}
+      />
+      {direcciones.mutating && (
+        <LoadingSpinner label="Actualizando direcciones..." />
+      )}
 
       {(showForm || Boolean(editId)) &&
         (editId
           ? can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION))
           : can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION))) && (
-        <SectionCard
-          title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
-          subtitle="Valida ausencia de autorreferencia jerárquica"
-          focusKey={editId}
-        >
-        <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-          <label className="space-y-1 text-xs">
-            <span>Nombre *</span>
-            <input
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-              required
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span>Código</span>
-            <input
-              value={form.codigo}
-              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-              className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-            />
-          </label>
-          <div className="space-y-1 text-xs">
-            <span>Empresa *</span>
-            <SearchableSelect
-              value={
-                form.empresaId ||
-                (empresas.data.length === 1
-                  ? String(getEntityId(empresas.data[0]))
-                  : "")
-              }
-              onChange={(val) => setForm({ ...form, empresaId: val })}
-              options={empresasOptions}
-              placeholder="Seleccionar..."
-              emptyMessage="Sin empresas coincidentes"
-              required
-            />
-          </div>
-          <div className="space-y-1 text-xs">
-            <span>Dirección padre (opcional)</span>
-            <SearchableSelect
-              value={form.direccionPadreId}
-              onChange={(val) =>
-                setForm({ ...form, direccionPadreId: val })
-              }
-              options={direccionesPadreOptions}
-              placeholder="Sin padre (raíz)"
-              emptyMessage="Sin direcciones coincidentes"
-            />
-          </div>
-          <div className="flex gap-2 md:col-span-4">
-            <button
-              type="submit"
-              disabled={direcciones.mutating}
-              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-            >
-              {direcciones.mutating && <ButtonSpinner />}
-              <span>
-                {direcciones.mutating
-                  ? "Guardando..."
-                  : editId
-                    ? "Guardar dirección"
-                    : "Crear dirección"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLimpiar}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      </SectionCard>
-      )}
+          <SectionCard
+            title={editId ? `Editar dirección #${editId}` : "Nueva dirección"}
+            subtitle="Valida ausencia de autorreferencia jerárquica"
+            focusKey={editId}
+          >
+            <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
+              <label className="space-y-1 text-xs">
+                <span>Nombre *</span>
+                <input
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span>Código</span>
+                <input
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <div className="space-y-1 text-xs">
+                <span>Empresa *</span>
+                <SearchableSelect
+                  value={
+                    form.empresaId ||
+                    (empresas.data.length === 1
+                      ? String(getEntityId(empresas.data[0]))
+                      : "")
+                  }
+                  onChange={(val) => setForm({ ...form, empresaId: val })}
+                  options={empresasOptions}
+                  placeholder="Seleccionar..."
+                  emptyMessage="Sin empresas coincidentes"
+                  required
+                />
+              </div>
+              <div className="space-y-1 text-xs">
+                <span>Dirección padre (opcional)</span>
+                <SearchableSelect
+                  value={form.direccionPadreId}
+                  onChange={(val) =>
+                    setForm({ ...form, direccionPadreId: val })
+                  }
+                  options={direccionesPadreOptions}
+                  placeholder="Sin padre (raíz)"
+                  emptyMessage="Sin direcciones coincidentes"
+                />
+              </div>
+              <div className="flex gap-2 md:col-span-4">
+                <button
+                  type="submit"
+                  disabled={direcciones.mutating}
+                  className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                >
+                  {direcciones.mutating && <ButtonSpinner />}
+                  <span>
+                    {direcciones.mutating
+                      ? "Guardando..."
+                      : editId
+                        ? "Guardar dirección"
+                        : "Crear dirección"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLimpiar}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </SectionCard>
+        )}
 
       <SectionCard title="Listado de direcciones">
         <TableToolbar
@@ -601,335 +622,439 @@ export function Component() {
       {selectedRow && (
         <SectionCard
           title={`Panel relacional: ${selectedRow.nombre} (#${selectedId})`}
-          subtitle="Subrutas anidadas de Dirección"
+          subtitle="Gestion de dependencias de la Dirección"
           focusKey={selectedId || selectedRow.nombre}
           actions={
-            <button
-              type="button"
-              onClick={() => setSelectedRow(null)}
-              className="rounded border border-outline px-2 py-1 text-xs"
-            >
-              Cerrar panel
-            </button>
+            <div className="flex gap-2">
+              {can([
+                permiso(ACCIONES.CREAR, RECURSOS.DIRECCION),
+                permiso(ACCIONES.CREAR, RECURSOS.OFICINA),
+                permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO),
+                permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION),
+              ]) && (
+                <button
+                  type="button"
+                  onClick={() => setShowEditor((v) => !v)}
+                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                >
+                  {showEditor ? "Ocultar edición" : "Administrar"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRow(null);
+                  setShowEditor(false);
+                }}
+                className="rounded border border-outline px-2 py-1 text-xs"
+              >
+                Cerrar panel
+              </button>
+            </div>
           }
         >
-          {can([
-            permiso(ACCIONES.CREAR, RECURSOS.DIRECCION),
-            permiso(ACCIONES.CREAR, RECURSOS.OFICINA),
-            permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO),
-            permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION),
-          ]) && (
-            <div className="space-y-3">
-              {catalogsLoading && (
-                <LoadingSpinner label="Cargando catálogos (edificios, ubicaciones, empleados y bienes)..." />
-              )}
-              <div className="grid gap-4 md:grid-cols-2">
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!subNombre.trim()) return;
-                    const ok = await confirmAction({
-                      title: "¿Crear subdirección hija?",
-                      confirmText: "Sí, crear",
-                    });
-                    if (!ok) return;
-                    try {
-                      await direcciones.crearSubdireccion(selectedId, {
-                        nombre: subNombre.trim(),
-                      });
-                      setSubNombre("");
-                      await Promise.all([
-                        direcciones.fetchEstructura(selectedId),
-                        direcciones.refreshList({ force: true }),
-                        direccionesCatalogo.refreshList({ force: true }),
-                      ]);
-                      showSuccess("Subdirección creada");
-                    } catch (err) {
-                      showError(
-                        "Error al crear subdirección",
-                        extractErrorMessage(err),
-                      );
-                    }
-                  }}
-                  className="space-y-2 rounded border border-outline-variant p-3"
+          {showEditor &&
+            can([
+              permiso(ACCIONES.CREAR, RECURSOS.DIRECCION),
+              permiso(ACCIONES.CREAR, RECURSOS.OFICINA),
+              permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO),
+              permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION),
+            ]) && (
+              <div className="space-y-3">
+                {catalogsLoading && (
+                  <LoadingSpinner label="Cargando catálogos (edificios, ubicaciones, empleados y bienes)..." />
+                )}
+                <div
+                  role="tablist"
+                  className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
                 >
-                  <p className="text-xs font-semibold">Crear subdirección hija</p>
-                  <div className="flex gap-2">
-                    <input
-                      placeholder="Nombre de subdirección"
-                      value={subNombre}
-                      onChange={(e) => setSubNombre(e.target.value)}
-                      className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-                      required
-                    />
+                  {EDITOR_TABS.map((t) => (
                     <button
-                      type="submit"
-                      className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+                      key={t.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={editorTab === t.key}
+                      onClick={() => setEditorTab(t.key)}
+                      className={
+                        "rounded border p-2 text-left text-xs transition " +
+                        (editorTab === t.key
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-outline-variant hover:border-primary")
+                      }
                     >
-                      Crear
+                      <span className="block font-semibold">{t.label}</span>
+                      <span className="block text-on-surface-variant">
+                        {t.hint}
+                      </span>
                     </button>
-                  </div>
-                </form>
-
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (
-                      !ofiForm.nombre.trim() ||
-                      !ofiForm.edificioId ||
-                      !ofiForm.ubicacionId
-                    ) {
-                      showError(
-                        "Campos obligatorios",
-                        "Completá nombre, edificio y ubicación física para crear la oficina.",
-                      );
-                      return;
-                    }
-                    try {
-                      await direcciones.crearOficina(selectedId, {
-                        nombre: ofiForm.nombre.trim(),
-                        edificioId:
-                          Number(ofiForm.edificioId) || ofiForm.edificioId,
-                        ubicacionId:
-                          Number(ofiForm.ubicacionId) || ofiForm.ubicacionId,
-                      });
-                      setOfiForm({
-                        nombre: "",
-                        edificioId: "",
-                        ubicacionId: "",
-                      });
-                      await Promise.all([
-                        direcciones.fetchEstructura(selectedId),
-                        direcciones.fetchDependencias(selectedId),
-                      ]);
-                      showSuccess("Oficina creada");
-                    } catch (err) {
-                      showError(
-                        "Error al crear oficina",
-                        extractErrorMessage(err),
-                      );
-                    }
-                  }}
-                  className="space-y-2 rounded border border-outline-variant p-3"
-                >
-                  <p className="text-xs font-semibold">
-                    Crear oficina dependiente
-                  </p>
-                  <div className="grid gap-2">
-                    <label className="space-y-1 text-xs">
-                      <span>Nombre *</span>
-                      <input
-                        placeholder="Nombre de oficina"
-                        value={ofiForm.nombre}
-                        onChange={(e) =>
-                          setOfiForm({ ...ofiForm, nombre: e.target.value })
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <div className={editorTab === "sub" ? "" : "hidden"}>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!subNombre.trim()) return;
+                        const ok = await confirmAction({
+                          title: "¿Crear subdirección hija?",
+                          confirmText: "Sí, crear",
+                        });
+                        if (!ok) return;
+                        try {
+                          await direcciones.crearSubdireccion(selectedId, {
+                            nombre: subNombre.trim(),
+                          });
+                          setSubNombre("");
+                          await Promise.all([
+                            direcciones.fetchEstructura(selectedId),
+                            direcciones.refreshList({ force: true }),
+                            direccionesCatalogo.refreshList({ force: true }),
+                          ]);
+                          showSuccess("Subdirección creada");
+                        } catch (err) {
+                          showError(
+                            "Error al crear subdirección",
+                            extractErrorMessage(err),
+                          );
                         }
-                        className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
-                        required
-                      />
-                    </label>
-                    <label className="space-y-1 text-xs">
-                      <span>Edificio *</span>
-                      <SearchableSelect
-                        value={ofiForm.edificioId}
-                        onChange={(val) =>
-                          setOfiForm((prev) => ({
-                            ...prev,
-                            edificioId: val,
+                      }}
+                      className="space-y-2 rounded border border-outline-variant p-3"
+                    >
+                      <p className="text-xs font-semibold">
+                        Crear una subdirección hija (dependiente de esta
+                        dirección)
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          placeholder="Nombre de la nueva subdirección"
+                          value={subNombre}
+                          onChange={(e) => setSubNombre(e.target.value)}
+                          className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                          required
+                        />
+                        <button
+                          type="submit"
+                          className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+                        >
+                          Crear
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+
+                  <div className={editorTab === "ofi" ? "" : "hidden"}>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (
+                          !ofiForm.nombre.trim() ||
+                          !ofiForm.edificioId ||
+                          !ofiForm.ubicacionId
+                        ) {
+                          showError(
+                            "Campos obligatorios",
+                            "Completá nombre, edificio y ubicación física para crear la oficina.",
+                          );
+                          return;
+                        }
+                        try {
+                          await direcciones.crearOficina(selectedId, {
+                            nombre: ofiForm.nombre.trim(),
+                            edificioId:
+                              Number(ofiForm.edificioId) || ofiForm.edificioId,
+                            ubicacionId:
+                              Number(ofiForm.ubicacionId) ||
+                              ofiForm.ubicacionId,
+                            ...(ofiForm.numero.trim()
+                              ? { numero: ofiForm.numero.trim() }
+                              : {}),
+                            ...(ofiForm.piso.trim()
+                              ? { piso: ofiForm.piso.trim() }
+                              : {}),
+                            ...(ofiForm.internoTelefonico.trim()
+                              ? {
+                                  internoTelefonico:
+                                    ofiForm.internoTelefonico.trim(),
+                                }
+                              : {}),
+                          });
+                          setOfiForm({
+                            nombre: "",
+                            edificioId: "",
                             ubicacionId: "",
-                          }))
+                            numero: "",
+                            piso: "",
+                            internoTelefonico: "",
+                          });
+                          await Promise.all([
+                            direcciones.fetchEstructura(selectedId),
+                            direcciones.fetchDependencias(selectedId),
+                          ]);
+                          showSuccess("Oficina creada");
+                        } catch (err) {
+                          showError(
+                            "Error al crear oficina",
+                            extractErrorMessage(err),
+                          );
                         }
-                        options={edificioOptions}
-                        placeholder={
-                          catalogsLoading
-                            ? "Cargando edificios..."
-                            : "Buscar edificio..."
-                        }
-                        disabled={catalogsLoading}
-                        required
-                      />
-                    </label>
-                    <label className="space-y-1 text-xs">
-                      <span>Ubicación física *</span>
-                      <SearchableSelect
-                        value={ofiForm.ubicacionId}
-                        onChange={(val) =>
-                          setOfiForm((prev) => ({ ...prev, ubicacionId: val }))
-                        }
-                        options={ubicacionOptions}
-                        placeholder={
-                          !ofiForm.edificioId
-                            ? "Seleccioná un edificio primero"
-                            : "Buscar ubicación..."
-                        }
-                        disabled={!ofiForm.edificioId || catalogsLoading}
-                        required
-                      />
-                    </label>
-                    <div>
-                      <button
-                        type="submit"
-                        className="rounded bg-primary px-2.5 py-1.5 text-xs text-on-primary"
-                      >
-                        Crear
-                      </button>
-                    </div>
+                      }}
+                      className="space-y-2 rounded border border-outline-variant p-3"
+                    >
+                      <p className="text-xs font-semibold">
+                        Crear un oficina que dependa de la dirección
+                      </p>
+                      <div className="grid gap-2">
+                        <label className="space-y-1 text-xs">
+                          <span>Nombre *</span>
+                          <input
+                            placeholder="Nombre de oficina"
+                            value={ofiForm.nombre}
+                            onChange={(e) =>
+                              setOfiForm({ ...ofiForm, nombre: e.target.value })
+                            }
+                            className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+                            required
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span>Edificio *</span>
+                          <SearchableSelect
+                            value={ofiForm.edificioId}
+                            onChange={(val) =>
+                              setOfiForm((prev) => ({
+                                ...prev,
+                                edificioId: val,
+                                ubicacionId: "",
+                              }))
+                            }
+                            options={edificioOptions}
+                            placeholder={
+                              catalogsLoading
+                                ? "Cargando edificios..."
+                                : "Buscar edificio..."
+                            }
+                            disabled={catalogsLoading}
+                            required
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span>Tipo de ubicacion *</span>
+                          <SearchableSelect
+                            value={ofiForm.ubicacionId}
+                            onChange={(val) =>
+                              setOfiForm((prev) => ({
+                                ...prev,
+                                ubicacionId: val,
+                              }))
+                            }
+                            options={ubicacionOptions}
+                            placeholder={
+                              !ofiForm.edificioId
+                                ? "Seleccioná un edificio primero"
+                                : "Buscar un tipo de ubicación..."
+                            }
+                            disabled={!ofiForm.edificioId || catalogsLoading}
+                            required
+                          />
+                        </label>
+                        <div className="grid gap-2 sm:grid-cols-3">
+                          {[
+                            ["numero", "Número", "Ej: 12"],
+                            ["piso", "Piso", "Ej: 2"],
+                            [
+                              "internoTelefonico",
+                              "Interno telefónico",
+                              "Ej: 4521",
+                            ],
+                          ].map(([key, label, ph]) => (
+                            <label key={key} className="space-y-1 text-xs">
+                              <span>{label}</span>
+                              <input
+                                placeholder={ph}
+                                value={ofiForm[key]}
+                                onChange={(e) =>
+                                  setOfiForm((prev) => ({
+                                    ...prev,
+                                    [key]: e.target.value,
+                                  }))
+                                }
+                                className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <div>
+                          <button
+                            type="submit"
+                            className="rounded bg-primary px-2.5 py-1.5 text-xs text-on-primary"
+                          >
+                            Crear
+                          </button>
+                        </div>
+                      </div>
+                    </form>
                   </div>
-                </form>
 
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!adsForm.empleadoId) {
-                      showError(
-                        "Campo obligatorio",
-                        "Seleccioná un empleado para adscribir.",
-                      );
-                      return;
-                    }
-                    try {
-                      await direcciones.crearAdscripcion(selectedId, {
-                        empleadoId:
-                          Number(adsForm.empleadoId) || adsForm.empleadoId,
-                        ...(adsForm.fechaDesde
-                          ? { fechaDesde: adsForm.fechaDesde }
-                          : {}),
-                      });
-                      setAdsForm({ empleadoId: "", fechaDesde: "" });
-                      await direcciones.fetchDependencias(selectedId);
-                      showSuccess("Empleado adscripto");
-                    } catch (err) {
-                      showError(
-                        "Error al adscribir empleado",
-                        extractErrorMessage(err),
-                      );
-                    }
-                  }}
-                  className="space-y-2 rounded border border-outline-variant p-3"
-                >
-                  <p className="text-xs font-semibold">
-                    Adscribir empleado a dirección
-                  </p>
-                  <div className="grid gap-2">
-                    <label className="space-y-1 text-xs">
-                      <span>Empleado *</span>
-                      <SearchableSelect
-                        value={adsForm.empleadoId}
-                        onChange={(val) =>
-                          setAdsForm((prev) => ({ ...prev, empleadoId: val }))
+                  <div className={editorTab === "ads" ? "" : "hidden"}>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!adsForm.empleadoId) {
+                          showError(
+                            "Campo obligatorio",
+                            "Seleccioná un empleado para asociar/agregar.",
+                          );
+                          return;
                         }
-                        options={empleadoOptions}
-                        placeholder={
-                          catalogsLoading
-                            ? "Cargando empleados..."
-                            : "Buscar por apellido, nombre, legajo o DNI..."
+                        try {
+                          await direcciones.crearAdscripcion(selectedId, {
+                            empleadoId:
+                              Number(adsForm.empleadoId) || adsForm.empleadoId,
+                            ...(adsForm.fechaDesde
+                              ? { fechaDesde: adsForm.fechaDesde }
+                              : {}),
+                          });
+                          setAdsForm({ empleadoId: "", fechaDesde: "" });
+                          await direcciones.fetchDependencias(selectedId);
+                          showSuccess("Empleado adscripto");
+                        } catch (err) {
+                          showError(
+                            "Error al querer asociar el empleado",
+                            extractErrorMessage(err),
+                          );
                         }
-                        disabled={catalogsLoading}
-                        required
-                      />
-                    </label>
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="space-y-1 text-xs">
-                        <span>Fecha desde</span>
-                        <input
-                          type="date"
-                          value={adsForm.fechaDesde}
-                          onChange={(e) =>
-                            setAdsForm({
-                              ...adsForm,
-                              fechaDesde: e.target.value,
-                            })
-                          }
-                          className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        className="h-9 rounded bg-primary px-3 text-xs text-on-primary"
-                      >
-                        Adscribir
-                      </button>
-                    </div>
+                      }}
+                      className="space-y-2 rounded border border-outline-variant p-3"
+                    >
+                      <p className="text-xs font-semibold">
+                        Asociar un empleado a la dirección
+                      </p>
+                      <div className="grid gap-2">
+                        <label className="space-y-1 text-xs">
+                          <span>Empleado *</span>
+                          <SearchableSelect
+                            value={adsForm.empleadoId}
+                            onChange={(val) =>
+                              setAdsForm((prev) => ({
+                                ...prev,
+                                empleadoId: val,
+                              }))
+                            }
+                            options={empleadoOptions}
+                            placeholder={
+                              catalogsLoading
+                                ? "Cargando empleados..."
+                                : "Buscar por apellido, nombre, legajo o DNI..."
+                            }
+                            disabled={catalogsLoading}
+                            required
+                          />
+                        </label>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <label className="space-y-1 text-xs">
+                            <span>Fecha desde</span>
+                            <input
+                              type="date"
+                              value={adsForm.fechaDesde}
+                              onChange={(e) =>
+                                setAdsForm({
+                                  ...adsForm,
+                                  fechaDesde: e.target.value,
+                                })
+                              }
+                              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                            />
+                          </label>
+                          <button
+                            type="submit"
+                            className="h-9 rounded bg-primary px-3 text-xs text-on-primary"
+                          >
+                            Agregar
+                          </button>
+                        </div>
+                      </div>
+                    </form>
                   </div>
-                </form>
 
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!asigForm.bienId) {
-                      showError(
-                        "Campo obligatorio",
-                        "Seleccioná un bien para asignar.",
-                      );
-                      return;
-                    }
-                    try {
-                      await direcciones.crearAsignacion(selectedId, {
-                        bienId: Number(asigForm.bienId) || asigForm.bienId,
-                        ...(asigForm.fechaDesde
-                          ? { fechaDesde: asigForm.fechaDesde }
-                          : {}),
-                      });
-                      setAsigForm({ bienId: "", fechaDesde: "" });
-                      await direcciones.fetchDependencias(selectedId);
-                      showSuccess("Bien asignado");
-                    } catch (err) {
-                      showError(
-                        "Error al asignar bien",
-                        extractErrorMessage(err),
-                      );
-                    }
-                  }}
-                  className="space-y-2 rounded border border-outline-variant p-3"
-                >
-                  <p className="text-xs font-semibold">
-                    Asignar bien a dirección
-                  </p>
-                  <div className="grid gap-2">
-                    <label className="space-y-1 text-xs">
-                      <span>Bien *</span>
-                      <SearchableSelect
-                        value={asigForm.bienId}
-                        onChange={(val) =>
-                          setAsigForm((prev) => ({ ...prev, bienId: val }))
+                  <div className={editorTab === "asig" ? "" : "hidden"}>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!asigForm.bienId) {
+                          showError(
+                            "Campo obligatorio",
+                            "Seleccioná un bien para asignar.",
+                          );
+                          return;
                         }
-                        options={bienOptions}
-                        placeholder={
-                          catalogsLoading
-                            ? "Cargando bienes..."
-                            : "Buscar por MT equipo, patrimonio o descripción..."
+                        try {
+                          await direcciones.crearAsignacion(selectedId, {
+                            bienId: Number(asigForm.bienId) || asigForm.bienId,
+                            ...(asigForm.fechaDesde
+                              ? { fechaDesde: asigForm.fechaDesde }
+                              : {}),
+                          });
+                          setAsigForm({ bienId: "", fechaDesde: "" });
+                          await direcciones.fetchDependencias(selectedId);
+                          showSuccess("Bien asignado");
+                        } catch (err) {
+                          showError(
+                            "Error al asignar bien",
+                            extractErrorMessage(err),
+                          );
                         }
-                        disabled={catalogsLoading}
-                        required
-                      />
-                    </label>
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="space-y-1 text-xs">
-                        <span>Fecha desde</span>
-                        <input
-                          type="date"
-                          value={asigForm.fechaDesde}
-                          onChange={(e) =>
-                            setAsigForm({
-                              ...asigForm,
-                              fechaDesde: e.target.value,
-                            })
-                          }
-                          className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        className="h-9 rounded bg-primary px-3 text-xs text-on-primary"
-                      >
-                        Asignar
-                      </button>
-                    </div>
+                      }}
+                      className="space-y-2 rounded border border-outline-variant p-3"
+                    >
+                      <p className="text-xs font-semibold">
+                        Asignar un bien a la dirección
+                      </p>
+                      <div className="grid gap-2">
+                        <label className="space-y-1 text-xs">
+                          <span>Bien *</span>
+                          <SearchableSelect
+                            value={asigForm.bienId}
+                            onChange={(val) =>
+                              setAsigForm((prev) => ({ ...prev, bienId: val }))
+                            }
+                            options={bienOptions}
+                            placeholder={
+                              catalogsLoading
+                                ? "Cargando bienes..."
+                                : "Escribí para buscar por MT equipo, patrimonio o descripción..."
+                            }
+                            disabled={catalogsLoading}
+                            required
+                          />
+                        </label>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <label className="space-y-1 text-xs">
+                            <span>Fecha desde</span>
+                            <input
+                              type="date"
+                              value={asigForm.fechaDesde}
+                              onChange={(e) =>
+                                setAsigForm({
+                                  ...asigForm,
+                                  fechaDesde: e.target.value,
+                                })
+                              }
+                              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                            />
+                          </label>
+                          <button
+                            type="submit"
+                            className="h-9 rounded bg-primary px-3 text-xs text-on-primary"
+                          >
+                            Asignar
+                          </button>
+                        </div>
+                      </div>
+                    </form>
                   </div>
-                </form>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">
             <ResumenRelacionalCard

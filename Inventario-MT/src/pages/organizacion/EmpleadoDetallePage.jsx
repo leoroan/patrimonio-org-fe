@@ -670,9 +670,7 @@ export function Component() {
               />
               <SearchableSelect
                 value={adsForm.oficinaId}
-                onChange={(val) =>
-                  setAdsForm({ ...adsForm, oficinaId: val })
-                }
+                onChange={(val) => setAdsForm({ ...adsForm, oficinaId: val })}
                 options={oficinasAdscripcionOptions}
                 disabled={!adsForm.direccionId}
                 placeholder={
@@ -768,7 +766,7 @@ export function Component() {
       {activeTab === "responsabilidades" && (
         <SectionCard
           title="Responsabilidades formales sobre oficinas"
-          subtitle="Designación formal de responsable de oficina con control de fechas"
+          subtitle="Designación formal como responsable de una oficina"
         >
           {can(permiso(ACCIONES.CREAR, RECURSOS.RESPONSABILIDAD_OFICINA)) && (
             <form
@@ -777,9 +775,7 @@ export function Component() {
             >
               <SearchableSelect
                 value={respForm.oficinaId}
-                onChange={(val) =>
-                  setRespForm({ ...respForm, oficinaId: val })
-                }
+                onChange={(val) => setRespForm({ ...respForm, oficinaId: val })}
                 options={oficinasOptions}
                 placeholder="Oficina *"
                 emptyMessage="Sin oficinas coincidentes"
@@ -919,7 +915,7 @@ export function Component() {
       {activeTab === "usuario" && (
         <div className="space-y-4">
           <SectionCard
-            title="Vínculo 0..1 con cuenta de usuario"
+            title="Vínculo del empleado con cuenta de usuario"
             actions={
               <Link
                 to="/acceso/usuarios"
