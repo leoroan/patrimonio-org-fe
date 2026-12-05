@@ -16,6 +16,7 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import { confirmDelete, showSuccess, showError } from "../../utils/alerts";
 
@@ -359,6 +360,7 @@ export function Component() {
           ]}
           rows={remitos.data}
           loading={remitos.loading}
+          actionsWidthClass="w-64"
           renderActions={(r) => {
             const rId = getEntityId(r);
             const esPendiente = (r.estado || "PENDIENTE") === "PENDIENTE";
@@ -368,7 +370,7 @@ export function Component() {
                   to={`/trazabilidad/remitos/${rId}`}
                   className="rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Renglones y confirmación
+                  Ver detalle
                 </Link>
                 {esPendiente && can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO)) && (
                   <button
@@ -379,15 +381,16 @@ export function Component() {
                     Editar
                   </button>
                 )}
-                {esPendiente && can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEliminar(rId)}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                )}
+                <RowActionMenu
+                  items={[
+                    esPendiente &&
+                      can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO)) && {
+                        label: "Eliminar",
+                        danger: true,
+                        onClick: () => handleEliminar(rId),
+                      },
+                  ]}
+                />
               </>
             );
           }}

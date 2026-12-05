@@ -186,6 +186,11 @@ const router = createBrowserRouter([
             handle: { permiso: permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA) },
             lazy: () => import("@/pages/compras/OrdenesCompraPage"),
           },
+          {
+            path: "compras/ordenes-compra/:id",
+            handle: { permiso: permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA) },
+            lazy: () => import("@/pages/compras/OrdenCompraDetallePage"),
+          },
 
           // Insumos
           {

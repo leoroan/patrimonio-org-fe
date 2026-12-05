@@ -1,4 +1,4 @@
-// Selector buscable reutilizable con filtrado por texto, navegación por teclado y botón para limpiar.
+﻿// Selector buscable reutilizable con filtrado por texto, navegación por teclado y botón para limpiar.
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export default function SearchableSelect({
@@ -33,11 +33,7 @@ export default function SearchableSelect({
     });
   }, [options, query]);
 
-  useEffect(() => {
-    setHighlightedIndex(0);
-  }, [query, open]);
-
-  useEffect(() => {
+useEffect(() => {
     function handleOutsideClick(event) {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
         setOpen(false);
@@ -67,6 +63,7 @@ export default function SearchableSelect({
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (!open) {
+        setHighlightedIndex(0);
         setOpen(true);
         return;
       }
@@ -76,6 +73,7 @@ export default function SearchableSelect({
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       if (!open) {
+        setHighlightedIndex(0);
         setOpen(true);
         return;
       }
@@ -120,15 +118,20 @@ export default function SearchableSelect({
           disabled={disabled}
           value={displayValue}
           placeholder={selectedOption ? selectedOption.label : placeholder}
+          title={selectedOption ? selectedOption.label : undefined}
           onFocus={() => {
-            if (!disabled) setOpen(true);
+            if (!disabled) {
+              setHighlightedIndex(0);
+              setOpen(true);
+            }
           }}
           onChange={(e) => {
             setQuery(e.target.value);
+            setHighlightedIndex(0);
             if (!open) setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="h-9 w-full rounded border border-outline bg-surface pl-2 pr-7 text-xs text-on-surface placeholder:text-on-surface-variant/80 disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-9 w-full text-ellipsis rounded border border-outline bg-surface pl-2 pr-7 text-sm text-on-surface placeholder:text-on-surface-variant/80 disabled:cursor-not-allowed disabled:opacity-50"
         />
 
         {value && !disabled ? (
@@ -154,7 +157,7 @@ export default function SearchableSelect({
       {open && !disabled && (
         <ul
           role="listbox"
-          className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border border-outline bg-surface py-1 text-xs shadow-lg"
+          className="absolute z-50 mt-1 max-h-64 w-full min-w-64 overflow-auto rounded-md border border-outline bg-surface py-1 text-sm shadow-lg"
         >
           {filteredOptions.length === 0 ? (
             <li className="px-2.5 py-2 text-on-surface-variant">
@@ -182,9 +185,9 @@ export default function SearchableSelect({
                         : "text-on-surface hover:bg-surface-container/60"
                   }`}
                 >
-                  <div className="truncate">{opt.label}</div>
+                  <div className="break-words">{opt.label}</div>
                   {opt.sublabel && (
-                    <div className="truncate text-[11px] text-on-surface-variant">
+                    <div className="break-words text-xs text-on-surface-variant">
                       {opt.sublabel}
                     </div>
                   )}

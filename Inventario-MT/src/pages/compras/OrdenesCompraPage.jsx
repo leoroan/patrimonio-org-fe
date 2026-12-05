@@ -20,6 +20,8 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
+import RowActionMenu from "@/components/base/RowActionMenu";
+import { Link } from "react-router";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
@@ -427,47 +429,46 @@ export function Component() {
           ]}
           rows={ordenes.data}
           loading={ordenes.loading}
+          actionsWidthClass="w-64"
           renderActions={(r) => {
             const id = getEntityId(r);
-            const esVigente = r.estado === "VIGENTE";
-            if (!esVigente) return null;
+            const esVigente = (r.estado || "VIGENTE") === "VIGENTE";
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.ORDEN_COMPRA));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.ORDEN_COMPRA));
+            const menuItems = esVigente
+              ? [
+                  canEdit && { label: "Cerrar", onClick: () => handleCerrar(id) },
+                  canEdit && {
+                    label: "Anular",
+                    danger: true,
+                    onClick: () => handleAnular(id),
+                  },
+                  canDelete && {
+                    label: "Eliminar",
+                    danger: true,
+                    onClick: () => handleEliminar(id),
+                  },
+                ]
+              : [];
 
             return (
               <>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.ORDEN_COMPRA)) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleEditar(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCerrar(id)}
-                      className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                    >
-                      Cerrar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAnular(id)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Anular
-                    </button>
-                  </>
-                )}
-                {can(permiso(ACCIONES.BORRAR, RECURSOS.ORDEN_COMPRA)) && (
+                <Link
+                  to={`/compras/ordenes-compra/${id}`}
+                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                >
+                  Ver detalle
+                </Link>
+                {esVigente && canEdit && (
                   <button
                     type="button"
-                    onClick={() => handleEliminar(id)}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                    onClick={() => handleEditar(r)}
+                    className="rounded border border-outline px-2 py-1 text-xs"
                   >
-                    Eliminar
+                    Editar
                   </button>
                 )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

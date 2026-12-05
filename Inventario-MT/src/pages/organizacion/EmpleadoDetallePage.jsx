@@ -1,4 +1,4 @@
-// Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
+﻿// Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
@@ -27,7 +27,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
-import JsonPreview from "@/components/base/JsonPreview";
+import DataView from "@/components/base/DataView";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import DetailSkeleton from "@/components/base/DetailSkeleton";
 import {
@@ -695,52 +695,75 @@ export function Component() {
           {can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) && (
             <form
               onSubmit={handleCrearAdscripcion}
-              className="grid gap-2 md:grid-cols-5"
+              className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
             >
-              <SearchableSelect
-                value={adsForm.direccionId}
-                onChange={(val) =>
-                  setAdsForm({ ...adsForm, direccionId: val, oficinaId: "" })
-                }
-                options={direccionesOptions}
-                placeholder="Dirección *"
-                emptyMessage="Sin direcciones coincidentes"
-                required
-              />
-              <SearchableSelect
-                value={adsForm.oficinaId}
-                onChange={(val) => setAdsForm({ ...adsForm, oficinaId: val })}
-                options={oficinasAdscripcionOptions}
-                disabled={!adsForm.direccionId}
-                placeholder={
-                  adsForm.direccionId
-                    ? "Oficina (opcional)"
-                    : "Elegí una dirección primero"
-                }
-                emptyMessage="Sin oficinas en esta dirección"
-              />
-              <input
-                placeholder="Función / rol operativo"
-                value={adsForm.funcion}
-                onChange={(e) =>
-                  setAdsForm({ ...adsForm, funcion: e.target.value })
-                }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-              <input
-                type="date"
-                value={adsForm.fechaDesde}
-                onChange={(e) =>
-                  setAdsForm({ ...adsForm, fechaDesde: e.target.value })
-                }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-              >
-                Registrar adscripción
-              </button>
+              <label className="space-y-1 lg:col-span-2">
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  Dirección *
+                </span>
+                <SearchableSelect
+                  value={adsForm.direccionId}
+                  onChange={(val) =>
+                    setAdsForm({ ...adsForm, direccionId: val, oficinaId: "" })
+                  }
+                  options={direccionesOptions}
+                  placeholder="Seleccionar dirección"
+                  emptyMessage="Sin direcciones coincidentes"
+                  required
+                />
+              </label>
+              <label className="space-y-1 lg:col-span-2">
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  Oficina
+                </span>
+                <SearchableSelect
+                  value={adsForm.oficinaId}
+                  onChange={(val) => setAdsForm({ ...adsForm, oficinaId: val })}
+                  options={oficinasAdscripcionOptions}
+                  disabled={!adsForm.direccionId}
+                  placeholder={
+                    adsForm.direccionId
+                      ? "Seleccionar oficina (opcional)"
+                      : "Elegí una dirección primero"
+                  }
+                  emptyMessage="Sin oficinas en esta dirección"
+                />
+              </label>
+              <label className="space-y-1 lg:col-span-2">
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  Función / rol operativo
+                </span>
+                <input
+                  placeholder="Ej.: Jefe de área"
+                  value={adsForm.funcion}
+                  onChange={(e) =>
+                    setAdsForm({ ...adsForm, funcion: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  Fecha desde
+                </span>
+                <input
+                  type="date"
+                  lang="es-AR"
+                  value={adsForm.fechaDesde}
+                  onChange={(e) =>
+                    setAdsForm({ ...adsForm, fechaDesde: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <div className="flex items-end md:col-span-2 lg:col-span-1">
+                <button
+                  type="submit"
+                  className="h-9 w-full rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                >
+                  Registrar adscripción
+                </button>
+              </div>
             </form>
           )}
 
@@ -982,14 +1005,8 @@ export function Component() {
 
           <SectionCard title="Estructura jerárquica y dependencias">
             <div className="grid gap-3 md:grid-cols-2">
-              <JsonPreview
-                label="Estructura jerárquica (/estructura)"
-                data={empleado.estructura}
-              />
-              <JsonPreview
-                label="Dependencias (/dependencias)"
-                data={empleado.dependencias}
-              />
+              <DataView title="Estructura jerárquica" data={empleado.estructura} />
+              <DataView title="Dependencias" data={empleado.dependencias} />
             </div>
           </SectionCard>
         </div>

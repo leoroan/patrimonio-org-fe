@@ -73,7 +73,9 @@ const ATAJOS = Object.freeze([
 export function Component() {
   const { isAuthenticated, user, can } = useAuth();
   const nombre = user?.empleado?.nombre ?? user?.nombre ?? user?.username;
-  const atajosVisibles = ATAJOS.filter((item) => !item.permiso || can(item.permiso));
+  const atajosVisibles = ATAJOS.filter(
+    (item) => !item.permiso || can(item.permiso),
+  );
 
   return (
     <div className="space-y-6">
@@ -82,11 +84,13 @@ export function Component() {
           Sistema de gestión patrimonial
         </p>
         <h1 className="text-3xl font-semibold text-on-surface">
-          {isAuthenticated && nombre ? `Hola, ${nombre}` : "Bienvenido a Inventario MT"}
+          {isAuthenticated && nombre
+            ? `Hola, ${nombre}`
+            : "Bienvenido a Inventario MT"}
         </h1>
         <p className="max-w-2xl text-sm text-on-surface-variant">
           {isAuthenticated
-            ? "Desde acá podés acceder rápido a las tareas más habituales o abrir el panel completo con los 8 subdominios."
+            ? "Desde acá podés acceder rápido a las tareas más habituales o abrir el panel completo con todos sus subdominios."
             : "Centralizá el registro de bienes patrimoniales, catálogo de marcas y modelos, compras, insumos consumibles con control de stock, ubicaciones físicas y remitos."}
         </p>
 

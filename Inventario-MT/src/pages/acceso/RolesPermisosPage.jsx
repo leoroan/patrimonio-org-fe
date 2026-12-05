@@ -295,16 +295,17 @@ export function Component() {
     {
       key: "descripcion",
       label: "Descripción",
+      widthClass: "w-[40%]",
       render: (r) => {
         const isEditing = editingPermisoId === r._permisoId;
         if (isEditing) {
           return (
-            <input
-              type="text"
+            <textarea
+              rows={6}
               value={editingDescripcion}
               onChange={(e) => setEditingDescripcion(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   handleSaveDescripcion(r._permisoId);
                 } else if (e.key === "Escape") {
@@ -314,7 +315,7 @@ export function Component() {
               }}
               placeholder="Descripción del permiso..."
               autoFocus
-              className="h-7 w-full rounded border border-primary bg-surface px-2 text-xs"
+              className="min-h-32 w-full resize-y rounded border border-primary bg-surface p-2 text-sm leading-relaxed"
             />
           );
         }

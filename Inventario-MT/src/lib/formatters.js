@@ -1,4 +1,4 @@
-// Utilidades puras de presentación y normalización para formularios y tablas base.
+﻿// Utilidades puras de presentación y normalización para formularios y tablas base.
 
 export function getEntityId(entity) {
   return entity?.id ?? entity?._id ?? "";
@@ -38,7 +38,8 @@ export function formatBienOption(bien) {
 export function formatDateValue(value) {
   if (!value) return "—";
   const text = String(value);
-  return text.length >= 10 ? text.slice(0, 10) : text;
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : text;
 }
 
 export function formatBooleanFlag(value, trueLabel = "Sí", falseLabel = "No") {
