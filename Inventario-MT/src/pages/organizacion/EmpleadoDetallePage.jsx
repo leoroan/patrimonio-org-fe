@@ -135,6 +135,19 @@ export function Component() {
     );
   }
 
+  // Nombre del superior: el registro solo trae superiorId, se resuelve con fetchOne.
+  const superior = useEmpleado({ autoFetch: false });
+  const superiorFetchOne = superior.fetchOne;
+  const superiorIdRef = empleado.item?.superiorId ?? null;
+  useEffect(() => {
+    if (superiorIdRef != null) superiorFetchOne(superiorIdRef).catch(() => {});
+  }, [superiorIdRef, superiorFetchOne]);
+  const superiorReg =
+    superiorIdRef != null &&
+    String(getEntityId(superior.item ?? {})) === String(superiorIdRef)
+      ? superior.item
+      : null;
+
   const [editForm, setEditForm] = useState({
     nombre: "",
     apellido: "",
@@ -288,7 +301,7 @@ export function Component() {
     },
     {
       key: "responsabilidades",
-      label: "Responsabilidades de oficina",
+      label: "Oficinas de las cuales es responsable",
       count: responsabilidades.data.length,
     },
     {
@@ -455,7 +468,7 @@ export function Component() {
             ? `Empleado: ${[reg.apellido, reg.nombre].filter(Boolean).join(", ")}`
             : `Empleado #${id}`
         }
-        description="Distingue pertenencia funcional (adscripción), jefatura formal (responsabilidad de oficina), tenencia de bienes (asignación) y permiso operativo (autorización de uso)."
+        description="Separa cuatro conceptos: dónde está adscrito (a qué área, departamento u oficina pertenece funcionalmente este empleado dentro de la organización), qué jefatura ejerce (si corresponde), qué bienes tiene asignados y qué permisos de uso posee."
         backTo="/organizacion/empleados"
         backLabel="Volver a empleados"
         actions={
@@ -621,28 +634,54 @@ export function Component() {
 
       {reg && (
         <SectionCard title="Ficha del empleado">
-          <dl className="grid gap-3 text-xs md:grid-cols-5">
-            <div>
-              <dt className="text-on-surface-variant">ID</dt>
-              <dd className="font-medium">{getEntityId(reg)}</dd>
+          <div className="grid items-center gap-4 lg:grid-cols-[auto_1fr_auto]">
+            <div className="flex items-center gap-3">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-semibold text-primary">
+                {`${(reg.nombre || "")[0] || ""}${(reg.apellido || "")[0] || ""}`.toUpperCase() ||
+                  "?"}
+              </span>
+              <div>
+                <p className="text-lg font-semibold leading-tight">
+                  {[reg.apellido, reg.nombre].filter(Boolean).join(", ") || "—"}
+                </p>
+                {reg.email && (
+                  <p className="text-xs text-on-surface-variant">{reg.email}</p>
+                )}
+              </div>
             </div>
-            <div>
-              <dt className="text-on-surface-variant">Legajo</dt>
-              <dd className="font-medium">{reg.legajo || "—"}</dd>
+            <div className="grid gap-3 text-xs sm:grid-cols-3">
+              {[
+                ["Legajo", reg.legajo || "—"],
+                ["Documento", reg.documento || reg.dni || "—"],
+                [
+                  "Superior",
+                  superiorReg ? (
+                    <Link
+                      to={`/organizacion/empleados/${reg.superiorId}`}
+                      className="text-primary underline"
+                    >
+                      {[superiorReg.apellido, superiorReg.nombre]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </Link>
+                  ) : (
+                    "—"
+                  ),
+                ],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="rounded border border-outline-variant px-3 py-2"
+                >
+                  <p className="text-on-surface-variant">{label}</p>
+                  <p className="text-sm font-medium">{value}</p>
+                </div>
+              ))}
             </div>
-            <div>
-              <dt className="text-on-surface-variant">Documento</dt>
-              <dd className="font-medium">{reg.documento || reg.dni || "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-on-surface-variant">Superior ID</dt>
-              <dd className="font-medium">{reg.superiorId ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-on-surface-variant">Estado</dt>
-              <dd className="font-medium">{formatEstadoActivo(reg)}</dd>
-            </div>
-          </dl>
+            <span className="justify-self-start rounded-full border border-outline-variant px-3 py-1 text-xs font-medium lg:justify-self-end">
+              {formatEstadoActivo(reg)}
+            </span>
+          </div>
         </SectionCard>
       )}
 
