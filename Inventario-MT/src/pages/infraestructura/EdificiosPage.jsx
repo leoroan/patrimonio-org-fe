@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -42,6 +43,7 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
 
@@ -65,6 +67,22 @@ export function Component() {
     [empresas.data],
   );
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setShowForm(false);
+  }
+
+  function handleNuevoEdificio() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -74,6 +92,7 @@ export function Component() {
       localidad: row.localidad ?? "",
       empresaId: String(row.empresaId ?? ""),
     });
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -90,8 +109,7 @@ export function Component() {
     try {
       if (editId) await edificios.update(editId, payload);
       else await edificios.create(payload);
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch {
       // Error gestionado por el hook.
     }
@@ -140,12 +158,22 @@ export function Component() {
       <ErrorMessage message={extractErrorMessage(edificios.error)} />
       {edificios.loading && <LoadingSpinner label="Procesando edificios..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO))) && (
         <SectionCard
           title={editId ? `Editar edificio #${editId}` : "Nuevo edificio"}
-          focusKey={editId}
+          focusKey={editId || "nuevo-edificio"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
           <label className="space-y-1 text-xs">
@@ -199,25 +227,34 @@ export function Component() {
             >
               {editId ? "Guardar edificio" : "Crear edificio"}
             </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-              >
-                Cancelar
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       </SectionCard>
       )}
 
-      <SectionCard title="Listado de edificios">
+      <SectionCard
+        title="Listado de edificios"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoEdificio}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo edificio"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
+          actionsWidthClass="w-52"
           columns={[
             { key: "nombre", label: "Nombre" },
             {
@@ -249,27 +286,15 @@ export function Component() {
             const id = getEntityId(row);
             const estaActivo = row.activo !== false;
             const estaEliminado = Boolean(row.deletedAt || row.eliminado);
-            return (
-              <>
-                <Link
-                  to={`/infraestructura/edificios/${id}`}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                >
-                  Ubicaciones, oficinas y depósitos
-                </Link>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(row)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO)) && !estaActivo && !estaEliminado && (
-                <button
-                  type="button"
-                  onClick={async () => {
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.EDIFICIO));
+            const menuItems = [
+              canEdit && { label: "Editar", onClick: () => handleEditar(row) },
+              canEdit &&
+                !estaActivo &&
+                !estaEliminado && {
+                  label: "Activar",
+                  onClick: async () => {
                     const ok = await confirmAction({
                       title: "¿Activar edificio?",
                       confirmText: "Sí, activar",
@@ -281,16 +306,13 @@ export function Component() {
                     } catch (err) {
                       showError("Error al activar", extractErrorMessage(err));
                     }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Activar
-                </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO)) && estaActivo && !estaEliminado && (
-                <button
-                  type="button"
-                  onClick={async () => {
+                  },
+                },
+              canEdit &&
+                estaActivo &&
+                !estaEliminado && {
+                  label: "Desactivar",
+                  onClick: async () => {
                     const ok = await confirmAction({
                       title: "¿Desactivar edificio?",
                       confirmText: "Sí, desactivar",
@@ -304,51 +326,46 @@ export function Component() {
                     } catch (err) {
                       showError("Error al desactivar", extractErrorMessage(err));
                     }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
+                  },
+                },
+              estaEliminado
+                ? canEdit && {
+                    label: "Restaurar",
+                    onClick: async () => {
+                      const ok = await confirmRestore("este edificio");
+                      if (!ok) return;
+                      try {
+                        await edificios.restaurar(id);
+                        showSuccess("Edificio restaurado");
+                      } catch (err) {
+                        showError("Error al restaurar", extractErrorMessage(err));
+                      }
+                    },
+                  }
+                : canDelete && {
+                    label: "Eliminar",
+                    danger: true,
+                    onClick: async () => {
+                      const ok = await confirmDelete("este edificio");
+                      if (!ok) return;
+                      try {
+                        await edificios.remove(id);
+                        showSuccess("Edificio eliminado");
+                      } catch (err) {
+                        showError("Error al eliminar", extractErrorMessage(err));
+                      }
+                    },
+                  },
+            ];
+            return (
+              <>
+                <Link
+                  to={`/infraestructura/edificios/${id}`}
+                  className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Desactivar
-                </button>
-                )}
-                {estaEliminado ? (
-                  can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore("este edificio");
-                        if (!ok) return;
-                        try {
-                          await edificios.restaurar(id);
-                          showSuccess("Edificio restaurado");
-                        } catch (err) {
-                          showError("Error al restaurar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  )
-                ) : (
-                  can(permiso(ACCIONES.BORRAR, RECURSOS.EDIFICIO)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmDelete("este edificio");
-                        if (!ok) return;
-                        try {
-                          await edificios.remove(id);
-                          showSuccess("Edificio eliminado");
-                        } catch (err) {
-                          showError("Error al eliminar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
-                  )
-                )}
+                  Ver detalle
+                </Link>
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

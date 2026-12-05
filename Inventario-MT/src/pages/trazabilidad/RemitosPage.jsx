@@ -42,6 +42,7 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
 
@@ -89,6 +90,22 @@ export function Component() {
     return fallbackId ? `Empleado #${fallbackId}` : "—";
   }
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setShowForm(false);
+  }
+
+  function handleNuevoRemito() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -100,6 +117,7 @@ export function Component() {
       remitoProveedor: row.remitoProveedor ?? "",
       observaciones: row.observaciones ?? "",
     });
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -130,12 +148,11 @@ export function Component() {
       if (editId) {
         await remitos.update(editId, payload);
         showSuccess("Remito actualizado correctamente");
-        setEditId(null);
       } else {
         await remitos.create(payload);
         showSuccess("Remito pendiente creado correctamente");
       }
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError(
         editId ? "Error al actualizar remito" : "Error al crear remito",
@@ -186,16 +203,26 @@ export function Component() {
       <ErrorMessage message={extractErrorMessage(remitos.error)} />
       {remitos.loading && <LoadingSpinner label="Consultando remitos..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO))) && (
         <SectionCard
           title={
             editId
               ? `Editar remito #${editId} (PENDIENTE)`
               : "Emitir borrador de remito (PENDIENTE)"
           }
-          focusKey={editId}
+          focusKey={editId || "nuevo-remito"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input
@@ -263,24 +290,32 @@ export function Component() {
             >
               {editId ? "Guardar cambios" : "Crear remito pendiente"}
             </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-              >
-                Cancelar
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       </SectionCard>
       )}
 
-      <SectionCard title="Listado de remitos">
+      <SectionCard
+        title="Listado de remitos"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.REMITO)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoRemito}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo remito"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
           columns={[
             {

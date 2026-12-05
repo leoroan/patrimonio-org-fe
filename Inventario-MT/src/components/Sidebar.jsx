@@ -268,9 +268,10 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
                     key={group.label}
                     className="space-y-1 border-t border-outline-variant pt-2"
                   >
-                    <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                    <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-on-surface">
                       {group.label}
                     </p>
+
                     {visibleLinks.map((item) => (
                       <NavLink
                         key={item.to}

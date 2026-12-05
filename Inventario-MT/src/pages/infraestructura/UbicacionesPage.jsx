@@ -14,6 +14,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import JsonPreview from "@/components/base/JsonPreview";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -57,6 +58,7 @@ export function Component() {
     [edificios.data],
   );
 
+  const [showForm, setShowForm] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroEdificioId, setFiltroEdificioId] = useState("");
   const [selectedUbicacion, setSelectedUbicacion] = useState(null);
@@ -86,6 +88,20 @@ export function Component() {
       .catch(() => {});
   }
 
+  function handleLimpiar() {
+    setForm({ nombre: "", tipo: "OFICINA", edificioId: "", piso: "" });
+    setShowForm(false);
+  }
+
+  function handleNuevaUbicacion() {
+    if (showForm) {
+      handleLimpiar();
+      return;
+    }
+    setForm({ nombre: "", tipo: "OFICINA", edificioId: "", piso: "" });
+    setShowForm(true);
+  }
+
   async function handleCrearUbicacion(event) {
     event.preventDefault();
     try {
@@ -95,7 +111,7 @@ export function Component() {
         edificioId: Number(form.edificioId) || form.edificioId,
         ...(form.piso.trim() ? { piso: form.piso.trim() } : {}),
       });
-      setForm({ nombre: "", tipo: "OFICINA", edificioId: "", piso: "" });
+      handleLimpiar();
     } catch {
       // Error gestionado por el hook.
     }
@@ -173,8 +189,20 @@ export function Component() {
         </form>
       </SectionCard>
 
-      {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
-        <SectionCard title="Nueva ubicación física">
+      {showForm && can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
+        <SectionCard
+          title="Nueva ubicación física"
+          focusKey="nueva-ubicacion"
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
+        >
         <form
           onSubmit={handleCrearUbicacion}
           className="grid gap-2 md:grid-cols-5"
@@ -211,18 +239,41 @@ export function Component() {
             onChange={(e) => setForm({ ...form, piso: e.target.value })}
             className="h-9 rounded border border-outline bg-surface px-2 text-xs"
           />
-          <button
-            type="submit"
-            className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-          >
-            Crear ubicación
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              Crear ubicación
+            </button>
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
+          </div>
         </form>
       </SectionCard>
       )}
 
-      <SectionCard title="Listado de ubicaciones">
+      <SectionCard
+        title="Listado de ubicaciones"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) ? (
+            <button
+              type="button"
+              onClick={handleNuevaUbicacion}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm ? "Cerrar formulario" : "+ Nueva ubicación"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
+          actionsWidthClass="w-52"
           columns={[
             { key: "nombre", label: "Nombre" },
             { key: "tipo", label: "Tipo" },
@@ -245,19 +296,14 @@ export function Component() {
             const uId = getEntityId(r);
             const estaActivo = r.activo !== false;
             const estaEliminado = Boolean(r.deletedAt || r.eliminado);
-            return (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSeleccionar(r)}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                >
-                  Especializar / inspeccionar
-                </button>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION)) && !estaActivo && !estaEliminado && (
-                <button
-                  type="button"
-                  onClick={async () => {
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.UBICACION));
+            const menuItems = [
+              canEdit &&
+                !estaActivo &&
+                !estaEliminado && {
+                  label: "Activar",
+                  onClick: async () => {
                     const ok = await confirmAction({
                       title: "¿Activar ubicación?",
                       confirmText: "Sí, activar",
@@ -269,16 +315,13 @@ export function Component() {
                     } catch (err) {
                       showError("Error al activar", extractErrorMessage(err));
                     }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Activar
-                </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION)) && estaActivo && !estaEliminado && (
-                <button
-                  type="button"
-                  onClick={async () => {
+                  },
+                },
+              canEdit &&
+                estaActivo &&
+                !estaEliminado && {
+                  label: "Desactivar",
+                  onClick: async () => {
                     const ok = await confirmAction({
                       title: "¿Desactivar ubicación?",
                       confirmText: "Sí, desactivar",
@@ -292,51 +335,47 @@ export function Component() {
                     } catch (err) {
                       showError("Error al desactivar", extractErrorMessage(err));
                     }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
+                  },
+                },
+              estaEliminado
+                ? canEdit && {
+                    label: "Restaurar",
+                    onClick: async () => {
+                      const ok = await confirmRestore("esta ubicación");
+                      if (!ok) return;
+                      try {
+                        await ubicaciones.restaurar(uId);
+                        showSuccess("Ubicación restaurada");
+                      } catch (err) {
+                        showError("Error al restaurar", extractErrorMessage(err));
+                      }
+                    },
+                  }
+                : canDelete && {
+                    label: "Eliminar",
+                    danger: true,
+                    onClick: async () => {
+                      const ok = await confirmDelete("esta ubicación");
+                      if (!ok) return;
+                      try {
+                        await ubicaciones.remove(uId);
+                        showSuccess("Ubicación eliminada");
+                      } catch (err) {
+                        showError("Error al eliminar", extractErrorMessage(err));
+                      }
+                    },
+                  },
+            ];
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleSeleccionar(r)}
+                  className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Desactivar
+                  Inspeccionar
                 </button>
-                )}
-                {estaEliminado ? (
-                  can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore("esta ubicación");
-                        if (!ok) return;
-                        try {
-                          await ubicaciones.restaurar(uId);
-                          showSuccess("Ubicación restaurada");
-                        } catch (err) {
-                          showError("Error al restaurar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  )
-                ) : (
-                  can(permiso(ACCIONES.BORRAR, RECURSOS.UBICACION)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmDelete("esta ubicación");
-                        if (!ok) return;
-                        try {
-                          await ubicaciones.remove(uId);
-                          showSuccess("Ubicación eliminada");
-                        } catch (err) {
-                          showError("Error al eliminar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
-                  )
-                )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

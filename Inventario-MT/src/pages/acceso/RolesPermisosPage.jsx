@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -478,6 +479,7 @@ export function Component() {
         )}
 
         <DataTable
+          actionsWidthClass="w-56"
           columns={[
             { key: "nombre", label: "Rol" },
             {
@@ -491,6 +493,88 @@ export function Component() {
           renderActions={(r) => {
             const rId = getEntityId(r);
             const isSelected = String(rId) === String(selRolId);
+            const canEditRol = can(permiso(ACCIONES.EDITAR, RECURSOS.ROL));
+            const canDeleteRol = can(permiso(ACCIONES.BORRAR, RECURSOS.ROL));
+            const menuItems = [
+              canEditRol &&
+                (r.activo !== false
+                  ? {
+                      label: "Desactivar",
+                      onClick: async () => {
+                        const ok = await confirmAction({
+                          title: "¿Desactivar rol?",
+                          text: `Se desactivará el rol "${r.nombre}".`,
+                          confirmText: "Sí, desactivar",
+                          icon: "warning",
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        try {
+                          await roles.desactivar(rId);
+                          showSuccess("Rol desactivado");
+                        } catch (err) {
+                          showError(
+                            "Error al desactivar rol",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      },
+                    }
+                  : {
+                      label: "Activar",
+                      onClick: async () => {
+                        const ok = await confirmAction({
+                          title: "¿Activar rol?",
+                          text: `Se activará el rol "${r.nombre}".`,
+                          confirmText: "Sí, activar",
+                        });
+                        if (!ok) return;
+                        try {
+                          await roles.activar(rId);
+                          showSuccess("Rol activado");
+                        } catch (err) {
+                          showError(
+                            "Error al activar rol",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      },
+                    }),
+              canEditRol && {
+                label: "Restaurar",
+                onClick: async () => {
+                  const ok = await confirmRestore(`el rol "${r.nombre}"`);
+                  if (!ok) return;
+                  try {
+                    await roles.restaurar(rId);
+                    showSuccess("Rol restaurado");
+                  } catch (err) {
+                    showError(
+                      "Error al restaurar rol",
+                      extractErrorMessage(err),
+                    );
+                  }
+                },
+              },
+              canDeleteRol && {
+                label: "Eliminar",
+                danger: true,
+                onClick: async () => {
+                  const ok = await confirmDelete(`el rol "${r.nombre}"`);
+                  if (!ok) return;
+                  try {
+                    await roles.remove(rId);
+                    if (isSelected) setSelectedRol(null);
+                    showSuccess("Rol eliminado");
+                  } catch (err) {
+                    showError(
+                      "Error al eliminar rol",
+                      extractErrorMessage(err),
+                    );
+                  }
+                },
+              },
+            ];
             return (
               <>
                 <button
@@ -498,7 +582,7 @@ export function Component() {
                   onClick={() => {
                     setSelectedRol(r);
                   }}
-                  className={`rounded border px-2 py-1 text-xs ${
+                  className={`whitespace-nowrap rounded border px-2 py-1 text-xs ${
                     isSelected
                       ? "border-primary bg-primary font-semibold text-on-primary"
                       : "border-primary text-primary hover:bg-primary-container"
@@ -506,102 +590,7 @@ export function Component() {
                 >
                   {isSelected ? "Viendo permisos" : "Permisos"}
                 </button>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.ROL)) && (
-                  <>
-                    {r.activo !== false ? (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await confirmAction({
-                            title: "¿Desactivar rol?",
-                            text: `Se desactivará el rol "${r.nombre}".`,
-                            confirmText: "Sí, desactivar",
-                            icon: "warning",
-                            danger: true,
-                          });
-                          if (!ok) return;
-                          try {
-                            await roles.desactivar(rId);
-                            showSuccess("Rol desactivado");
-                          } catch (err) {
-                            showError(
-                              "Error al desactivar rol",
-                              extractErrorMessage(err),
-                            );
-                          }
-                        }}
-                        className="rounded border border-outline px-2 py-1 text-xs"
-                      >
-                        Desactivar
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await confirmAction({
-                            title: "¿Activar rol?",
-                            text: `Se activará el rol "${r.nombre}".`,
-                            confirmText: "Sí, activar",
-                          });
-                          if (!ok) return;
-                          try {
-                            await roles.activar(rId);
-                            showSuccess("Rol activado");
-                          } catch (err) {
-                            showError(
-                              "Error al activar rol",
-                              extractErrorMessage(err),
-                            );
-                          }
-                        }}
-                        className="rounded border border-outline px-2 py-1 text-xs"
-                      >
-                        Activar
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore(`el rol "${r.nombre}"`);
-                        if (!ok) return;
-                        try {
-                          await roles.restaurar(rId);
-                          showSuccess("Rol restaurado");
-                        } catch (err) {
-                          showError(
-                            "Error al restaurar rol",
-                            extractErrorMessage(err),
-                          );
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  </>
-                )}
-                {can(permiso(ACCIONES.BORRAR, RECURSOS.ROL)) && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmDelete(`el rol "${r.nombre}"`);
-                      if (!ok) return;
-                      try {
-                        await roles.remove(rId);
-                        if (isSelected) setSelectedRol(null);
-                        showSuccess("Rol eliminado");
-                      } catch (err) {
-                        showError(
-                          "Error al eliminar rol",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

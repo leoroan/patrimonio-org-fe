@@ -98,6 +98,7 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState("TODOS");
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -154,6 +155,22 @@ export function Component() {
       .catch(() => {});
   }
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setShowForm(false);
+  }
+
+  function handleNuevoRemito() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -169,6 +186,7 @@ export function Component() {
       remitoProveedor: row.remitoProveedor ?? "",
       observaciones: row.observaciones ?? "",
     });
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -188,12 +206,11 @@ export function Component() {
       if (editId) {
         await remitos.update(editId, payload);
         showSuccess("Remito de insumos actualizado correctamente");
-        setEditId(null);
       } else {
         await remitos.create(payload);
         showSuccess("Remito de insumos pendiente creado correctamente");
       }
-      setForm(INITIAL_FORM);
+      handleLimpiar();
       await recargarLista();
     } catch (err) {
       showError(
@@ -288,16 +305,26 @@ export function Component() {
         <LoadingSpinner label="Consultando remitos de insumos..." />
       )}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO))) && (
         <SectionCard
           title={
             editId
               ? `Editar remito de insumos #${editId} (PENDIENTE)`
               : "Emitir borrador de remito de insumos (PENDIENTE)"
           }
-          focusKey={editId}
+          focusKey={editId || "nuevo-remito-insumo"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <input
@@ -367,24 +394,32 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Crear remito pendiente"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
       )}
 
-      <SectionCard title="Listado de remitos de insumos">
+      <SectionCard
+        title="Listado de remitos de insumos"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoRemito}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo remito"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
           columns={[
             {

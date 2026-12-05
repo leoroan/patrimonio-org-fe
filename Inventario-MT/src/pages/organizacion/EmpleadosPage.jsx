@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import { useEmpleado } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
-import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -19,8 +18,6 @@ import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
-  confirmDelete,
-  confirmRestore,
   showError,
   showSuccess,
 } from "@/utils/alerts";
@@ -45,7 +42,6 @@ export function Component() {
     initialParams: { noPagination: true },
   });
   const [showForm, setShowForm] = useState(false);
-  const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
 
@@ -70,33 +66,17 @@ export function Component() {
     [empleadosCatalogo.data],
   );
 
-  function handleEditar(row) {
-    setEditId(getEntityId(row));
-    setForm({
-      nombre: row.nombre ?? "",
-      apellido: row.apellido ?? "",
-      legajo: row.legajo ?? "",
-      documento: row.documento ?? row.dni ?? "",
-      email: row.email ?? "",
-      superiorId: String(row.superiorId ?? ""),
-    });
-    setFormError("");
-    setShowForm(true);
-  }
-
   function handleLimpiar() {
-    setEditId(null);
     setForm(INITIAL_FORM);
     setFormError("");
     setShowForm(false);
   }
 
   function handleNuevo() {
-    if (showForm && !editId) {
+    if (showForm) {
       handleLimpiar();
       return;
     }
-    setEditId(null);
     setForm(INITIAL_FORM);
     setFormError("");
     setShowForm(true);
@@ -116,18 +96,9 @@ export function Component() {
       return;
     }
 
-    if (!esJerarquiaValida(editId, form.superiorId)) {
-      setFormError(
-        "Un empleado no puede asignarse a sí mismo como superior directo.",
-      );
-      return;
-    }
-
     const ok = await confirmAction({
-      title: editId
-        ? "¿Guardar cambios del empleado?"
-        : "¿Crear nuevo empleado?",
-      confirmText: editId ? "Sí, guardar" : "Sí, crear",
+      title: "¿Crear nuevo empleado?",
+      confirmText: "Sí, crear",
     });
     if (!ok) return;
 
@@ -143,13 +114,8 @@ export function Component() {
     };
 
     try {
-      if (editId) {
-        await empleados.update(editId, payload);
-        showSuccess("Empleado actualizado");
-      } else {
-        await empleados.create(payload);
-        showSuccess("Empleado creado");
-      }
+      await empleados.create(payload);
+      showSuccess("Empleado creado");
       handleLimpiar();
     } catch (err) {
       showError("Error al guardar empleado", extractErrorMessage(err));
@@ -172,7 +138,7 @@ export function Component() {
                 onClick={handleNuevo}
                 className="rounded border border-transparent bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
               >
-                Nuevo empleado
+                + Nuevo empleado
               </button>
             )}
             <button
@@ -210,14 +176,11 @@ export function Component() {
       />
       {empleados.loading && <LoadingSpinner label="Procesando empleados..." />}
 
-      {(showForm || Boolean(editId)) &&
-        (editId
-          ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO))
-          : can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO))) && (
+      {showForm && can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO)) && (
         <SectionCard
-          title={editId ? `Editar empleado #${editId}` : "Nuevo empleado"}
-          subtitle="Valida no autorreferencia en superiorId"
-          focusKey={editId}
+          title="Nuevo empleado"
+          subtitle="Registrá un nuevo empleado en la nómina"
+          focusKey="nuevo-empleado"
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-3">
             <label className="space-y-1 text-xs">
@@ -249,11 +212,12 @@ export function Component() {
             <label className="space-y-1 text-xs">
               <span>Documento</span>
               <input
-                value={form.dni}
+                value={form.documento}
                 onChange={(e) =>
                   setForm({ ...form, documento: e.target.value })
                 }
                 className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                required
               />
             </label>
             <label className="space-y-1 text-xs">
@@ -282,7 +246,7 @@ export function Component() {
                 type="submit"
                 className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
               >
-                {editId ? "Guardar cambios" : "Registrar empleado"}
+                Registrar empleado
               </button>
               <button
                 type="button"
@@ -333,119 +297,14 @@ export function Component() {
           ]}
           rows={empleados.data}
           renderActions={(row) => {
-            const id = getEntityId(row);
-            const estaActivo = row.activo !== false;
-            const estaEliminado = Boolean(row.deletedAt || row.eliminado);
+            const eId = getEntityId(row);
             return (
-              <>
-                <Link
-                  to={`/organizacion/empleados/${id}`}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                >
-                  Legajo
-                </Link>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(row)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && !estaActivo && !estaEliminado && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Activar empleado?",
-                        confirmText: "Sí, activar",
-                      });
-                      if (!ok) return;
-                      try {
-                        await empleados.activar(id);
-                        showSuccess("Empleado activado");
-                      } catch (err) {
-                        showError("Error al activar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Activar
-                  </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && estaActivo && !estaEliminado && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Desactivar empleado?",
-                        confirmText: "Sí, desactivar",
-                        icon: "warning",
-                        danger: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await empleados.desactivar(id);
-                        showSuccess("Empleado desactivado");
-                      } catch (err) {
-                        showError(
-                          "Error al desactivar",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Desactivar
-                  </button>
-                )}
-                {estaEliminado ? (
-                  can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore("este empleado");
-                        if (!ok) return;
-                        try {
-                          await empleados.restaurar(id);
-                          showSuccess("Empleado restaurado");
-                        } catch (err) {
-                          showError(
-                            "Error al restaurar",
-                            extractErrorMessage(err),
-                          );
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  )
-                ) : (
-                  can(permiso(ACCIONES.BORRAR, RECURSOS.EMPLEADO)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmDelete("este empleado");
-                        if (!ok) return;
-                        try {
-                          await empleados.remove(id);
-                          showSuccess("Empleado eliminado");
-                        } catch (err) {
-                          showError(
-                            "Error al eliminar",
-                            extractErrorMessage(err),
-                          );
-                        }
-                      }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
-                  )
-                )}
-              </>
+              <Link
+                to={`/organizacion/empleados/${eId}`}
+                className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+              >
+                Ver detalle
+              </Link>
             );
           }}
         />

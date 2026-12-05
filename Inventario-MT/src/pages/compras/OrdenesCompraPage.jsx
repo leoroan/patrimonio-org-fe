@@ -52,6 +52,7 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -81,6 +82,24 @@ export function Component() {
     [proveedores.data],
   );
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevaOrden() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -93,6 +112,7 @@ export function Component() {
       observaciones: row.observaciones ?? "",
     });
     setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -127,8 +147,7 @@ export function Component() {
           ? "Orden de compra actualizada correctamente"
           : "Orden de compra creada correctamente",
       );
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar orden de compra", extractErrorMessage(err));
     }
@@ -270,16 +289,26 @@ export function Component() {
         <LoadingSpinner label="Consultando órdenes de compra..." />
       )}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.ORDEN_COMPRA))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.ORDEN_COMPRA))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.ORDEN_COMPRA))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.ORDEN_COMPRA))) && (
         <SectionCard
           title={
             editId
               ? `Editar orden de compra #${editId}`
               : "Nueva orden de compra"
           }
-          focusKey={editId}
+          focusKey={editId || "nueva-orden"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <SearchableSelect
@@ -343,25 +372,32 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Crear orden de compra"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                    setFormError("");
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
       )}
 
-      <SectionCard title="Listado de órdenes de compra">
+      <SectionCard
+        title="Listado de órdenes de compra"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.ORDEN_COMPRA)) ? (
+            <button
+              type="button"
+              onClick={handleNuevaOrden}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nueva orden de compra"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
           columns={[
             { key: "numero", label: "Número" },

@@ -29,6 +29,7 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import RowActionMenu from "@/components/base/RowActionMenu";
 
 const INITIAL_USER_FORM = {
   username: "",
@@ -475,6 +476,7 @@ export function Component() {
         }
       >
         <DataTable
+          actionsWidthClass="w-52"
           columns={[
             {
               key: "username",
@@ -510,6 +512,92 @@ export function Component() {
           rows={usuarios.data}
           renderActions={(r) => {
             const uId = getEntityId(r);
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.USUARIO));
+            const menuItems = [];
+
+            if (canEdit) {
+              menuItems.push({
+                label: "Editar",
+                onClick: () => handleEditar(r),
+              });
+              if (r.activo !== false) {
+                menuItems.push({
+                  label: "Deshabilitar",
+                  onClick: async () => {
+                    const ok = await confirmAction({
+                      title: "¿Deshabilitar usuario?",
+                      text: "Se suspenderá el acceso del usuario.",
+                      confirmText: "Sí, deshabilitar",
+                      icon: "warning",
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                      await usuarios.deshabilitar(uId);
+                      showSuccess("Usuario deshabilitado");
+                    } catch (err) {
+                      showError(
+                        "Error al deshabilitar",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  },
+                });
+              } else {
+                menuItems.push({
+                  label: "Rehabilitar",
+                  onClick: async () => {
+                    const ok = await confirmAction({
+                      title: "¿Rehabilitar usuario?",
+                      text: "Se rehabilitará el acceso del usuario.",
+                      confirmText: "Sí, rehabilitar",
+                    });
+                    if (!ok) return;
+                    try {
+                      await usuarios.rehabilitar(uId);
+                      showSuccess("Usuario rehabilitado");
+                    } catch (err) {
+                      showError(
+                        "Error al rehabilitar",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  },
+                });
+              }
+              menuItems.push({
+                label: "Restaurar",
+                onClick: async () => {
+                  const ok = await confirmRestore("este usuario");
+                  if (!ok) return;
+                  try {
+                    await usuarios.restaurar(uId);
+                    showSuccess("Usuario restaurado");
+                  } catch (err) {
+                    showError("Error al restaurar", extractErrorMessage(err));
+                  }
+                },
+              });
+            }
+
+            if (canDelete) {
+              menuItems.push({
+                label: "Eliminar",
+                danger: true,
+                onClick: async () => {
+                  const ok = await confirmDelete("este usuario");
+                  if (!ok) return;
+                  try {
+                    await usuarios.remove(uId);
+                    showSuccess("Usuario eliminado");
+                  } catch (err) {
+                    showError("Error al eliminar", extractErrorMessage(err));
+                  }
+                },
+              });
+            }
+
             return (
               <>
                 <button
@@ -525,87 +613,7 @@ export function Component() {
                   }
                   )
                 </button>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.USUARIO)) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleEditar(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => usuarios.deshabilitar(uId).catch(() => {})}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Deshabilitar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmAction({
-                          title: "¿Rehabilitar usuario?",
-                          text: "Se rehabilitará el acceso del usuario.",
-                          confirmText: "Sí, rehabilitar",
-                        });
-                        if (!ok) return;
-                        try {
-                          await usuarios.rehabilitar(uId);
-                          showSuccess("Usuario rehabilitado");
-                        } catch (err) {
-                          showError(
-                            "Error al rehabilitar",
-                            extractErrorMessage(err),
-                          );
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Rehabilitar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore("este usuario");
-                        if (!ok) return;
-                        try {
-                          await usuarios.restaurar(uId);
-                          showSuccess("Usuario restaurado");
-                        } catch (err) {
-                          showError(
-                            "Error al restaurar",
-                            extractErrorMessage(err),
-                          );
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  </>
-                )}
-                {can(permiso(ACCIONES.BORRAR, RECURSOS.USUARIO)) && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmDelete("este usuario");
-                      if (!ok) return;
-                      try {
-                        await usuarios.remove(uId);
-                        showSuccess("Usuario eliminado");
-                      } catch (err) {
-                        showError(
-                          "Error al eliminar",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

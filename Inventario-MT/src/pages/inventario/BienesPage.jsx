@@ -20,6 +20,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -72,6 +73,7 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -219,6 +221,24 @@ export function Component() {
     setForm({ ...form, marcaId: nextMarcaId, modeloId: newModeloId });
   }
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevoBien() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     let attrs;
@@ -265,6 +285,7 @@ export function Component() {
       atributosEspecificos: attrs,
     });
     setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -305,8 +326,7 @@ export function Component() {
       showSuccess(
         editId ? "Bien actualizado correctamente" : "Bien registrado correctamente",
       );
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar bien", extractErrorMessage(err));
     }
@@ -375,13 +395,23 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(bienes.error)} />
       {bienes.loading && <LoadingSpinner label="Consultando bienes..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.BIEN))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.BIEN))) && (
         <SectionCard
           title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
           subtitle="Completá los datos del activo y agregá atributos técnicos opcionales si corresponde."
-          focusKey={editId}
+          focusKey={editId || "nuevo-bien"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
           <input
@@ -496,25 +526,34 @@ export function Component() {
             >
               {editId ? "Guardar bien" : "Registrar bien"}
             </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(INITIAL_FORM);
-                }}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-              >
-                Cancelar
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       </SectionCard>
       )}
 
-      <SectionCard title="Listado de bienes">
+      <SectionCard
+        title="Listado de bienes"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.BIEN)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoBien}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo bien"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
+          actionsWidthClass="w-52"
           columns={[
             {
               key: "numeroPatrimonio",
@@ -561,41 +600,29 @@ export function Component() {
           rows={bienes.data}
           renderActions={(r) => {
             const bId = getEntityId(r);
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN));
+            const menuItems = [
+              canEdit && { label: "Editar", onClick: () => handleEditar(r) },
+              canEdit && {
+                label: "Restaurar",
+                onClick: () => handleRestaurar(bId),
+              },
+              canDelete && {
+                label: "Eliminar",
+                danger: true,
+                onClick: () => handleEliminar(bId),
+              },
+            ];
             return (
               <>
                 <Link
                   to={`/inventario/bienes/${bId}`}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                  className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Ficha 360°
+                  Ver detalle
                 </Link>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleEditar(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRestaurar(bId)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  </>
-                )}
-                {can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEliminar(bId)}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

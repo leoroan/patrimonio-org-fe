@@ -20,6 +20,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -255,6 +256,7 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -316,6 +318,24 @@ export function Component() {
     return padre?.nombre || "Categoría general";
   }
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevaCategoria() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -327,6 +347,7 @@ export function Component() {
       categoriaPadreId: String(row.categoriaPadreId ?? ""),
     });
     setFormError("");
+    setShowForm(true);
   }
 
   function handleSeleccionar(row) {
@@ -372,8 +393,7 @@ export function Component() {
           ? "Categoría actualizada correctamente"
           : "Categoría creada correctamente",
       );
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar categoría", extractErrorMessage(err));
     }
@@ -436,59 +456,31 @@ export function Component() {
   function renderRowActions(r) {
     const cId = getEntityId(r);
     const estaActivo = r.activo !== false;
+    const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN));
+    const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.CATEGORIA_BIEN));
+    const menuItems = [
+      canEdit && { label: "Editar", onClick: () => handleEditar(r) },
+      canEdit &&
+        (estaActivo
+          ? { label: "Desactivar", onClick: () => handleDesactivar(cId) }
+          : { label: "Activar", onClick: () => handleActivar(cId) }),
+      canEdit && { label: "Restaurar", onClick: () => handleRestaurar(cId) },
+      canDelete && {
+        label: "Eliminar",
+        danger: true,
+        onClick: () => handleEliminar(cId),
+      },
+    ];
     return (
       <>
         <button
           type="button"
           onClick={() => handleSeleccionar(r)}
-          className="rounded border border-primary px-2 py-1 text-xs text-primary"
+          className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary"
         >
           Ver detalle
         </button>
-        {can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN)) && (
-          <>
-            <button
-              type="button"
-              onClick={() => handleEditar(r)}
-              className="rounded border border-outline px-2 py-1 text-xs"
-            >
-              Editar
-            </button>
-            {estaActivo ? (
-              <button
-                type="button"
-                onClick={() => handleDesactivar(cId)}
-                className="rounded border border-outline px-2 py-1 text-xs"
-              >
-                Desactivar
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleActivar(cId)}
-                className="rounded border border-outline px-2 py-1 text-xs"
-              >
-                Activar
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => handleRestaurar(cId)}
-              className="rounded border border-outline px-2 py-1 text-xs"
-            >
-              Restaurar
-            </button>
-          </>
-        )}
-        {can(permiso(ACCIONES.BORRAR, RECURSOS.CATEGORIA_BIEN)) && (
-          <button
-            type="button"
-            onClick={() => handleEliminar(cId)}
-            className="rounded border border-error px-2 py-1 text-xs text-error"
-          >
-            Eliminar
-          </button>
-        )}
+        <RowActionMenu items={menuItems} />
       </>
     );
   }
@@ -622,12 +614,22 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(categorias.error)} />
       {categorias.loading && <LoadingSpinner label="Actualizando clasificador..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN))) && (
         <SectionCard
           title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
-          focusKey={editId}
+          focusKey={editId || "nueva-categoria"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-6">
             <input
@@ -690,18 +692,13 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Crear categoría"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
@@ -710,8 +707,20 @@ export function Component() {
       <SectionCard
         title="Categorías Generales"
         subtitle="Agrupaciones principales de primer nivel"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN)) ? (
+            <button
+              type="button"
+              onClick={handleNuevaCategoria}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nueva categoría"}
+            </button>
+          ) : null
+        }
       >
         <DataTable
+          actionsWidthClass="w-52"
           columns={[
             { key: "nombre", label: "Nombre" },
             {
@@ -736,6 +745,7 @@ export function Component() {
         subtitle="Tipos específicos de activos que pertenecen a una Categoría General"
       >
         <DataTable
+          actionsWidthClass="w-52"
           columns={[
             { key: "nombre", label: "Nombre" },
             {

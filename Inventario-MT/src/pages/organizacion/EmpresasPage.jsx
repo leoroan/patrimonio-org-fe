@@ -16,6 +16,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import {
   confirmAction,
   confirmDelete,
@@ -253,31 +254,21 @@ export function Component() {
           columns={columns}
           rows={empresa.data}
           emptyMessage="No se encontraron empresas registradas."
+          actionsWidthClass="w-52"
           renderActions={(row) => {
             const id = getEntityId(row);
             const estaActivo = row.activo !== false;
             const estaEliminado = Boolean(row.deletedAt || row.eliminado);
-            return (
-              <>
-                <Link
-                  to={`/organizacion/empresas/${id}`}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
-                >
-                  Estructura y detalle
-                </Link>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(row)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) && !estaActivo && !estaEliminado && (
-                <button
-                  type="button"
-                  onClick={async () => {
+            const menuItems = [
+              can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) && {
+                label: "Editar",
+                onClick: () => handleEditar(row),
+              },
+              can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) &&
+                !estaActivo &&
+                !estaEliminado && {
+                  label: "Activar",
+                  onClick: async () => {
                     const ok = await confirmAction({
                       title: "¿Activar empresa?",
                       confirmText: "Sí, activar",
@@ -289,16 +280,13 @@ export function Component() {
                     } catch (err) {
                       showError("Error al activar", extractErrorMessage(err));
                     }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Activar
-                </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) && estaActivo && !estaEliminado && (
-                <button
-                  type="button"
-                  onClick={async () => {
+                  },
+                },
+              can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) &&
+                estaActivo &&
+                !estaEliminado && {
+                  label: "Desactivar",
+                  onClick: async () => {
                     const ok = await confirmAction({
                       title: "¿Desactivar empresa?",
                       confirmText: "Sí, desactivar",
@@ -310,53 +298,57 @@ export function Component() {
                       await empresa.desactivar(id);
                       showSuccess("Empresa desactivada");
                     } catch (err) {
-                      showError("Error al desactivar", extractErrorMessage(err));
+                      showError(
+                        "Error al desactivar",
+                        extractErrorMessage(err),
+                      );
                     }
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
+                  },
+                },
+              estaEliminado
+                ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) && {
+                    label: "Restaurar",
+                    onClick: async () => {
+                      const ok = await confirmRestore("esta empresa");
+                      if (!ok) return;
+                      try {
+                        await empresa.restaurar(id);
+                        showSuccess("Empresa restaurada");
+                      } catch (err) {
+                        showError(
+                          "Error al restaurar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    },
+                  }
+                : can(permiso(ACCIONES.BORRAR, RECURSOS.EMPRESA)) && {
+                    label: "Eliminar",
+                    danger: true,
+                    onClick: async () => {
+                      const ok = await confirmDelete("esta empresa");
+                      if (!ok) return;
+                      try {
+                        await empresa.remove(id);
+                        showSuccess("Empresa eliminada");
+                      } catch (err) {
+                        showError(
+                          "Error al eliminar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    },
+                  },
+            ];
+            return (
+              <>
+                <Link
+                  to={`/organizacion/empresas/${id}`}
+                  className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Desactivar
-                </button>
-                )}
-                {estaEliminado ? (
-                  can(permiso(ACCIONES.EDITAR, RECURSOS.EMPRESA)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore("esta empresa");
-                        if (!ok) return;
-                        try {
-                          await empresa.restaurar(id);
-                          showSuccess("Empresa restaurada");
-                        } catch (err) {
-                          showError("Error al restaurar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  )
-                ) : (
-                  can(permiso(ACCIONES.BORRAR, RECURSOS.EMPRESA)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmDelete("esta empresa");
-                        if (!ok) return;
-                        try {
-                          await empresa.remove(id);
-                          showSuccess("Empresa eliminada");
-                        } catch (err) {
-                          showError("Error al eliminar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
-                  )
-                )}
+                  Ver detalle
+                </Link>
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

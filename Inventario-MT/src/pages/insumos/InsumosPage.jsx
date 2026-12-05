@@ -77,6 +77,7 @@ export function Component() {
   });
   const compatibilidades = useCompatibilidadModeloInsumo({ autoFetch: false });
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
@@ -167,6 +168,24 @@ export function Component() {
     }));
   }
 
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevoInsumo() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
+
   function handleEditar(row) {
     setEditId(getEntityId(row));
     setForm({
@@ -185,6 +204,7 @@ export function Component() {
       activo: row.activo !== false,
     });
     setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -239,8 +259,7 @@ export function Component() {
           ? "Insumo actualizado correctamente"
           : "Insumo creado correctamente",
       );
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar insumo", extractErrorMessage(err));
     }
@@ -433,12 +452,22 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(insumos.error)} />
       {insumos.loading && <LoadingSpinner label="Actualizando insumos..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO))) && (
         <SectionCard
           title={editId ? `Editar insumo #${editId}` : "Nuevo insumo"}
-          focusKey={editId}
+          focusKey={editId || "nuevo-insumo"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <input
@@ -576,19 +605,13 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Crear insumo"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                    setFormError("");
-                  }}
-                  className="h-9 rounded border border-outline bg-surface px-3 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="h-9 rounded border border-outline bg-surface px-3 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
@@ -597,6 +620,17 @@ export function Component() {
       <SectionCard
         title="Listado de insumos"
         subtitle={`${insumos.pagination?.total ?? insumos.data.length} registros`}
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoInsumo}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo insumo"}
+            </button>
+          ) : null
+        }
       >
         <DataTable
           rows={insumos.data}

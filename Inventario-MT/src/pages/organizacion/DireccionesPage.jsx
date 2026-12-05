@@ -23,7 +23,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
-import JsonPreview from "@/components/base/JsonPreview";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
   confirmAction,
@@ -39,6 +39,173 @@ const INITIAL_FORM = {
   empresaId: "",
   direccionPadreId: "",
 };
+
+const IGNORED_SUMMARY_KEYS = new Set([
+  "id",
+  "empresaId",
+  "direccionPadreId",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "eliminado",
+]);
+
+const SUMMARY_LABELS = {
+  subdirecciones: "Subdirecciones",
+  direccionesHijas: "Subdirecciones",
+  hijos: "Subdirecciones",
+  oficinas: "Oficinas",
+  adscripciones: "Adscripciones",
+  empleados: "Empleados",
+  asignaciones: "Asignaciones",
+  bienes: "Bienes",
+  totalSubdirecciones: "Subdirecciones",
+  totalOficinas: "Oficinas",
+  totalEmpleados: "Empleados",
+  totalAdscripciones: "Adscripciones",
+  totalAsignaciones: "Asignaciones",
+  totalBienes: "Bienes",
+  puedeEliminar: "Puede eliminarse",
+  tieneDependencias: "Tiene dependencias",
+  activo: "Activo",
+};
+
+function formatSummaryKey(key) {
+  if (SUMMARY_LABELS[key]) return SUMMARY_LABELS[key];
+  const spaced = String(key)
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : key;
+}
+
+function formatItemLabel(item, index) {
+  if (item === null || item === undefined) return `Elemento #${index + 1}`;
+  if (typeof item !== "object") return String(item);
+  const fullName = [item.apellido, item.nombre].filter(Boolean).join(", ");
+  if (item.apellido && item.nombre) return fullName;
+  return (
+    item.nombre ||
+    item.descripcion ||
+    item.razonSocial ||
+    item.codigo ||
+    item.mtEquipo ||
+    item.numeroPatrimonio ||
+    (item.id !== undefined ? `Registro #${item.id}` : `Elemento #${index + 1}`)
+  );
+}
+
+function ResumenRelacionalCard({ title, data }) {
+  const isEmpty =
+    !data ||
+    (Array.isArray(data) && data.length === 0) ||
+    (typeof data === "object" &&
+      !Array.isArray(data) &&
+      Object.keys(data).length === 0);
+
+  if (isEmpty) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden rounded border border-outline-variant bg-surface">
+        <div className="border-b border-outline-variant bg-surface-container-low px-4 py-2.5">
+          <p className="text-xs font-semibold text-on-surface">{title}</p>
+        </div>
+        <p className="p-4 text-xs text-on-surface-variant">
+          Sin datos disponibles para mostrar.
+        </p>
+      </div>
+    );
+  }
+
+  const normalized = Array.isArray(data) ? { elementos: data } : data;
+  const entries = Object.entries(normalized).filter(
+    ([key, val]) =>
+      !IGNORED_SUMMARY_KEYS.has(key) &&
+      val !== null &&
+      val !== undefined &&
+      val !== "",
+  );
+
+  const rows = [];
+
+  for (const [key, val] of entries) {
+    const label = formatSummaryKey(key);
+    if (typeof val === "number") {
+      rows.push({ key, label, value: String(val) });
+    } else if (typeof val === "boolean") {
+      rows.push({ key, label, value: val ? "Sí" : "No" });
+    } else if (typeof val === "string") {
+      rows.push({ key, label, value: val });
+    } else if (Array.isArray(val)) {
+      const preview = val.slice(0, 5).map((item, idx) => formatItemLabel(item, idx));
+      rows.push({
+        key,
+        label,
+        value: String(val.length),
+        subItems: preview,
+        extraCount: Math.max(0, val.length - 5),
+      });
+    } else if (typeof val === "object") {
+      const nestedNumbers = Object.entries(val).filter(
+        ([, v]) => typeof v === "number",
+      );
+      if (nestedNumbers.length > 0) {
+        for (const [nKey, nVal] of nestedNumbers) {
+          rows.push({
+            key: `${key}-${nKey}`,
+            label: formatSummaryKey(nKey),
+            value: String(nVal),
+          });
+        }
+      } else {
+        rows.push({
+          key,
+          label,
+          value: formatItemLabel(val, 0),
+        });
+      }
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded border border-outline-variant bg-surface">
+      <div className="border-b border-outline-variant bg-surface-container-low px-4 py-2.5">
+        <p className="text-xs font-semibold text-on-surface">{title}</p>
+      </div>
+      <dl className="divide-y divide-outline-variant">
+        {rows.map((row) => (
+          <div key={row.key} className="px-4 py-2.5">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-xs text-on-surface-variant">{row.label}</dt>
+              <dd className="text-xs font-semibold tabular-nums text-on-surface">
+                {row.value}
+              </dd>
+            </div>
+            {row.subItems && row.subItems.length > 0 && (
+              <ul className="mt-2 space-y-1 border-l-2 border-outline-variant pl-2.5">
+                {row.subItems.map((itemLabel, idx) => (
+                  <li
+                    key={`${row.key}-item-${idx}`}
+                    className="text-xs text-on-surface"
+                  >
+                    {itemLabel}
+                  </li>
+                ))}
+                {row.extraCount > 0 && (
+                  <li className="text-[11px] font-medium text-on-surface-variant">
+                    +{row.extraCount} más
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 export function Component() {
   const { can } = useAuth();
@@ -468,111 +635,102 @@ export function Component() {
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={direcciones.data}
+          actionsWidthClass="w-52"
           renderActions={(row) => {
             const id = getEntityId(row);
             const estaActivo = row.activo !== false;
             const estaEliminado = Boolean(row.deletedAt || row.eliminado);
+            const menuItems = [
+              can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && {
+                label: "Editar",
+                onClick: () => handleEditar(row),
+              },
+              can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) &&
+                !estaActivo &&
+                !estaEliminado && {
+                  label: "Activar",
+                  onClick: async () => {
+                    const ok = await confirmAction({
+                      title: "¿Activar dirección?",
+                      confirmText: "Sí, activar",
+                    });
+                    if (!ok) return;
+                    try {
+                      await direcciones.activar(id);
+                      showSuccess("Dirección activada");
+                    } catch (err) {
+                      showError("Error al activar", extractErrorMessage(err));
+                    }
+                  },
+                },
+              can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) &&
+                estaActivo &&
+                !estaEliminado && {
+                  label: "Desactivar",
+                  onClick: async () => {
+                    const ok = await confirmAction({
+                      title: "¿Desactivar dirección?",
+                      confirmText: "Sí, desactivar",
+                      icon: "warning",
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                      await direcciones.desactivar(id);
+                      showSuccess("Dirección desactivada");
+                    } catch (err) {
+                      showError(
+                        "Error al desactivar",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  },
+                },
+              estaEliminado
+                ? can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && {
+                    label: "Restaurar",
+                    onClick: async () => {
+                      const ok = await confirmRestore("esta dirección");
+                      if (!ok) return;
+                      try {
+                        await direcciones.restaurar(id);
+                        showSuccess("Dirección restaurada");
+                      } catch (err) {
+                        showError(
+                          "Error al restaurar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    },
+                  }
+                : can(permiso(ACCIONES.BORRAR, RECURSOS.DIRECCION)) && {
+                    label: "Eliminar",
+                    danger: true,
+                    onClick: async () => {
+                      const ok = await confirmDelete("esta dirección");
+                      if (!ok) return;
+                      try {
+                        await direcciones.remove(id);
+                        showSuccess("Dirección eliminada");
+                      } catch (err) {
+                        showError(
+                          "Error al eliminar",
+                          extractErrorMessage(err),
+                        );
+                      }
+                    },
+                  },
+            ];
             return (
               <>
                 <button
                   type="button"
                   onClick={() => handleSeleccionar(row)}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                  className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary"
                 >
-                  Operar hijos
+                  Gestionar
                 </button>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEditar(row)}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Editar
-                  </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && !estaActivo && !estaEliminado && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Activar dirección?",
-                        confirmText: "Sí, activar",
-                      });
-                      if (!ok) return;
-                      try {
-                        await direcciones.activar(id);
-                        showSuccess("Dirección activada");
-                      } catch (err) {
-                        showError("Error al activar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Activar
-                  </button>
-                )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && estaActivo && !estaEliminado && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Desactivar dirección?",
-                        confirmText: "Sí, desactivar",
-                        icon: "warning",
-                        danger: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await direcciones.desactivar(id);
-                        showSuccess("Dirección desactivada");
-                      } catch (err) {
-                        showError("Error al desactivar", extractErrorMessage(err));
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Desactivar
-                  </button>
-                )}
-                {estaEliminado ? (
-                  can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmRestore("esta dirección");
-                        if (!ok) return;
-                        try {
-                          await direcciones.restaurar(id);
-                          showSuccess("Dirección restaurada");
-                        } catch (err) {
-                          showError("Error al restaurar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Restaurar
-                    </button>
-                  )
-                ) : (
-                  can(permiso(ACCIONES.BORRAR, RECURSOS.DIRECCION)) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await confirmDelete("esta dirección");
-                        if (!ok) return;
-                        try {
-                          await direcciones.remove(id);
-                          showSuccess("Dirección eliminada");
-                        } catch (err) {
-                          showError("Error al eliminar", extractErrorMessage(err));
-                        }
-                      }}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Eliminar
-                    </button>
-                  )
-                )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}
@@ -921,9 +1079,12 @@ export function Component() {
           )}
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">
-            <JsonPreview label="Estructura de dirección" data={direcciones.estructura} />
-            <JsonPreview
-              label="Dependencias de dirección"
+            <ResumenRelacionalCard
+              title="Estructura de dirección"
+              data={direcciones.estructura}
+            />
+            <ResumenRelacionalCard
+              title="Dependencias de dirección"
               data={direcciones.dependencias}
             />
           </div>

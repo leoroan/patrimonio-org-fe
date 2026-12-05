@@ -40,9 +40,28 @@ export function Component() {
     initialParams: { activo: true, page: 1, limit: 10 },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
+
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevoProveedor() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -58,6 +77,7 @@ export function Component() {
       activo: row.activo !== false,
     });
     setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -94,8 +114,7 @@ export function Component() {
           ? "Proveedor actualizado correctamente"
           : "Proveedor creado correctamente",
       );
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar proveedor", extractErrorMessage(err));
     }
@@ -191,12 +210,22 @@ export function Component() {
         <LoadingSpinner label="Actualizando proveedores..." />
       )}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.PROVEEDOR))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.PROVEEDOR))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.PROVEEDOR))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.PROVEEDOR))) && (
         <SectionCard
           title={editId ? `Editar proveedor #${editId}` : "Nuevo proveedor"}
-          focusKey={editId}
+          focusKey={editId || "nuevo-proveedor"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <input
@@ -271,25 +300,32 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Crear proveedor"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                    setFormError("");
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
       )}
 
-      <SectionCard title="Listado de proveedores">
+      <SectionCard
+        title="Listado de proveedores"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.PROVEEDOR)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoProveedor}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo proveedor"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
           columns={[
             { key: "razonSocial", label: "Razón social" },

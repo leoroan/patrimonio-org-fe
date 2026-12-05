@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import {
   confirmAction,
@@ -34,9 +35,28 @@ export function Component() {
     initialParams: { activo: true, page: 1, limit: 10 },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
+
+  function handleLimpiar() {
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevaMarca() {
+    if (showForm && !editId) {
+      handleLimpiar();
+      return;
+    }
+    setEditId(null);
+    setForm(INITIAL_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
@@ -46,6 +66,7 @@ export function Component() {
       activo: row.activo !== false,
     });
     setFormError("");
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -74,8 +95,7 @@ export function Component() {
           ? "Marca actualizada correctamente"
           : "Marca creada correctamente",
       );
-      setEditId(null);
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al guardar marca", extractErrorMessage(err));
     }
@@ -167,12 +187,22 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(marcas.error)} />
       {marcas.loading && <LoadingSpinner label="Actualizando marcas..." />}
 
-      {(editId
-        ? can(permiso(ACCIONES.EDITAR, RECURSOS.MARCA))
-        : can(permiso(ACCIONES.CREAR, RECURSOS.MARCA))) && (
+      {showForm &&
+        (editId
+          ? can(permiso(ACCIONES.EDITAR, RECURSOS.MARCA))
+          : can(permiso(ACCIONES.CREAR, RECURSOS.MARCA))) && (
         <SectionCard
           title={editId ? `Editar marca #${editId}` : "Nueva marca"}
-          focusKey={editId}
+          focusKey={editId || "nueva-marca"}
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <input
@@ -206,26 +236,34 @@ export function Component() {
               >
                 {editId ? "Guardar cambios" : "Crear marca"}
               </button>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(INITIAL_FORM);
-                    setFormError("");
-                  }}
-                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-                >
-                  Cancelar
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         </SectionCard>
       )}
 
-      <SectionCard title="Listado de marcas">
+      <SectionCard
+        title="Listado de marcas"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.MARCA)) ? (
+            <button
+              type="button"
+              onClick={handleNuevaMarca}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm && !editId ? "Cerrar formulario" : "+ Nueva marca"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
+          actionsWidthClass="w-44"
           columns={[
             { key: "nombre", label: "Nombre" },
             {
@@ -239,45 +277,31 @@ export function Component() {
           renderActions={(r) => {
             const id = getEntityId(r);
             const estaActiva = r.activo !== false;
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.MARCA));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.MARCA));
+            const menuItems = [
+              canEdit &&
+                (estaActiva
+                  ? { label: "Desactivar", onClick: () => handleDesactivar(id) }
+                  : { label: "Activar", onClick: () => handleActivar(id) }),
+              canDelete && {
+                label: "Eliminar",
+                danger: true,
+                onClick: () => handleEliminar(id),
+              },
+            ];
             return (
               <>
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.MARCA)) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleEditar(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Editar
-                    </button>
-                    {estaActiva ? (
-                      <button
-                        type="button"
-                        onClick={() => handleDesactivar(id)}
-                        className="rounded border border-outline px-2 py-1 text-xs"
-                      >
-                        Desactivar
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleActivar(id)}
-                        className="rounded border border-outline px-2 py-1 text-xs"
-                      >
-                        Activar
-                      </button>
-                    )}
-                  </>
-                )}
-                {can(permiso(ACCIONES.BORRAR, RECURSOS.MARCA)) && (
+                {canEdit && (
                   <button
                     type="button"
-                    onClick={() => handleEliminar(id)}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
+                    onClick={() => handleEditar(r)}
+                    className="whitespace-nowrap rounded border border-outline px-2 py-1 text-xs"
                   >
-                    Eliminar
+                    Editar
                   </button>
                 )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

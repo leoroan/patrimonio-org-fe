@@ -84,6 +84,7 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
+  const [showForm, setShowForm] = useState(false);
   const [filtroBienId, setFiltroBienId] = useState("");
   const [filtroRemitoId, setFiltroRemitoId] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
@@ -110,6 +111,20 @@ export function Component() {
     for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
     return map;
   }, [ubicaciones.data]);
+
+  function handleLimpiar() {
+    setForm(INITIAL_FORM);
+    setShowForm(false);
+  }
+
+  function handleNuevoMovimiento() {
+    if (showForm) {
+      handleLimpiar();
+      return;
+    }
+    setForm(INITIAL_FORM);
+    setShowForm(true);
+  }
 
   async function handleCrear(event) {
     event.preventDefault();
@@ -140,7 +155,7 @@ export function Component() {
           : {}),
       });
       showSuccess("Movimiento asentado correctamente");
-      setForm(INITIAL_FORM);
+      handleLimpiar();
     } catch (err) {
       showError("Error al asentar movimiento", extractErrorMessage(err));
     }
@@ -228,10 +243,20 @@ export function Component() {
         </div>
       </SectionCard>
 
-      {can(permiso(ACCIONES.CREAR, RECURSOS.MOVIMIENTO_BIEN)) && (
+      {showForm && can(permiso(ACCIONES.CREAR, RECURSOS.MOVIMIENTO_BIEN)) && (
         <SectionCard
           title="Registrar movimiento patrimonial (POST /movimientobien/nuevo)"
           subtitle="Una vez asentado, el movimiento no puede editarse ni borrarse."
+          focusKey="nuevo-movimiento"
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
         <form onSubmit={handleCrear} className="grid gap-2 md:grid-cols-4">
           <SearchableSelect
@@ -288,7 +313,7 @@ export function Component() {
             onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
             className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
           />
-          <div className="md:col-span-4">
+          <div className="flex gap-2 md:col-span-4">
             <button
               type="submit"
               disabled={movimientos.mutating || movimientos.loading}
@@ -296,12 +321,32 @@ export function Component() {
             >
               Asentar movimiento
             </button>
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       </SectionCard>
       )}
 
-      <SectionCard title="Historial de movimientos (solo lectura)">
+      <SectionCard
+        title="Historial de movimientos (solo lectura)"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.MOVIMIENTO_BIEN)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoMovimiento}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm ? "Cerrar formulario" : "+ Nuevo movimiento"}
+            </button>
+          ) : null
+        }
+      >
         <DataTable
           columns={[
             {

@@ -47,6 +47,7 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  const [showForm, setShowForm] = useState(false);
   const [filtroModo, setFiltroModo] = useState("todos");
   const [filtroUbicacionId, setFiltroUbicacionId] = useState("");
   const [filtroInsumoId, setFiltroInsumoId] = useState("");
@@ -132,6 +133,22 @@ export function Component() {
       .catch(() => {});
   }
 
+  function handleLimpiar() {
+    setAjusteForm(INITIAL_AJUSTE_FORM);
+    setFormError("");
+    setShowForm(false);
+  }
+
+  function handleNuevoAjuste() {
+    if (showForm) {
+      handleLimpiar();
+      return;
+    }
+    setAjusteForm(INITIAL_AJUSTE_FORM);
+    setFormError("");
+    setShowForm(true);
+  }
+
   async function handleAjustarStock(event) {
     event.preventDefault();
     setFormError("");
@@ -174,7 +191,7 @@ export function Component() {
     try {
       await stock.ajustar(payload);
       showSuccess("Ajuste de stock registrado correctamente");
-      setAjusteForm(INITIAL_AJUSTE_FORM);
+      handleLimpiar();
       await recargarStockActual();
     } catch (err) {
       showError("Error al ajustar stock", extractErrorMessage(err));
@@ -253,10 +270,20 @@ export function Component() {
       <ErrorMessage message={formError || extractErrorMessage(stock.error)} />
       {stock.loading && <LoadingSpinner label="Actualizando stock..." />}
 
-      {can(permiso(ACCIONES.EDITAR, RECURSOS.STOCK_INSUMO)) && (
+      {showForm && can(permiso(ACCIONES.EDITAR, RECURSOS.STOCK_INSUMO)) && (
         <SectionCard
           title="Ajuste trazado de stock"
           subtitle="Registra un ajuste positivo o negativo con respaldo de empleado y motivo."
+          focusKey="nuevo-ajuste"
+          actions={
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+            >
+              Cerrar
+            </button>
+          }
         >
           <form
             onSubmit={handleAjustarStock}
@@ -326,12 +353,21 @@ export function Component() {
               className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
               required
             />
-            <button
-              type="submit"
-              className="h-9 rounded bg-primary px-4 text-xs font-semibold text-on-primary"
-            >
-              Registrar ajuste
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="h-9 rounded bg-primary px-4 text-xs font-semibold text-on-primary"
+              >
+                Registrar ajuste
+              </button>
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="h-9 rounded border border-outline bg-surface px-3 text-xs"
+              >
+                Cancelar
+              </button>
+            </div>
           </form>
         </SectionCard>
       )}
@@ -339,6 +375,17 @@ export function Component() {
       <SectionCard
         title="Existencias actuales"
         subtitle={`${stock.pagination?.total ?? stock.data.length} registros`}
+        actions={
+          can(permiso(ACCIONES.EDITAR, RECURSOS.STOCK_INSUMO)) ? (
+            <button
+              type="button"
+              onClick={handleNuevoAjuste}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showForm ? "Cerrar formulario" : "+ Nuevo ajuste"}
+            </button>
+          ) : null
+        }
       >
         <DataTable
           rows={stock.data}

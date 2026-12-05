@@ -1,6 +1,6 @@
 // Legajo relacional de empleado: adscripciones, responsabilidades de oficina, bienes y usuario 0..1.
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import {
   useAdscripcionEmpleado,
   useAsignacion,
@@ -14,7 +14,7 @@ import {
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
-import { sonFechasCoherentes } from "@/domain";
+import { esJerarquiaValida, sonFechasCoherentes } from "@/domain";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -29,11 +29,24 @@ import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
 import JsonPreview from "@/components/base/JsonPreview";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import DetailSkeleton from "@/components/base/DetailSkeleton";
+import {
+  confirmAction,
+  confirmDelete,
+  confirmRestore,
+  showError,
+  showSuccess,
+} from "@/utils/alerts";
 
 export function Component() {
   const { can } = useAuth();
   const { id } = useParams();
+  const navigate = useNavigate();
   const empleado = useEmpleado();
+  const empleadosCatalogo = useEmpleado({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const adscripciones = useAdscripcionEmpleado();
   const responsabilidades = useResponsabilidadOficina();
   const asignaciones = useAsignacion();
@@ -119,6 +132,28 @@ export function Component() {
 
   const [activeTab, setActiveTab] = useState("adscripciones");
   const [formError, setFormError] = useState("");
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editForm, setEditForm] = useState({
+    nombre: "",
+    apellido: "",
+    dni: "",
+    legajo: "",
+    email: "",
+    superiorId: "",
+  });
+
+  const superioresOptions = useMemo(
+    () =>
+      empleadosCatalogo.data.map((emp) => {
+        const eId = getEntityId(emp);
+        return {
+          value: String(eId),
+          label: `${emp.apellido}, ${emp.nombre}`,
+          sublabel: `#${eId}`,
+        };
+      }),
+    [empleadosCatalogo.data],
+  );
 
   const [adsForm, setAdsForm] = useState({
     direccionId: "",
@@ -263,6 +298,135 @@ export function Component() {
   ];
 
   const reg = empleado.item;
+
+  function handleAbrirEdicion() {
+    if (!reg) return;
+    if (showEditForm) {
+      setShowEditForm(false);
+      setFormError("");
+      return;
+    }
+    setEditForm({
+      nombre: reg.nombre ?? "",
+      apellido: reg.apellido ?? "",
+      dni: reg.dni ?? reg.documento ?? "",
+      legajo: reg.legajo ?? "",
+      email: reg.email ?? "",
+      superiorId: String(reg.superiorId ?? ""),
+    });
+    setFormError("");
+    setShowEditForm(true);
+  }
+
+  async function handleGuardarEdicion(event) {
+    event.preventDefault();
+    setFormError("");
+
+    if (!editForm.nombre.trim() || !editForm.apellido.trim()) {
+      setFormError("Nombre y apellido son obligatorios.");
+      return;
+    }
+
+    if (!editForm.dni.trim()) {
+      setFormError("El DNI del empleado es obligatorio.");
+      return;
+    }
+
+    const empId = getEntityId(reg) || id;
+    if (!esJerarquiaValida(empId, editForm.superiorId)) {
+      setFormError(
+        "Un empleado no puede asignarse a sí mismo como superior directo.",
+      );
+      return;
+    }
+
+    const ok = await confirmAction({
+      title: "¿Guardar cambios del empleado?",
+      confirmText: "Sí, guardar",
+    });
+    if (!ok) return;
+
+    const payload = {
+      nombre: editForm.nombre.trim(),
+      apellido: editForm.apellido.trim(),
+      dni: editForm.dni.trim(),
+      ...(editForm.legajo.trim() ? { legajo: editForm.legajo.trim() } : {}),
+      ...(editForm.email.trim() ? { email: editForm.email.trim() } : {}),
+      superiorId: editForm.superiorId
+        ? Number(editForm.superiorId) || editForm.superiorId
+        : null,
+    };
+
+    try {
+      await empleado.update(empId, payload);
+      await empleado.fetchOne(empId);
+      setShowEditForm(false);
+      showSuccess("Empleado actualizado");
+    } catch (err) {
+      showError("Error al actualizar empleado", extractErrorMessage(err));
+    }
+  }
+
+  async function handleActivar() {
+    const empId = getEntityId(reg) || id;
+    const ok = await confirmAction({
+      title: "¿Activar empleado?",
+      confirmText: "Sí, activar",
+    });
+    if (!ok) return;
+    try {
+      await empleado.activar(empId);
+      await empleado.fetchOne(empId);
+      showSuccess("Empleado activado");
+    } catch (err) {
+      showError("Error al activar", extractErrorMessage(err));
+    }
+  }
+
+  async function handleDesactivar() {
+    const empId = getEntityId(reg) || id;
+    const ok = await confirmAction({
+      title: "¿Desactivar empleado?",
+      confirmText: "Sí, desactivar",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await empleado.desactivar(empId);
+      await empleado.fetchOne(empId);
+      showSuccess("Empleado desactivado");
+    } catch (err) {
+      showError("Error al desactivar", extractErrorMessage(err));
+    }
+  }
+
+  async function handleRestaurar() {
+    const empId = getEntityId(reg) || id;
+    const ok = await confirmRestore("este empleado");
+    if (!ok) return;
+    try {
+      await empleado.restaurar(empId);
+      await empleado.fetchOne(empId);
+      showSuccess("Empleado restaurado");
+    } catch (err) {
+      showError("Error al restaurar", extractErrorMessage(err));
+    }
+  }
+
+  async function handleEliminar() {
+    const empId = getEntityId(reg) || id;
+    const ok = await confirmDelete("este empleado");
+    if (!ok) return;
+    try {
+      await empleado.remove(empId);
+      showSuccess("Empleado eliminado");
+      navigate("/organizacion/empleados");
+    } catch (err) {
+      showError("Error al eliminar", extractErrorMessage(err));
+    }
+  }
+
   const combinedError =
     formError ||
     extractErrorMessage(
@@ -272,6 +436,13 @@ export function Component() {
         asignaciones.error ||
         autorizaciones.error,
     );
+
+  if (!reg && !empleado.error) {
+    return <DetailSkeleton cards={2} />;
+  }
+
+  const estaActivo = reg?.activo !== false;
+  const estaEliminado = Boolean(reg?.deletedAt || reg?.eliminado);
 
   return (
     <div className="space-y-6">
@@ -285,10 +456,166 @@ export function Component() {
         description="Distingue pertenencia funcional (adscripción), jefatura formal (responsabilidad de oficina), tenencia de bienes (asignación) y permiso operativo (autorización de uso)."
         backTo="/organizacion/empleados"
         backLabel="Volver a empleados"
+        actions={
+          reg && (
+            <>
+              {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
+                <button
+                  type="button"
+                  onClick={handleAbrirEdicion}
+                  className="rounded border border-primary px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary-container"
+                >
+                  {showEditForm ? "Cerrar edición" : "Editar"}
+                </button>
+              )}
+              {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) &&
+                !estaActivo &&
+                !estaEliminado && (
+                  <button
+                    type="button"
+                    onClick={handleActivar}
+                    className="rounded border border-outline bg-surface px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                  >
+                    Activar
+                  </button>
+                )}
+              {can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) &&
+                estaActivo &&
+                !estaEliminado && (
+                  <button
+                    type="button"
+                    onClick={handleDesactivar}
+                    className="rounded border border-outline bg-surface px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                  >
+                    Desactivar
+                  </button>
+                )}
+              {estaEliminado
+                ? can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
+                    <button
+                      type="button"
+                      onClick={handleRestaurar}
+                      className="rounded border border-outline bg-surface px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                    >
+                      Restaurar
+                    </button>
+                  )
+                : can(permiso(ACCIONES.BORRAR, RECURSOS.EMPLEADO)) && (
+                    <button
+                      type="button"
+                      onClick={handleEliminar}
+                      className="rounded border border-error bg-surface px-3 py-1.5 text-xs font-semibold text-error hover:bg-error-container"
+                    >
+                      Eliminar
+                    </button>
+                  )}
+            </>
+          )
+        }
       />
 
       <ErrorMessage message={combinedError} />
-      {empleado.loading && <LoadingSpinner label="Cargando legajo..." />}
+      {empleado.loading && <LoadingSpinner label="Actualizando legajo..." />}
+
+      {showEditForm &&
+        reg &&
+        can(permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO)) && (
+          <SectionCard
+            title={`Editar empleado #${getEntityId(reg)}`}
+            subtitle="Valida no autorreferencia en superiorId"
+            focusKey={`edit-empleado-${getEntityId(reg)}`}
+          >
+            <form
+              onSubmit={handleGuardarEdicion}
+              className="grid gap-3 md:grid-cols-3"
+            >
+              <label className="space-y-1 text-xs">
+                <span>Nombre *</span>
+                <input
+                  value={editForm.nombre}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, nombre: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span>Apellido *</span>
+                <input
+                  value={editForm.apellido}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, apellido: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span>DNI *</span>
+                <input
+                  value={editForm.dni}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, dni: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span>Legajo</span>
+                <input
+                  value={editForm.legajo}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, legajo: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span>Correo electrónico</span>
+                <input
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, email: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <div className="space-y-1 text-xs">
+                <span>Superior jerárquico</span>
+                <SearchableSelect
+                  value={editForm.superiorId}
+                  onChange={(val) =>
+                    setEditForm({ ...editForm, superiorId: val })
+                  }
+                  options={superioresOptions}
+                  placeholder="Sin superior asignado"
+                  emptyMessage="Sin empleados coincidentes"
+                />
+              </div>
+              <div className="flex gap-2 md:col-span-3">
+                <button
+                  type="submit"
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  Guardar cambios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditForm(false);
+                    setFormError("");
+                  }}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </SectionCard>
+        )}
 
       {reg && (
         <SectionCard title="Ficha del empleado">
