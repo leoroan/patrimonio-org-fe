@@ -94,12 +94,14 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
-  const ordenesCompra = useOrdenCompra({
-    autoFetch: true,
-    initialParams: { noPagination: true },
-  });
 
   const [showForm, setShowForm] = useState(false);
+
+  // Carga bajo demanda: solo se usa en el selector del formulario.
+  const ordenesCompra = useOrdenCompra({
+    autoFetch: showForm,
+    initialParams: { noPagination: true },
+  });
   const [filtroEstado, setFiltroEstado] = useState("TODOS");
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);

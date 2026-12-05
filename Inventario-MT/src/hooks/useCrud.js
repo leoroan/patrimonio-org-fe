@@ -65,6 +65,7 @@ function toQueryKey(entry) {
  *   initialParams?: Record<string, unknown>,
  *   cache?: boolean,
  *   invalidateKeys?: Array<string | unknown[]>,
+ *   staleTime?: number,
  * }} options
  */
 export function useCrud(
@@ -76,6 +77,7 @@ export function useCrud(
     initialParams = {},
     cache = true,
     invalidateKeys = [],
+    staleTime,
   } = {},
 ) {
   const queryClient = useQueryClient();
@@ -87,7 +89,9 @@ export function useCrud(
   const cacheEnabled = Boolean(cache && resolvedCacheKey);
 
   const [params, setParams] = useState(() => ({ ...initialParams }));
-  const [listEnabled, setListEnabled] = useState(Boolean(autoFetch));
+  // autoFetch es reactivo: si pasa de false a true (ej. al abrir un formulario) la query se habilita.
+  const [manualEnabled, setListEnabled] = useState(false);
+  const listEnabled = Boolean(autoFetch) || manualEnabled;
   const [customList, setCustomList] = useState(null);
   const [item, setItem] = useState(null);
   const [requestLoading, setRequestLoading] = useState(false);
@@ -130,7 +134,7 @@ export function useCrud(
     },
     enabled: Boolean(listEnabled && canFetchList),
     placeholderData: keepPreviousData,
-    staleTime: cacheEnabled ? undefined : 0,
+    staleTime: cacheEnabled ? staleTime : 0,
     gcTime: cacheEnabled ? undefined : 0,
   });
 

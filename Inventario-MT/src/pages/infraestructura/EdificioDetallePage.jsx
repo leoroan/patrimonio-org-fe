@@ -67,10 +67,6 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
-  const empleados = useEmpleado({
-    autoFetch: true,
-    initialParams: { noPagination: true },
-  });
   const responsabilidades = useResponsabilidadOficina();
 
   const ubicacionMap = useMemo(() => {
@@ -85,18 +81,24 @@ export function Component() {
     return map;
   }, [direcciones.data]);
 
-  const empleadoMap = useMemo(() => {
-    const map = new Map();
-    for (const e of empleados.data) map.set(String(getEntityId(e)), e);
-    return map;
-  }, [empleados.data]);
-
   const [activeTab, setActiveTab] = useState("oficinas");
   const [selectedOficina, setSelectedOficina] = useState(null);
   const [selectedDeposito, setSelectedDeposito] = useState(null);
   const [showOfiForm, setShowOfiForm] = useState(false);
   const [showDepForm, setShowDepForm] = useState(false);
   const [showEditOfiForm, setShowEditOfiForm] = useState(false);
+
+  // Carga bajo demanda: empleados solo al operar sobre una oficina (responsables) o abrir formularios.
+  const empleados = useEmpleado({
+    autoFetch: Boolean(selectedOficina) || showOfiForm || showEditOfiForm,
+    initialParams: { noPagination: true },
+  });
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const e of empleados.data) map.set(String(getEntityId(e)), e);
+    return map;
+  }, [empleados.data]);
 
   // Filtros, orden y paginación client-side de Oficinas
   const [ofiSearch, setOfiSearch] = useState("");

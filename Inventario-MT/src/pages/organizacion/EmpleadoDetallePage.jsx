@@ -43,10 +43,6 @@ export function Component() {
   const { id } = useParams();
   const navigate = useNavigate();
   const empleado = useEmpleado();
-  const empleadosCatalogo = useEmpleado({
-    autoFetch: true,
-    initialParams: { noPagination: true },
-  });
   const adscripciones = useAdscripcionEmpleado();
   const responsabilidades = useResponsabilidadOficina();
   const asignaciones = useAsignacion();
@@ -60,10 +56,6 @@ export function Component() {
     initialParams: { noPagination: true },
   });
   const usuarios = useUsuario({
-    autoFetch: true,
-    initialParams: { noPagination: true },
-  });
-  const bienes = useBien({
     autoFetch: true,
     initialParams: { noPagination: true },
   });
@@ -106,6 +98,19 @@ export function Component() {
     [oficinas.data],
   );
 
+  const [activeTab, setActiveTab] = useState("adscripciones");
+  const [formError, setFormError] = useState("");
+  const [showEditForm, setShowEditForm] = useState(false);
+
+  // Carga bajo demanda: catálogos solo cuando la sección que los usa está activa.
+  const empleadosCatalogo = useEmpleado({
+    autoFetch: showEditForm,
+    initialParams: { noPagination: true },
+  });
+  const bienes = useBien({
+    autoFetch: activeTab === "tenencia",
+    initialParams: { noPagination: true },
+  });
   const bienMap = useMemo(() => {
     const map = new Map();
     for (const b of bienes.data) map.set(String(getEntityId(b)), b);
@@ -130,9 +135,6 @@ export function Component() {
     );
   }
 
-  const [activeTab, setActiveTab] = useState("adscripciones");
-  const [formError, setFormError] = useState("");
-  const [showEditForm, setShowEditForm] = useState(false);
   const [editForm, setEditForm] = useState({
     nombre: "",
     apellido: "",

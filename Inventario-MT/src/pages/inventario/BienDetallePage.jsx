@@ -188,24 +188,43 @@ export function Component() {
   const lineasMoviles = useLineaMovilBien();
   const movimientos = useMovimientoBien();
 
+  const [activeTab, setActiveTab] = useState("ficha");
+  const [editingBien, setEditingBien] = useState(false);
+
+  // Carga bajo demanda: los catálogos pesados solo se piden cuando la sección que los usa está visible.
+  const STATIC_STALE = 1000 * 60 * 15;
+  const asignacionesSinAnidar = asignaciones.data.some(
+    (a) =>
+      (a.empleadoId && !a.empleado) ||
+      (a.oficinaId && !a.oficina) ||
+      (a.direccionId && !a.direccion),
+  );
+  const needsPersonas =
+    editingBien || activeTab !== "ficha" || asignacionesSinAnidar;
+  const needsBienesCatalogo =
+    activeTab === "componentes" ||
+    componentesPadre.data.length > 0 ||
+    componentesHijo.data.length > 0;
+
   const empleados = useEmpleado({
-    autoFetch: true,
+    autoFetch: needsPersonas,
     initialParams: { noPagination: true },
   });
   const oficinas = useOficina({
-    autoFetch: true,
+    autoFetch: needsPersonas,
     initialParams: { noPagination: true },
   });
   const direcciones = useDireccion({
-    autoFetch: true,
+    autoFetch: needsPersonas,
     initialParams: { noPagination: true },
   });
   const proveedores = useProveedor({
-    autoFetch: true,
+    autoFetch: activeTab === "reparaciones",
     initialParams: { noPagination: true },
   });
   const categorias = useCategoriaBien({
     autoFetch: true,
+    staleTime: STATIC_STALE,
     initialParams: { noPagination: true },
   });
   const ubicaciones = useUbicacion({
@@ -214,22 +233,23 @@ export function Component() {
   });
   const marcas = useMarca({
     autoFetch: true,
+    staleTime: STATIC_STALE,
     initialParams: { noPagination: true },
   });
   const modelos = useModelo({
     autoFetch: true,
+    staleTime: STATIC_STALE,
     initialParams: { noPagination: true },
   });
   const ordenesCompra = useOrdenCompra({
-    autoFetch: true,
+    autoFetch: editingBien,
     initialParams: { noPagination: true },
   });
   const bienesCatalogo = useBien({
-    autoFetch: true,
+    autoFetch: needsBienesCatalogo,
     initialParams: { noPagination: true },
   });
 
-  const [activeTab, setActiveTab] = useState("ficha");
   const [formError, setFormError] = useState("");
 
   const insumosQuery = useQuery({
@@ -250,7 +270,6 @@ export function Component() {
   const insumosLoading = insumosQuery.isLoading;
   const insumosError = insumosQuery.error ?? null;
 
-  const [editingBien, setEditingBien] = useState(false);
   const { ref: editFormRef, isHighlighted: isEditFormHighlighted } =
     useAutoFocusSection(editingBien, { block: "start" });
   const [editForm, setEditForm] = useState({
