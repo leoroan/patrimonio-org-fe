@@ -18,6 +18,7 @@ import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmAction,
   confirmDelete,
@@ -262,6 +263,16 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={edificios}
+          searchFields={["nombre", "direccion"]}
+          searchPlaceholder="Buscar por nombre o domicilio..."
+          sortOptions={[
+            { value: "nombre", label: "Nombre" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="nombre"
+        />
         <DataTable
           actionsWidthClass="w-52"
           columns={[

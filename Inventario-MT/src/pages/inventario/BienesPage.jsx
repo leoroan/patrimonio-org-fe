@@ -25,6 +25,7 @@ import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmDelete,
   confirmRestore,
@@ -560,6 +561,22 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={bienes}
+          searchFields={[
+            "numeroPatrimonio",
+            "descripcion",
+            "mtEquipo",
+            "numeroSerie",
+          ]}
+          searchPlaceholder="Buscar por patrimonio, descripción, MT o serie..."
+          sortOptions={[
+            { value: "numeroPatrimonio", label: "N.º Patrimonio" },
+            { value: "descripcion", label: "Descripción" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="numeroPatrimonio"
+        />
         <DataTable
           actionsWidthClass="w-52"
           columns={[

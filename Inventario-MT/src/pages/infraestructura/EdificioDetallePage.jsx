@@ -1,4 +1,4 @@
-// Sede física de edificio: articula ubicaciones tipificadas, oficinas (con responsables) y depósitos.
+// Sede física de edificio: articula oficinas (con edición y responsables), depósitos, ubicaciones tipificadas y estructura.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
@@ -30,9 +30,31 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import DataTable from "@/components/base/DataTable";
-import JsonPreview from "@/components/base/JsonPreview";
+import Pagination from "@/components/base/Pagination";
+import RowActionMenu from "@/components/base/RowActionMenu";
+import ResumenRelacionalCard from "@/components/base/ResumenRelacionalCard";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import DetailSkeleton from "@/components/base/DetailSkeleton";
+
+function sortItems(items, sortKey) {
+  const copy = [...items];
+  copy.sort((a, b) => {
+    if (sortKey === "nombre_asc") {
+      return String(a.nombre ?? "").localeCompare(String(b.nombre ?? ""), "es");
+    }
+    if (sortKey === "nombre_desc") {
+      return String(b.nombre ?? "").localeCompare(String(a.nombre ?? ""), "es");
+    }
+    if (sortKey === "estado_asc") {
+      return Number(a.activo === false) - Number(b.activo === false);
+    }
+    if (sortKey === "estado_desc") {
+      return Number(b.activo === false) - Number(a.activo === false);
+    }
+    return 0;
+  });
+  return copy;
+}
 
 export function Component() {
   const { can } = useAuth();
@@ -69,9 +91,26 @@ export function Component() {
     return map;
   }, [empleados.data]);
 
-  const [activeTab, setActiveTab] = useState("ubicaciones");
+  const [activeTab, setActiveTab] = useState("oficinas");
   const [selectedOficina, setSelectedOficina] = useState(null);
+  const [selectedDeposito, setSelectedDeposito] = useState(null);
+  const [showOfiForm, setShowOfiForm] = useState(false);
+  const [showDepForm, setShowDepForm] = useState(false);
+  const [showEditOfiForm, setShowEditOfiForm] = useState(false);
 
+  // Filtros, orden y paginación client-side de Oficinas
+  const [ofiSearch, setOfiSearch] = useState("");
+  const [ofiSort, setOfiSort] = useState("nombre_asc");
+  const [ofiPage, setOfiPage] = useState(1);
+  const [ofiLimit, setOfiLimit] = useState(10);
+
+  // Filtros, orden y paginación client-side de Depósitos
+  const [depSearch, setDepSearch] = useState("");
+  const [depSort, setDepSort] = useState("nombre_asc");
+  const [depPage, setDepPage] = useState(1);
+  const [depLimit, setDepLimit] = useState(10);
+
+  // Formularios de creación
   const [ubiForm, setUbiForm] = useState({
     nombre: "",
     tipo: "OFICINA",
@@ -87,6 +126,18 @@ export function Component() {
     nombre: "",
     ubicacionId: "",
     descripcion: "",
+  });
+
+  // Formulario de edición y asignación de responsable en el panel de oficina seleccionada
+  const [editOfiForm, setEditOfiForm] = useState({
+    nombre: "",
+    ubicacionId: "",
+    direccionId: "",
+  });
+  const [respForm, setRespForm] = useState({
+    empleadoId: "",
+    cargoResponsabilidad: "",
+    fechaDesde: "",
   });
 
   const { fetchOne, fetchEstructura, fetchDependencias } = edificio;
@@ -112,26 +163,50 @@ export function Component() {
     fetchDepositos,
   ]);
 
-  const ubicacionesEdificio = ubicaciones.data.filter(
-    (u) => u.edificioId == null || String(u.edificioId) === String(id),
+  const ubicacionesEdificio = useMemo(
+    () =>
+      ubicaciones.data.filter(
+        (u) => u.edificioId == null || String(u.edificioId) === String(id),
+      ),
+    [ubicaciones.data, id],
   );
-  const ubicacionIdsEdificio = new Set(
-    ubicacionesEdificio.map((u) => String(getEntityId(u))),
+
+  const ubicacionIdsEdificio = useMemo(
+    () => new Set(ubicacionesEdificio.map((u) => String(getEntityId(u)))),
+    [ubicacionesEdificio],
   );
-  const belongsToEdificio = (item) => {
-    if (item.edificioId != null) return String(item.edificioId) === String(id);
-    if (ubicacionIdsEdificio.size > 0 && item.ubicacionId != null) {
-      return ubicacionIdsEdificio.has(String(item.ubicacionId));
-    }
-    return true;
-  };
-  const oficinasEdificio = oficinas.data.filter(belongsToEdificio);
-  const depositosEdificio = depositos.data.filter(belongsToEdificio);
-  const ubicacionesTipoOficina = ubicacionesEdificio.filter(
-    (u) => u.tipo === "OFICINA",
+
+  const oficinasEdificio = useMemo(
+    () =>
+      oficinas.data.filter((item) => {
+        if (item.edificioId != null) return String(item.edificioId) === String(id);
+        if (ubicacionIdsEdificio.size > 0 && item.ubicacionId != null) {
+          return ubicacionIdsEdificio.has(String(item.ubicacionId));
+        }
+        return true;
+      }),
+    [oficinas.data, id, ubicacionIdsEdificio],
   );
-  const ubicacionesTipoDeposito = ubicacionesEdificio.filter(
-    (u) => u.tipo === "DEPOSITO",
+
+  const depositosEdificio = useMemo(
+    () =>
+      depositos.data.filter((item) => {
+        if (item.edificioId != null) return String(item.edificioId) === String(id);
+        if (ubicacionIdsEdificio.size > 0 && item.ubicacionId != null) {
+          return ubicacionIdsEdificio.has(String(item.ubicacionId));
+        }
+        return true;
+      }),
+    [depositos.data, id, ubicacionIdsEdificio],
+  );
+
+  const ubicacionesTipoOficina = useMemo(
+    () => ubicacionesEdificio.filter((u) => u.tipo === "OFICINA"),
+    [ubicacionesEdificio],
+  );
+  const ubicacionesTipoDeposito = useMemo(
+    () => ubicacionesEdificio.filter((u) => u.tipo === "DEPOSITO"),
+    [ubicacionesEdificio],
   );
 
   const ubicacionesOficinaOptions = useMemo(
@@ -141,7 +216,9 @@ export function Component() {
         return {
           value: String(uId),
           label: u.nombre || `Ubicación #${uId}`,
-          sublabel: `#${uId}`,
+          sublabel: [u.piso ? `Piso ${u.piso}` : null, `#${uId}`]
+            .filter(Boolean)
+            .join(" · "),
         };
       }),
     [ubicacionesTipoOficina],
@@ -154,7 +231,9 @@ export function Component() {
         return {
           value: String(uId),
           label: u.nombre || `Ubicación #${uId}`,
-          sublabel: `#${uId}`,
+          sublabel: [u.piso ? `Piso ${u.piso}` : null, `#${uId}`]
+            .filter(Boolean)
+            .join(" · "),
         };
       }),
     [ubicacionesTipoDeposito],
@@ -173,6 +252,66 @@ export function Component() {
     [direcciones.data],
   );
 
+  const empleadosOptions = useMemo(
+    () =>
+      empleados.data.map((e) => {
+        const eId = getEntityId(e);
+        const fullName = [e.apellido, e.nombre].filter(Boolean).join(", ");
+        return {
+          value: String(eId),
+          label: fullName || `Empleado #${eId}`,
+          sublabel: e.legajo ? `Legajo ${e.legajo}` : `#${eId}`,
+        };
+      }),
+    [empleados.data],
+  );
+
+  // Filtrado, orden y paginación de Oficinas
+  const filteredOficinas = useMemo(() => {
+    const q = ofiSearch.trim().toLowerCase();
+    const filtered = q
+      ? oficinasEdificio.filter((o) => {
+          const ub =
+            o.ubicacion || ubicacionMap.get(String(o.ubicacionId ?? ""));
+          const dir =
+            o.direccion || direccionMap.get(String(o.direccionId ?? ""));
+          return [o.nombre, ub?.nombre, dir?.nombre]
+            .filter(Boolean)
+            .some((text) => String(text).toLowerCase().includes(q));
+        })
+      : oficinasEdificio;
+    return sortItems(filtered, ofiSort);
+  }, [oficinasEdificio, ofiSearch, ofiSort, ubicacionMap, direccionMap]);
+
+  const ofiTotalPages = Math.max(1, Math.ceil(filteredOficinas.length / ofiLimit));
+  const safeOfiPage = Math.min(ofiPage, ofiTotalPages);
+  const paginatedOficinas = useMemo(() => {
+    const start = (safeOfiPage - 1) * ofiLimit;
+    return filteredOficinas.slice(start, start + ofiLimit);
+  }, [filteredOficinas, safeOfiPage, ofiLimit]);
+
+  // Filtrado, orden y paginación de Depósitos
+  const filteredDepositos = useMemo(() => {
+    const q = depSearch.trim().toLowerCase();
+    const filtered = q
+      ? depositosEdificio.filter((d) => {
+          const ub =
+            d.ubicacion || ubicacionMap.get(String(d.ubicacionId ?? ""));
+          return [d.nombre, d.descripcion, ub?.nombre]
+            .filter(Boolean)
+            .some((text) => String(text).toLowerCase().includes(q));
+        })
+      : depositosEdificio;
+    return sortItems(filtered, depSort);
+  }, [depositosEdificio, depSearch, depSort, ubicacionMap]);
+
+  const depTotalPages = Math.max(1, Math.ceil(filteredDepositos.length / depLimit));
+  const safeDepPage = Math.min(depPage, depTotalPages);
+  const paginatedDepositos = useMemo(() => {
+    const start = (safeDepPage - 1) * depLimit;
+    return filteredDepositos.slice(start, start + depLimit);
+  }, [filteredDepositos, safeDepPage, depLimit]);
+
   async function handleCrearUbicacion(event) {
     event.preventDefault();
     try {
@@ -183,9 +322,10 @@ export function Component() {
         ...(ubiForm.sector.trim() ? { sector: ubiForm.sector.trim() } : {}),
       });
       setUbiForm({ nombre: "", tipo: "OFICINA", piso: "", sector: "" });
+      showSuccess("Ubicación creada");
       await ubicaciones.fetchAll({ edificioId: id, noPagination: true });
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al crear ubicación", extractErrorMessage(err));
     }
   }
 
@@ -198,9 +338,10 @@ export function Component() {
         direccionId: Number(ofiForm.direccionId) || ofiForm.direccionId,
       });
       setOfiForm({ nombre: "", ubicacionId: "", direccionId: "" });
+      showSuccess("Oficina creada");
       await oficinas.fetchAll({ edificioId: id, noPagination: true });
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al crear oficina", extractErrorMessage(err));
     }
   }
 
@@ -215,25 +356,106 @@ export function Component() {
           : {}),
       });
       setDepForm({ nombre: "", ubicacionId: "", descripcion: "" });
+      showSuccess("Depósito creado");
       await depositos.fetchAll({ edificioId: id, noPagination: true });
-    } catch {
-      // Error gestionado por el hook.
+    } catch (err) {
+      showError("Error al crear depósito", extractErrorMessage(err));
     }
   }
 
-  function handleVerResponsables(oficinaRow) {
+  function handleGestionarOficina(oficinaRow) {
+    const oId = getEntityId(oficinaRow);
     setSelectedOficina(oficinaRow);
-    responsabilidades.fetchPorOficina(getEntityId(oficinaRow)).catch(() => {});
+    setEditOfiForm({
+      nombre: oficinaRow.nombre || "",
+      ubicacionId:
+        oficinaRow.ubicacionId != null ? String(oficinaRow.ubicacionId) : "",
+      direccionId:
+        oficinaRow.direccionId != null ? String(oficinaRow.direccionId) : "",
+    });
+    setRespForm({ empleadoId: "", cargoResponsabilidad: "", fechaDesde: "" });
+    responsabilidades.fetchPorOficina(oId).catch(() => {});
+    oficinas.fetchDependencias(oId).catch(() => {});
+  }
+
+  async function handleActualizarOficina(event) {
+    event.preventDefault();
+    if (!selectedOficina) return;
+    const oId = getEntityId(selectedOficina);
+    try {
+      const payload = {
+        nombre: editOfiForm.nombre.trim(),
+        ...(editOfiForm.ubicacionId
+          ? {
+              ubicacionId:
+                Number(editOfiForm.ubicacionId) || editOfiForm.ubicacionId,
+            }
+          : {}),
+        ...(editOfiForm.direccionId
+          ? {
+              direccionId:
+                Number(editOfiForm.direccionId) || editOfiForm.direccionId,
+            }
+          : {}),
+      };
+      await oficinas.update(oId, payload);
+      showSuccess("Oficina actualizada");
+      setSelectedOficina((prev) => (prev ? { ...prev, ...payload } : prev));
+      await oficinas.fetchAll({ edificioId: id, noPagination: true });
+    } catch (err) {
+      showError("Error al actualizar oficina", extractErrorMessage(err));
+    }
+  }
+
+  async function handleAgregarResponsable(event) {
+    event.preventDefault();
+    if (!selectedOficina || !respForm.empleadoId) return;
+    const oId = getEntityId(selectedOficina);
+    try {
+      await oficinas.crearResponsabilidad(oId, {
+        empleadoId: Number(respForm.empleadoId) || respForm.empleadoId,
+        ...(respForm.cargoResponsabilidad.trim()
+          ? { cargoResponsabilidad: respForm.cargoResponsabilidad.trim() }
+          : {}),
+        ...(respForm.fechaDesde ? { fechaDesde: respForm.fechaDesde } : {}),
+      });
+      setRespForm({ empleadoId: "", cargoResponsabilidad: "", fechaDesde: "" });
+      showSuccess("Responsable asignado a la oficina");
+      await responsabilidades.fetchPorOficina(oId);
+    } catch (err) {
+      showError("Error al asignar responsable", extractErrorMessage(err));
+    }
+  }
+
+  async function handleFinalizarResponsable(respRow) {
+    const rId = getEntityId(respRow);
+    const ok = await confirmAction({
+      title: "¿Finalizar responsabilidad?",
+      text: "Se registrará el cierre de la responsabilidad vigente en esta oficina.",
+      confirmText: "Sí, finalizar",
+      icon: "warning",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await responsabilidades.finalizar(rId, {});
+      showSuccess("Responsabilidad finalizada");
+      if (selectedOficina) {
+        await responsabilidades.fetchPorOficina(getEntityId(selectedOficina));
+      }
+    } catch (err) {
+      showError("Error al finalizar responsabilidad", extractErrorMessage(err));
+    }
   }
 
   const tabs = [
+    { key: "oficinas", label: "Oficinas", count: oficinasEdificio.length },
+    { key: "depositos", label: "Depósitos", count: depositosEdificio.length },
     {
       key: "ubicaciones",
       label: "Ubicaciones físicas",
       count: ubicacionesEdificio.length,
     },
-    { key: "oficinas", label: "Oficinas", count: oficinasEdificio.length },
-    { key: "depositos", label: "Depósitos", count: depositosEdificio.length },
     { key: "estructura", label: "Estructura y dependencias" },
   ];
 
@@ -243,12 +465,21 @@ export function Component() {
     return <DetailSkeleton cards={2} />;
   }
 
+  const selectedOficinaUbicacion = selectedOficina
+    ? selectedOficina.ubicacion ||
+      ubicacionMap.get(String(selectedOficina.ubicacionId ?? ""))
+    : null;
+  const selectedOficinaDireccion = selectedOficina
+    ? selectedOficina.direccion ||
+      direccionMap.get(String(selectedOficina.direccionId ?? ""))
+    : null;
+
   return (
     <div className="space-y-6">
       <PageHeader
         subdomain="Infraestructura · Sede edilicia"
         title={reg ? `Edificio: ${reg.nombre}` : `Edificio #${id}`}
-        description="Coordina las ubicaciones tipificadas del edificio y sus especializaciones en oficinas (con dirección y responsables) o depósitos de resguardo."
+        description="Coordina las oficinas (con dirección y responsables), depósitos de resguardo y ubicaciones tipificadas del edificio."
         backTo="/infraestructura/edificios"
         backLabel="Volver a edificios"
       />
@@ -266,131 +497,126 @@ export function Component() {
 
       <TabBar tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
 
-      {activeTab === "ubicaciones" && (
-        <SectionCard
-          title="Ubicaciones físicas del edificio"
-          subtitle="POST /edificio/:id/ubicaciones · Tipos admitidos: EDIFICIO, OFICINA, DEPOSITO"
-        >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
-            <form
-              onSubmit={handleCrearUbicacion}
-              className="grid gap-2 md:grid-cols-5"
-            >
-            <input
-              placeholder="Nombre de ubicación *"
-              value={ubiForm.nombre}
-              onChange={(e) => setUbiForm({ ...ubiForm, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <select
-              value={ubiForm.tipo}
-              onChange={(e) => setUbiForm({ ...ubiForm, tipo: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              {TIPOS_UBICACION.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-            <input
-              placeholder="Piso"
-              value={ubiForm.piso}
-              onChange={(e) => setUbiForm({ ...ubiForm, piso: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Sector / ala"
-              value={ubiForm.sector}
-              onChange={(e) => setUbiForm({ ...ubiForm, sector: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              Crear ubicación
-            </button>
-          </form>
-          )}
-
-          <DataTable
-            columns={[
-              { key: "nombre", label: "Nombre" },
-              { key: "tipo", label: "Tipo" },
-              { key: "piso", label: "Piso", render: (r) => r.piso || "—" },
-              { key: "estado", label: "Estado", render: formatEstadoActivo },
-            ]}
-            rows={ubicacionesEdificio}
-            loading={ubicaciones.loading}
-          />
-        </SectionCard>
-      )}
-
       {activeTab === "oficinas" && (
         <div className="space-y-4">
+          {showOfiForm && can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) && (
+            <SectionCard
+              title="Nueva oficina"
+              subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
+              focusKey="nueva-oficina"
+              actions={
+                <button
+                  type="button"
+                  onClick={() => setShowOfiForm(false)}
+                  className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+                >
+                  Cerrar
+                </button>
+              }
+            >
+              <form
+                onSubmit={async (e) => {
+                  await handleCrearOficina(e);
+                  setShowOfiForm(false);
+                }}
+                className="grid gap-2 md:grid-cols-4"
+              >
+                <input
+                  placeholder="Nombre de oficina *"
+                  value={ofiForm.nombre}
+                  onChange={(e) =>
+                    setOfiForm({ ...ofiForm, nombre: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  required
+                />
+                <SearchableSelect
+                  value={ofiForm.ubicacionId}
+                  onChange={(val) =>
+                    setOfiForm({ ...ofiForm, ubicacionId: val })
+                  }
+                  options={ubicacionesOficinaOptions}
+                  placeholder="Ubicación (tipo OFICINA) *"
+                  emptyMessage="Sin ubicaciones tipo OFICINA"
+                  required
+                />
+                <SearchableSelect
+                  value={ofiForm.direccionId}
+                  onChange={(val) =>
+                    setOfiForm({ ...ofiForm, direccionId: val })
+                  }
+                  options={direccionesOptions}
+                  placeholder="Dirección organizativa *"
+                  emptyMessage="Sin direcciones coincidentes"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  Crear oficina
+                </button>
+              </form>
+            </SectionCard>
+          )}
+
           <SectionCard
             title="Oficinas del edificio"
             subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
+            actions={
+              can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) ? (
+                <button
+                  type="button"
+                  onClick={() => setShowOfiForm((prev) => !prev)}
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  {showOfiForm ? "Cerrar formulario" : "+ Nueva oficina"}
+                </button>
+              ) : null
+            }
           >
-            {can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) && (
-              <form
-                onSubmit={handleCrearOficina}
-                className="grid gap-2 md:grid-cols-4"
-              >
+
+            <div className="flex flex-wrap items-center gap-2">
               <input
-                placeholder="Nombre de oficina *"
-                value={ofiForm.nombre}
-                onChange={(e) =>
-                  setOfiForm({ ...ofiForm, nombre: e.target.value })
-                }
+                type="search"
+                value={ofiSearch}
+                onChange={(e) => {
+                  setOfiSearch(e.target.value);
+                  setOfiPage(1);
+                }}
+                placeholder="Buscar por nombre, ubicación o dirección..."
+                className="h-9 min-w-[220px] flex-1 rounded border border-outline bg-surface px-2.5 text-xs"
+              />
+              <select
+                value={ofiSort}
+                onChange={(e) => {
+                  setOfiSort(e.target.value);
+                  setOfiPage(1);
+                }}
+                aria-label="Ordenar oficinas"
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                required
-              />
-              <SearchableSelect
-                value={ofiForm.ubicacionId}
-                onChange={(val) =>
-                  setOfiForm({ ...ofiForm, ubicacionId: val })
-                }
-                options={ubicacionesOficinaOptions}
-                placeholder="Ubicación (tipo OFICINA) *"
-                emptyMessage="Sin ubicaciones tipo OFICINA"
-                required
-              />
-              <SearchableSelect
-                value={ofiForm.direccionId}
-                onChange={(val) =>
-                  setOfiForm({ ...ofiForm, direccionId: val })
-                }
-                options={direccionesOptions}
-                placeholder="Dirección organizativa *"
-                emptyMessage="Sin direcciones coincidentes"
-                required
-              />
-              <button
-                type="submit"
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
               >
-                Crear oficina
-              </button>
-            </form>
-            )}
+                <option value="nombre_asc">Nombre (A–Z)</option>
+                <option value="nombre_desc">Nombre (Z–A)</option>
+                <option value="estado_asc">Activas primero</option>
+                <option value="estado_desc">Inactivas primero</option>
+              </select>
+            </div>
 
             <DataTable
               columns={[
                 { key: "nombre", label: "Nombre" },
                 {
-                  key: "ubicacion",
-                  label: "Ubicación",
+                  key: "numero",
+                  label: "Número",
+                  widthClass: "w-28",
                   render: (r) => {
                     const ub =
                       r.ubicacion ||
                       ubicacionMap.get(String(r.ubicacionId ?? ""));
-                    return (
-                      ub?.nombre ||
-                      (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
-                    );
+                    if (r.numero) return r.numero;
+                    if (r.piso || ub?.piso) return `Piso ${r.piso || ub.piso}`;
+                    return `#${getEntityId(r)}`;
                   },
                 },
                 {
@@ -408,183 +634,522 @@ export function Component() {
                 },
                 { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
-              rows={oficinasEdificio}
+              rows={paginatedOficinas}
               loading={oficinas.loading}
               renderActions={(r) => {
                 const oId = getEntityId(r);
+                const isDeleted = Boolean(r.deletedAt || r.eliminado);
+                const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA));
+                const canDelete = can(
+                  permiso(ACCIONES.ELIMINAR, RECURSOS.OFICINA),
+                );
+
+                const menuItems = [
+                  canEdit && {
+                    label: "Editar oficina",
+                    onClick: () => {
+                      handleGestionarOficina(r);
+                      setShowEditOfiForm(true);
+                    },
+                  },
+                  {
+                    label: "Responsables",
+                    onClick: () => handleGestionarOficina(r),
+                  },
+                  canEdit &&
+                    (r.activo !== false
+                      ? {
+                          label: "Desactivar",
+                          danger: true,
+                          onClick: async () => {
+                            const ok = await confirmAction({
+                              title: "¿Desactivar oficina?",
+                              confirmText: "Sí, desactivar",
+                              icon: "warning",
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await oficinas.desactivar(oId);
+                              showSuccess("Oficina desactivada");
+                            } catch (err) {
+                              showError(
+                                "Error al desactivar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }
+                      : {
+                          label: "Activar",
+                          onClick: async () => {
+                            const ok = await confirmAction({
+                              title: "¿Activar oficina?",
+                              confirmText: "Sí, activar",
+                            });
+                            if (!ok) return;
+                            try {
+                              await oficinas.activar(oId);
+                              showSuccess("Oficina activada");
+                            } catch (err) {
+                              showError(
+                                "Error al activar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }),
+                  canDelete &&
+                    (!isDeleted
+                      ? {
+                          label: "Eliminar",
+                          danger: true,
+                          onClick: async () => {
+                            const ok = await confirmAction({
+                              title: "¿Eliminar oficina?",
+                              text: "La oficina quedará marcada como eliminada.",
+                              confirmText: "Sí, eliminar",
+                              icon: "warning",
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await oficinas.remove(oId);
+                              if (
+                                selectedOficina &&
+                                String(getEntityId(selectedOficina)) ===
+                                  String(oId)
+                              ) {
+                                setSelectedOficina(null);
+                              }
+                              showSuccess("Oficina eliminada");
+                            } catch (err) {
+                              showError(
+                                "Error al eliminar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }
+                      : {
+                          label: "Restaurar",
+                          onClick: async () => {
+                            try {
+                              await oficinas.restaurar(oId);
+                              showSuccess("Oficina restaurada");
+                            } catch (err) {
+                              showError(
+                                "Error al restaurar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }),
+                ].filter(Boolean);
+
                 return (
-                  <>
+                  <div className="flex items-center gap-1.5 whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() => handleVerResponsables(r)}
-                      className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                      onClick={() => handleGestionarOficina(r)}
+                      className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary/5"
                     >
-                      Responsables
+                      Gestionar
                     </button>
-                    {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
-                      <>
-                        {r.activo !== false ? (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const ok = await confirmAction({
-                                title: "¿Desactivar oficina?",
-                                confirmText: "Sí, desactivar",
-                                icon: "warning",
-                                danger: true,
-                              });
-                              if (!ok) return;
-                              try {
-                                await oficinas.desactivar(oId);
-                                showSuccess("Oficina desactivada");
-                              } catch (err) {
-                                showError(
-                                  "Error al desactivar",
-                                  extractErrorMessage(err),
-                                );
-                              }
-                            }}
-                            className="rounded border border-outline px-2 py-1 text-xs"
-                          >
-                            Desactivar
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const ok = await confirmAction({
-                                title: "¿Activar oficina?",
-                                confirmText: "Sí, activar",
-                              });
-                              if (!ok) return;
-                              try {
-                                await oficinas.activar(oId);
-                                showSuccess("Oficina activada");
-                              } catch (err) {
-                                showError(
-                                  "Error al activar",
-                                  extractErrorMessage(err),
-                                );
-                              }
-                            }}
-                            className="rounded border border-outline px-2 py-1 text-xs"
-                          >
-                            Activar
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </>
+                    <RowActionMenu items={menuItems} />
+                  </div>
                 );
               }}
+            />
+
+            <Pagination
+              pagination={{
+                total: filteredOficinas.length,
+                pages: ofiTotalPages,
+                current: safeOfiPage,
+                limit: ofiLimit,
+              }}
+              onPageChange={setOfiPage}
+              onLimitChange={(nextLimit) => {
+                setOfiLimit(nextLimit);
+                setOfiPage(1);
+              }}
+              loading={oficinas.loading}
             />
           </SectionCard>
 
           {selectedOficina && (
             <SectionCard
-              title={`Responsables de oficina: ${selectedOficina.nombre}`}
+              title={`Gestión de oficina: ${selectedOficina.nombre}`}
+              subtitle="Información física, responsables y dependencias"
               focusKey={selectedOficina.id ?? selectedOficina.nombre}
               actions={
-                <button
-                  type="button"
-                  onClick={() => setSelectedOficina(null)}
-                  className="rounded border border-outline px-2 py-1 text-xs"
-                >
-                  Cerrar
-                </button>
+                <div className="flex items-center gap-2">
+                  {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEditOfiForm((prev) => !prev)}
+                      className="rounded border border-primary px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-container"
+                    >
+                      {showEditOfiForm ? "Cancelar edición" : "Editar"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedOficina(null);
+                      setShowEditOfiForm(false);
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs"
+                  >
+                    Cerrar
+                  </button>
+                </div>
               }
             >
-              <DataTable
-                columns={[
-                  {
-                    key: "empleado",
-                    label: "Empleado",
-                    render: (r) => {
-                      const empId = r.empleadoId ?? getEntityId(r.empleado);
-                      if (!empId && !r.empleado) return "—";
-                      const emp = r.empleado || empleadoMap.get(String(empId));
-                      const label = emp
-                        ? [emp.apellido, emp.nombre]
-                            .filter(Boolean)
-                            .join(", ") || `Empleado #${empId}`
-                        : `Empleado #${empId}`;
-                      return empId ? (
-                        <Link
-                          to={`/organizacion/empleados/${empId}`}
-                          className="text-primary underline"
+              <div className="grid gap-3 md:grid-cols-4">
+                <div className="rounded border border-outline-variant bg-surface-container-low p-3">
+                  <p className="text-[11px] text-on-surface-variant">Edificio</p>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {reg?.nombre || `Edificio #${id}`}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant bg-surface-container-low p-3">
+                  <p className="text-[11px] text-on-surface-variant">
+                    Ubicación física
+                  </p>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {selectedOficinaUbicacion?.nombre ||
+                      (selectedOficina.ubicacionId
+                        ? `Ubicación #${selectedOficina.ubicacionId}`
+                        : "—")}
+                    {selectedOficinaUbicacion?.piso
+                      ? ` · Piso ${selectedOficinaUbicacion.piso}`
+                      : ""}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant bg-surface-container-low p-3">
+                  <p className="text-[11px] text-on-surface-variant">
+                    Dirección organizativa
+                  </p>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {selectedOficinaDireccion?.nombre ||
+                      (selectedOficina.direccionId
+                        ? `Dirección #${selectedOficina.direccionId}`
+                        : "—")}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant bg-surface-container-low p-3">
+                  <p className="text-[11px] text-on-surface-variant">Estado</p>
+                  <div className="mt-0.5 text-xs font-semibold text-on-surface">
+                    {formatEstadoActivo(selectedOficina)}
+                  </div>
+                </div>
+              </div>
+
+              {showEditOfiForm &&
+                can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
+                  <form
+                    onSubmit={async (e) => {
+                      await handleActualizarOficina(e);
+                      setShowEditOfiForm(false);
+                    }}
+                    className="grid gap-3 rounded border border-outline-variant bg-surface-container-low p-3 md:grid-cols-2"
+                  >
+                    <label className="space-y-1 text-xs md:col-span-2">
+                      <span className="font-medium text-on-surface-variant">
+                        Nombre de oficina *
+                      </span>
+                      <input
+                        placeholder="Nombre de oficina *"
+                        value={editOfiForm.nombre}
+                        onChange={(e) =>
+                          setEditOfiForm({
+                            ...editOfiForm,
+                            nombre: e.target.value,
+                          })
+                        }
+                        className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs"
+                        required
+                      />
+                    </label>
+                    <div className="space-y-1 text-xs">
+                      <span className="font-medium text-on-surface-variant">
+                        Ubicación (tipo OFICINA)
+                      </span>
+                      <SearchableSelect
+                        value={editOfiForm.ubicacionId}
+                        onChange={(val) =>
+                          setEditOfiForm({ ...editOfiForm, ubicacionId: val })
+                        }
+                        options={ubicacionesOficinaOptions}
+                        placeholder="Ubicación (tipo OFICINA)"
+                        emptyMessage="Sin ubicaciones tipo OFICINA"
+                      />
+                    </div>
+                    <div className="space-y-1 text-xs">
+                      <span className="font-medium text-on-surface-variant">
+                        Dirección organizativa
+                      </span>
+                      <SearchableSelect
+                        value={editOfiForm.direccionId}
+                        onChange={(val) =>
+                          setEditOfiForm({ ...editOfiForm, direccionId: val })
+                        }
+                        options={direccionesOptions}
+                        placeholder="Dirección organizativa"
+                        emptyMessage="Sin direcciones coincidentes"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 md:col-span-2">
+                      <button
+                        type="submit"
+                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                      >
+                        Guardar cambios
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowEditOfiForm(false)}
+                        className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+              <div className="grid gap-4 lg:grid-cols-3">
+                <div className="space-y-3 lg:col-span-2">
+                  <h4 className="text-xs font-semibold text-on-surface">
+                    Responsables de oficina
+                  </h4>
+
+                  {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
+                    <form
+                      onSubmit={handleAgregarResponsable}
+                      className="grid gap-2 md:grid-cols-4"
+                    >
+                      <SearchableSelect
+                        value={respForm.empleadoId}
+                        onChange={(val) =>
+                          setRespForm({ ...respForm, empleadoId: val })
+                        }
+                        options={empleadosOptions}
+                        placeholder="Seleccionar empleado *"
+                        emptyMessage="Sin empleados coincidentes"
+                        required
+                      />
+                      <input
+                        placeholder="Cargo / rol"
+                        value={respForm.cargoResponsabilidad}
+                        onChange={(e) =>
+                          setRespForm({
+                            ...respForm,
+                            cargoResponsabilidad: e.target.value,
+                          })
+                        }
+                        className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                      />
+                      <input
+                        type="date"
+                        value={respForm.fechaDesde}
+                        onChange={(e) =>
+                          setRespForm({
+                            ...respForm,
+                            fechaDesde: e.target.value,
+                          })
+                        }
+                        aria-label="Fecha desde"
+                        className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                      >
+                        Asignar responsable
+                      </button>
+                    </form>
+                  )}
+
+                  <DataTable
+                    columns={[
+                      {
+                        key: "empleado",
+                        label: "Empleado",
+                        render: (r) => {
+                          const empId = r.empleadoId ?? getEntityId(r.empleado);
+                          if (!empId && !r.empleado) return "—";
+                          const emp =
+                            r.empleado || empleadoMap.get(String(empId));
+                          const label = emp
+                            ? [emp.apellido, emp.nombre]
+                                .filter(Boolean)
+                                .join(", ") || `Empleado #${empId}`
+                            : `Empleado #${empId}`;
+                          return empId ? (
+                            <Link
+                              to={`/organizacion/empleados/${empId}`}
+                              className="text-primary underline"
+                            >
+                              {label}
+                            </Link>
+                          ) : (
+                            label
+                          );
+                        },
+                      },
+                      {
+                        key: "cargo",
+                        label: "Cargo",
+                        render: (r) => r.cargoResponsabilidad || "—",
+                      },
+                      {
+                        key: "vigencia",
+                        label: "Vigencia",
+                        render: (r) =>
+                          r.fechaHasta
+                            ? formatDateValue(r.fechaHasta)
+                            : "Vigente",
+                      },
+                    ]}
+                    rows={responsabilidades.data}
+                    loading={responsabilidades.loading}
+                    renderActions={(r) => {
+                      if (
+                        r.fechaHasta ||
+                        !can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA))
+                      ) {
+                        return null;
+                      }
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleFinalizarResponsable(r)}
+                          className="rounded border border-error px-2 py-1 text-xs text-error whitespace-nowrap"
                         >
-                          {label}
-                        </Link>
-                      ) : (
-                        label
+                          Finalizar
+                        </button>
                       );
-                    },
-                  },
-                  {
-                    key: "cargo",
-                    label: "Cargo",
-                    render: (r) => r.cargoResponsabilidad || "—",
-                  },
-                  {
-                    key: "vigencia",
-                    label: "Vigencia",
-                    render: (r) =>
-                      r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
-                  },
-                ]}
-                rows={responsabilidades.data}
-                loading={responsabilidades.loading}
-              />
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <ResumenRelacionalCard
+                    title="Dependencias de la oficina"
+                    data={oficinas.dependencias}
+                  />
+                </div>
+              </div>
             </SectionCard>
           )}
         </div>
       )}
 
       {activeTab === "depositos" && (
-        <SectionCard
-          title="Depósitos de resguardo"
-          subtitle="Especializa una Ubicación de tipo DEPOSITO. Resguarda bienes disponibles o en tránsito, pero no es destinatario de asignaciones."
-        >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) && (
-            <form
-              onSubmit={handleCrearDeposito}
-              className="grid gap-2 md:grid-cols-4"
+        <div className="space-y-4">
+          {showDepForm && can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) && (
+            <SectionCard
+              title="Nuevo depósito"
+              subtitle="Especializa una Ubicación de tipo DEPOSITO dentro de este edificio"
+              focusKey="nuevo-deposito"
+              actions={
+                <button
+                  type="button"
+                  onClick={() => setShowDepForm(false)}
+                  className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+                >
+                  Cerrar
+                </button>
+              }
             >
-            <input
-              placeholder="Nombre del depósito *"
-              value={depForm.nombre}
-              onChange={(e) =>
-                setDepForm({ ...depForm, nombre: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <SearchableSelect
-              value={depForm.ubicacionId}
-              onChange={(val) =>
-                setDepForm({ ...depForm, ubicacionId: val })
-              }
-              options={ubicacionesDepositoOptions}
-              placeholder="Ubicación (tipo DEPOSITO) *"
-              emptyMessage="Sin ubicaciones tipo DEPOSITO"
-              required
-            />
-            <input
-              placeholder="Descripción"
-              value={depForm.descripcion}
-              onChange={(e) =>
-                setDepForm({ ...depForm, descripcion: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              Crear depósito
-            </button>
-          </form>
+              <form
+                onSubmit={async (e) => {
+                  await handleCrearDeposito(e);
+                  setShowDepForm(false);
+                }}
+                className="grid gap-2 md:grid-cols-4"
+              >
+                <input
+                  placeholder="Nombre del depósito *"
+                  value={depForm.nombre}
+                  onChange={(e) =>
+                    setDepForm({ ...depForm, nombre: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  required
+                />
+                <SearchableSelect
+                  value={depForm.ubicacionId}
+                  onChange={(val) =>
+                    setDepForm({ ...depForm, ubicacionId: val })
+                  }
+                  options={ubicacionesDepositoOptions}
+                  placeholder="Ubicación (tipo DEPOSITO) *"
+                  emptyMessage="Sin ubicaciones tipo DEPOSITO"
+                  required
+                />
+                <input
+                  placeholder="Descripción"
+                  value={depForm.descripcion}
+                  onChange={(e) =>
+                    setDepForm({ ...depForm, descripcion: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  Crear depósito
+                </button>
+              </form>
+            </SectionCard>
           )}
+
+          <SectionCard
+            title="Depósitos de resguardo"
+            subtitle="Especializa una Ubicación de tipo DEPOSITO. Resguarda bienes disponibles o en tránsito, pero no es destinatario de asignaciones."
+            actions={
+              can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) ? (
+                <button
+                  type="button"
+                  onClick={() => setShowDepForm((prev) => !prev)}
+                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                >
+                  {showDepForm ? "Cerrar formulario" : "+ Nuevo depósito"}
+                </button>
+              ) : null
+            }
+          >
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={depSearch}
+              onChange={(e) => {
+                setDepSearch(e.target.value);
+                setDepPage(1);
+              }}
+              placeholder="Buscar por nombre, ubicación o descripción..."
+              className="h-9 min-w-[220px] flex-1 rounded border border-outline bg-surface px-2.5 text-xs"
+            />
+            <select
+              value={depSort}
+              onChange={(e) => {
+                setDepSort(e.target.value);
+                setDepPage(1);
+              }}
+              aria-label="Ordenar depósitos"
+              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+            >
+              <option value="nombre_asc">Nombre (A–Z)</option>
+              <option value="nombre_desc">Nombre (Z–A)</option>
+              <option value="estado_asc">Activos primero</option>
+              <option value="estado_desc">Inactivos primero</option>
+            </select>
+          </div>
 
           <DataTable
             columns={[
@@ -604,96 +1169,235 @@ export function Component() {
               },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
-            rows={depositosEdificio}
+            rows={paginatedDepositos}
             loading={depositos.loading}
             renderActions={(r) => {
               const dId = getEntityId(r);
+              const isDeleted = Boolean(r.deletedAt || r.eliminado);
+              const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO));
+              const canDelete = can(
+                permiso(ACCIONES.ELIMINAR, RECURSOS.DEPOSITO),
+              );
+
+              const menuItems = [
+                canEdit &&
+                  (r.activo !== false
+                    ? {
+                        label: "Desactivar",
+                        danger: true,
+                        onClick: async () => {
+                          const ok = await confirmAction({
+                            title: "¿Desactivar depósito?",
+                            confirmText: "Sí, desactivar",
+                            icon: "warning",
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await depositos.desactivar(dId);
+                            showSuccess("Depósito desactivado");
+                          } catch (err) {
+                            showError(
+                              "Error al desactivar",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        },
+                      }
+                    : {
+                        label: "Activar",
+                        onClick: async () => {
+                          const ok = await confirmAction({
+                            title: "¿Activar depósito?",
+                            confirmText: "Sí, activar",
+                          });
+                          if (!ok) return;
+                          try {
+                            await depositos.activar(dId);
+                            showSuccess("Depósito activado");
+                          } catch (err) {
+                            showError(
+                              "Error al activar",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        },
+                      }),
+                canDelete &&
+                  (!isDeleted
+                    ? {
+                        label: "Eliminar",
+                        danger: true,
+                        onClick: async () => {
+                          const ok = await confirmAction({
+                            title: "¿Eliminar depósito?",
+                            text: "El depósito quedará marcado como eliminado.",
+                            confirmText: "Sí, eliminar",
+                            icon: "warning",
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await depositos.remove(dId);
+                            if (
+                              selectedDeposito &&
+                              String(getEntityId(selectedDeposito)) ===
+                                String(dId)
+                            ) {
+                              setSelectedDeposito(null);
+                            }
+                            showSuccess("Depósito eliminado");
+                          } catch (err) {
+                            showError(
+                              "Error al eliminar",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        },
+                      }
+                    : {
+                        label: "Restaurar",
+                        onClick: async () => {
+                          try {
+                            await depositos.restaurar(dId);
+                            showSuccess("Depósito restaurado");
+                          } catch (err) {
+                            showError(
+                              "Error al restaurar",
+                              extractErrorMessage(err),
+                            );
+                          }
+                        },
+                      }),
+              ].filter(Boolean);
+
               return (
-                <>
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
                   <button
                     type="button"
-                    onClick={() => depositos.fetchDependencias(dId).catch(() => {})}
-                    className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                    title="Ver stock y dependencias"
+                    onClick={() => {
+                      setSelectedDeposito(r);
+                      depositos.fetchDependencias(dId).catch(() => {});
+                    }}
+                    className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
                   >
-                    Ver stock / dependencias
+                    Ver stock
                   </button>
-                  {can(permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO)) && (
-                    <>
-                      {r.activo !== false ? (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await confirmAction({
-                              title: "¿Desactivar depósito?",
-                              confirmText: "Sí, desactivar",
-                              icon: "warning",
-                              danger: true,
-                            });
-                            if (!ok) return;
-                            try {
-                              await depositos.desactivar(dId);
-                              showSuccess("Depósito desactivado");
-                            } catch (err) {
-                              showError(
-                                "Error al desactivar",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          }}
-                          className="rounded border border-outline px-2 py-1 text-xs"
-                        >
-                          Desactivar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await confirmAction({
-                              title: "¿Activar depósito?",
-                              confirmText: "Sí, activar",
-                            });
-                            if (!ok) return;
-                            try {
-                              await depositos.activar(dId);
-                              showSuccess("Depósito activado");
-                            } catch (err) {
-                              showError(
-                                "Error al activar",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          }}
-                          className="rounded border border-outline px-2 py-1 text-xs"
-                        >
-                          Activar
-                        </button>
-                      )}
-                    </>
-                  )}
-                </>
+                  <RowActionMenu items={menuItems} />
+                </div>
               );
             }}
           />
+
+          <Pagination
+            pagination={{
+              total: filteredDepositos.length,
+              pages: depTotalPages,
+              current: safeDepPage,
+              limit: depLimit,
+            }}
+            onPageChange={setDepPage}
+            onLimitChange={(nextLimit) => {
+              setDepLimit(nextLimit);
+              setDepPage(1);
+            }}
+            loading={depositos.loading}
+          />
+
           {depositos.dependencias && (
-            <JsonPreview
-              label="Dependencias del depósito seleccionado"
+            <ResumenRelacionalCard
+              title={
+                selectedDeposito
+                  ? `Stock y dependencias: ${selectedDeposito.nombre}`
+                  : "Stock y dependencias del depósito"
+              }
               data={depositos.dependencias}
-              defaultOpen
             />
           )}
+        </SectionCard>
+        </div>
+      )}
+
+      {activeTab === "ubicaciones" && (
+        <SectionCard
+          title="Ubicaciones físicas del edificio"
+          subtitle="POST /edificio/:id/ubicaciones · Tipos admitidos: EDIFICIO, OFICINA, DEPOSITO"
+        >
+          {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
+            <form
+              onSubmit={handleCrearUbicacion}
+              className="grid gap-2 md:grid-cols-5"
+            >
+              <input
+                placeholder="Nombre de ubicación *"
+                value={ubiForm.nombre}
+                onChange={(e) =>
+                  setUbiForm({ ...ubiForm, nombre: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <select
+                value={ubiForm.tipo}
+                onChange={(e) =>
+                  setUbiForm({ ...ubiForm, tipo: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              >
+                {TIPOS_UBICACION.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+              <input
+                placeholder="Piso"
+                value={ubiForm.piso}
+                onChange={(e) =>
+                  setUbiForm({ ...ubiForm, piso: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <input
+                placeholder="Sector / ala"
+                value={ubiForm.sector}
+                onChange={(e) =>
+                  setUbiForm({ ...ubiForm, sector: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Crear ubicación
+              </button>
+            </form>
+          )}
+
+          <DataTable
+            columns={[
+              { key: "nombre", label: "Nombre" },
+              { key: "tipo", label: "Tipo" },
+              { key: "piso", label: "Piso", render: (r) => r.piso || "—" },
+              { key: "estado", label: "Estado", render: formatEstadoActivo },
+            ]}
+            rows={ubicacionesEdificio}
+            loading={ubicaciones.loading}
+          />
         </SectionCard>
       )}
 
       {activeTab === "estructura" && (
         <SectionCard title="Estructura edilicia y dependencias">
           <div className="grid gap-3 md:grid-cols-2">
-            <JsonPreview
-              label="Estructura (/estructura)"
+            <ResumenRelacionalCard
+              title="Estructura edilicia"
               data={edificio.estructura}
-              defaultOpen
             />
-            <JsonPreview
-              label="Dependencias (/dependencias)"
+            <ResumenRelacionalCard
+              title="Dependencias del edificio"
               data={edificio.dependencias}
             />
           </div>

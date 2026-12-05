@@ -17,6 +17,7 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmAction,
   showError,
@@ -36,7 +37,13 @@ export function Component() {
   const { can } = useAuth();
   const empleados = useEmpleado({
     autoFetch: true,
-    initialParams: { activo: true, page: 1, limit: 10 },
+    initialParams: {
+      activo: true,
+      page: 1,
+      limit: 10,
+      order: "apellido",
+      direction: "ASC",
+    },
   });
   const empleadosCatalogo = useEmpleado({
     autoFetch: true,
@@ -45,6 +52,7 @@ export function Component() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
+  const [filtroSuperiorId, setFiltroSuperiorId] = useState("");
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -268,6 +276,41 @@ export function Component() {
       )}
 
       <SectionCard title="Listado de empleados">
+        <TableToolbar
+          crud={empleados}
+          searchFields={["apellido", "nombre", "legajo", "dni"]}
+          searchPlaceholder="Buscar por apellido, nombre, legajo o DNI..."
+          sortOptions={[
+            { value: "apellido", label: "Apellido" },
+            { value: "nombre", label: "Nombre" },
+            { value: "legajo", label: "Legajo" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="apellido"
+          extraFilters={{
+            superiorId: filtroSuperiorId
+              ? Number(filtroSuperiorId) || filtroSuperiorId
+              : undefined,
+          }}
+          hasExtraFilters={Boolean(filtroSuperiorId)}
+          onResetExtraFilters={() => setFiltroSuperiorId("")}
+        >
+          <SearchableSelect
+            value={filtroSuperiorId}
+            onChange={(val) => {
+              setFiltroSuperiorId(val);
+              empleados
+                .setFilters({
+                  superiorId: val ? Number(val) || val : undefined,
+                })
+                .catch(() => {});
+            }}
+            options={superioresOptions}
+            placeholder="Filtrar por superior..."
+            emptyMessage="Sin superiores coincidentes"
+            className="w-56"
+          />
+        </TableToolbar>
         <DataTable
           columns={[
             {

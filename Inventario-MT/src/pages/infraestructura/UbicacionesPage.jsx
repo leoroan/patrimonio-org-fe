@@ -1,6 +1,11 @@
 // Gestión transversal de ubicaciones: filtro por tipo/edificio y especialización contextual.
 import { useMemo, useState } from "react";
-import { useEdificio, useUbicacion } from "@/hooks";
+import {
+  useCategoriaBien,
+  useDireccion,
+  useEdificio,
+  useUbicacion,
+} from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_UBICACION } from "@/domain";
@@ -17,8 +22,9 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
-import JsonPreview from "@/components/base/JsonPreview";
+import ResumenRelacionalCard from "@/components/base/ResumenRelacionalCard";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmAction,
   confirmDelete,
@@ -34,6 +40,14 @@ export function Component() {
     initialParams: { page: 1, limit: 10 },
   });
   const edificios = useEdificio({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const direcciones = useDireccion({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
+  const categoriasBien = useCategoriaBien({
     autoFetch: true,
     initialParams: { noPagination: true },
   });
@@ -59,9 +73,36 @@ export function Component() {
     [edificios.data],
   );
 
+  const direccionesOptions = useMemo(
+    () =>
+      direcciones.data.map((d) => {
+        const dId = getEntityId(d);
+        return {
+          value: String(dId),
+          label: d.nombre || `Dirección #${dId}`,
+          sublabel: d.codigo || `#${dId}`,
+        };
+      }),
+    [direcciones.data],
+  );
+
+  const categoriasOptions = useMemo(
+    () =>
+      categoriasBien.data.map((c) => {
+        const cId = getEntityId(c);
+        return {
+          value: String(cId),
+          label: c.nombre || `Categoría #${cId}`,
+          sublabel: c.codigo || `#${cId}`,
+        };
+      }),
+    [categoriasBien.data],
+  );
+
   const [showForm, setShowForm] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroEdificioId, setFiltroEdificioId] = useState("");
+  const [soloActivas, setSoloActivas] = useState(false);
   const [selectedUbicacion, setSelectedUbicacion] = useState(null);
 
   const [form, setForm] = useState({
@@ -78,13 +119,12 @@ export function Component() {
     categoriaBienId: "",
   });
 
-  function handleFiltrar(event) {
-    event.preventDefault();
+  function aplicarFiltros({ tipo = filtroTipo, edificioId = filtroEdificioId, activas = soloActivas } = {}) {
     ubicaciones
       .setFilters({
-        tipo: filtroTipo || undefined,
-        edificioId: filtroEdificioId || undefined,
-        activo: undefined,
+        tipo: tipo || undefined,
+        edificioId: edificioId ? Number(edificioId) || edificioId : undefined,
+        activo: activas ? true : undefined,
       })
       .catch(() => {});
   }
@@ -139,56 +179,6 @@ export function Component() {
 
       <ErrorMessage message={extractErrorMessage(ubicaciones.error)} />
       {ubicaciones.mutating && <LoadingSpinner label="Procesando ubicaciones..." />}
-
-      <SectionCard title="Filtros de consulta">
-        <form onSubmit={handleFiltrar} className="flex flex-wrap items-end gap-2">
-          <label className="space-y-1 text-xs">
-            <span>Tipo</span>
-            <select
-              value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Todos</option>
-              {TIPOS_UBICACION.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="space-y-1 text-xs">
-            <span>Edificio</span>
-            <SearchableSelect
-              value={filtroEdificioId}
-              onChange={(val) => setFiltroEdificioId(val)}
-              options={edificiosOptions}
-              placeholder="Todos"
-              emptyMessage="Sin edificios coincidentes"
-              className="w-48"
-            />
-          </div>
-          <button
-            type="submit"
-            className="h-9 rounded bg-primary px-3 text-xs font-semibold text-on-primary"
-          >
-            Aplicar filtro
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              ubicaciones.setFilters({ activo: true }).catch(() => {})
-            }
-            className={`h-9 rounded border px-3 text-xs ${
-              ubicaciones.params.activo === true
-                ? "border-primary bg-primary-container font-semibold text-primary"
-                : "border-outline bg-surface"
-            }`}
-          >
-            Ver solo activas
-          </button>
-        </form>
-      </SectionCard>
 
       {showForm && can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
         <SectionCard
@@ -277,6 +267,74 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={ubicaciones}
+          searchFields={["nombre", "piso"]}
+          searchPlaceholder="Buscar por nombre o piso..."
+          sortOptions={[
+            { value: "nombre", label: "Nombre" },
+            { value: "tipo", label: "Tipo" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="nombre"
+          extraFilters={{
+            tipo: filtroTipo || undefined,
+            edificioId: filtroEdificioId
+              ? Number(filtroEdificioId) || filtroEdificioId
+              : undefined,
+            activo: soloActivas ? true : undefined,
+          }}
+          hasExtraFilters={Boolean(filtroTipo || filtroEdificioId || soloActivas)}
+          onResetExtraFilters={() => {
+            setFiltroTipo("");
+            setFiltroEdificioId("");
+            setSoloActivas(false);
+          }}
+        >
+          <select
+            aria-label="Filtrar por tipo de ubicación"
+            value={filtroTipo}
+            onChange={(e) => {
+              const next = e.target.value;
+              setFiltroTipo(next);
+              aplicarFiltros({ tipo: next });
+            }}
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+          >
+            <option value="">Tipo: Todos</option>
+            {TIPOS_UBICACION.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <SearchableSelect
+            value={filtroEdificioId}
+            onChange={(val) => {
+              setFiltroEdificioId(val);
+              aplicarFiltros({ edificioId: val });
+            }}
+            options={edificiosOptions}
+            placeholder="Filtrar por edificio..."
+            emptyMessage="Sin edificios coincidentes"
+            className="w-52"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soloActivas;
+              setSoloActivas(next);
+              aplicarFiltros({ activas: next });
+            }}
+            className={`h-9 rounded border px-3 text-xs ${
+              soloActivas
+                ? "border-primary bg-primary-container font-semibold text-primary"
+                : "border-outline bg-surface"
+            }`}
+          >
+            Solo activas
+          </button>
+        </TableToolbar>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
@@ -396,7 +454,7 @@ export function Component() {
 
       {selectedUbicacion && (
         <SectionCard
-          title={`Operaciones contextuales: ${selectedUbicacion.nombre} (${selectedUbicacion.tipo})`}
+          title={`Detalle de ubicación: ${selectedUbicacion.nombre} (${selectedUbicacion.tipo})`}
           focusKey={selectedUbicacion.id ?? selectedUbicacion.nombre}
           actions={
             <button
@@ -409,157 +467,233 @@ export function Component() {
           }
         >
           <div className="grid gap-3 md:grid-cols-2">
-            {can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) && selectedUbicacion.tipo === "OFICINA" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  ubicaciones
-                    .crearOficina(selId, {
-                      nombre: childNombre.trim(),
-                      direccionId: Number(direccionId) || direccionId,
-                    })
-                    .then(() => {
+            {can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) &&
+              selectedUbicacion.tipo === "OFICINA" && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!direccionId) {
+                      showError(
+                        "Campo obligatorio",
+                        "Seleccioná una dirección para la oficina.",
+                      );
+                      return;
+                    }
+                    try {
+                      await ubicaciones.crearOficina(selId, {
+                        nombre: childNombre.trim(),
+                        direccionId: Number(direccionId) || direccionId,
+                      });
                       setChildNombre("");
                       setDireccionId("");
-                    })
-                    .catch(() => {});
-                }}
-                className="space-y-2 rounded border border-outline-variant p-3"
-              >
-                <p className="text-xs font-semibold">
-                  Especializar como Oficina (POST /ubicacion/:id/oficinas)
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    placeholder="Nombre de oficina *"
-                    value={childNombre}
-                    onChange={(e) => setChildNombre(e.target.value)}
-                    className="h-8 rounded border border-outline px-2 text-xs"
-                    required
-                  />
-                  <input
-                    placeholder="Dirección ID *"
-                    value={direccionId}
-                    onChange={(e) => setDireccionId(e.target.value)}
-                    className="h-8 w-28 rounded border border-outline px-2 text-xs"
-                    required
-                  />
-                  <button
-                    type="submit"
-                    className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
-                  >
-                    Crear oficina
-                  </button>
-                </div>
-              </form>
-            )}
+                      await Promise.all([
+                        ubicaciones.fetchEstructura(selId),
+                        ubicaciones.fetchDependencias(selId),
+                      ]);
+                      showSuccess("Oficina registrada en esta ubicación");
+                    } catch (err) {
+                      showError(
+                        "Error al crear oficina",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
+                  className="space-y-2 rounded border border-outline-variant p-3"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-on-surface">
+                      Registrar oficina en esta ubicación
+                    </p>
+                    <p className="text-[11px] text-on-surface-variant">
+                      Vincula una oficina funcional de una dirección dentro de
+                      este espacio físico.
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <input
+                      placeholder="Nombre de la oficina *"
+                      value={childNombre}
+                      onChange={(e) => setChildNombre(e.target.value)}
+                      className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <SearchableSelect
+                      value={direccionId}
+                      onChange={(val) => setDireccionId(val)}
+                      options={direccionesOptions}
+                      placeholder="Seleccionar dirección *"
+                      emptyMessage="Sin direcciones coincidentes"
+                      required
+                    />
+                    <div>
+                      <button
+                        type="submit"
+                        disabled={ubicaciones.mutating}
+                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                      >
+                        Crear oficina
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
 
-            {can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) && selectedUbicacion.tipo === "DEPOSITO" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  ubicaciones
-                    .crearDeposito(selId, { nombre: childNombre.trim() })
-                    .then(() => setChildNombre(""))
-                    .catch(() => {});
-                }}
-                className="space-y-2 rounded border border-outline-variant p-3"
-              >
-                <p className="text-xs font-semibold">
-                  Especializar como Depósito (POST /ubicacion/:id/depositos)
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    placeholder="Nombre del depósito *"
-                    value={childNombre}
-                    onChange={(e) => setChildNombre(e.target.value)}
-                    className="h-8 flex-1 rounded border border-outline px-2 text-xs"
-                    required
-                  />
-                  <button
-                    type="submit"
-                    className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
-                  >
-                    Crear depósito
-                  </button>
-                </div>
-              </form>
-            )}
+            {can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) &&
+              selectedUbicacion.tipo === "DEPOSITO" && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await ubicaciones.crearDeposito(selId, {
+                        nombre: childNombre.trim(),
+                      });
+                      setChildNombre("");
+                      await Promise.all([
+                        ubicaciones.fetchEstructura(selId),
+                        ubicaciones.fetchDependencias(selId),
+                      ]);
+                      showSuccess("Depósito registrado en esta ubicación");
+                    } catch (err) {
+                      showError(
+                        "Error al crear depósito",
+                        extractErrorMessage(err),
+                      );
+                    }
+                  }}
+                  className="space-y-2 rounded border border-outline-variant p-3"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-on-surface">
+                      Registrar depósito en esta ubicación
+                    </p>
+                    <p className="text-[11px] text-on-surface-variant">
+                      Habilita un depósito de resguardo o almacenamiento dentro
+                      de este espacio físico.
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      placeholder="Nombre del depósito *"
+                      value={childNombre}
+                      onChange={(e) => setChildNombre(e.target.value)}
+                      className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      disabled={ubicaciones.mutating}
+                      className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                    >
+                      Crear depósito
+                    </button>
+                  </div>
+                </form>
+              )}
 
             {can(permiso(ACCIONES.CREAR, RECURSOS.BIEN)) && (
               <form
-                onSubmit={(e) => {
-                e.preventDefault();
-                ubicaciones
-                  .crearBien(selId, {
-                    numeroPatrimonio: bienForm.numeroPatrimonio.trim(),
-                    descripcion: bienForm.descripcion.trim(),
-                    categoriaBienId:
-                      Number(bienForm.categoriaBienId) ||
-                      bienForm.categoriaBienId,
-                  })
-                  .then(() =>
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!bienForm.categoriaBienId) {
+                    showError(
+                      "Campo obligatorio",
+                      "Seleccioná una categoría para el bien.",
+                    );
+                    return;
+                  }
+                  try {
+                    await ubicaciones.crearBien(selId, {
+                      numeroPatrimonio: bienForm.numeroPatrimonio.trim(),
+                      descripcion: bienForm.descripcion.trim(),
+                      categoriaBienId:
+                        Number(bienForm.categoriaBienId) ||
+                        bienForm.categoriaBienId,
+                    });
                     setBienForm({
                       numeroPatrimonio: "",
                       descripcion: "",
                       categoriaBienId: "",
-                    }),
-                  )
-                  .catch(() => {});
-              }}
-              className="space-y-2 rounded border border-outline-variant p-3"
-            >
-              <p className="text-xs font-semibold">
-                Radicar nuevo bien en esta ubicación (POST /ubicacion/:id/bienes)
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  placeholder="N.º patrimonio *"
-                  value={bienForm.numeroPatrimonio}
-                  onChange={(e) =>
-                    setBienForm({
-                      ...bienForm,
-                      numeroPatrimonio: e.target.value,
-                    })
+                    });
+                    await Promise.all([
+                      ubicaciones.fetchEstructura(selId),
+                      ubicaciones.fetchDependencias(selId),
+                    ]);
+                    showSuccess("Bien registrado en esta ubicación");
+                  } catch (err) {
+                    showError(
+                      "Error al registrar bien",
+                      extractErrorMessage(err),
+                    );
                   }
-                  className="h-8 w-32 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <input
-                  placeholder="Descripción *"
-                  value={bienForm.descripcion}
-                  onChange={(e) =>
-                    setBienForm({ ...bienForm, descripcion: e.target.value })
-                  }
-                  className="h-8 flex-1 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <input
-                  placeholder="Categoría ID *"
-                  value={bienForm.categoriaBienId}
-                  onChange={(e) =>
-                    setBienForm({
-                      ...bienForm,
-                      categoriaBienId: e.target.value,
-                    })
-                  }
-                  className="h-8 w-28 rounded border border-outline px-2 text-xs"
-                  required
-                />
-                <button
-                  type="submit"
-                  className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
-                >
-                  Alta de bien
-                </button>
-              </div>
-            </form>
+                }}
+                className="space-y-2 rounded border border-outline-variant p-3"
+              >
+                <div>
+                  <p className="text-xs font-semibold text-on-surface">
+                    Registrar nuevo bien en esta ubicación
+                  </p>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Da de alta un bien patrimonial asignado directamente a este
+                    espacio físico.
+                  </p>
+                </div>
+                <div className="grid gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      placeholder="N.º patrimonio *"
+                      value={bienForm.numeroPatrimonio}
+                      onChange={(e) =>
+                        setBienForm({
+                          ...bienForm,
+                          numeroPatrimonio: e.target.value,
+                        })
+                      }
+                      className="h-9 w-36 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                    <input
+                      placeholder="Descripción *"
+                      value={bienForm.descripcion}
+                      onChange={(e) =>
+                        setBienForm({ ...bienForm, descripcion: e.target.value })
+                      }
+                      className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                      required
+                    />
+                  </div>
+                  <SearchableSelect
+                    value={bienForm.categoriaBienId}
+                    onChange={(val) =>
+                      setBienForm({ ...bienForm, categoriaBienId: val })
+                    }
+                    options={categoriasOptions}
+                    placeholder="Seleccionar categoría de bien *"
+                    emptyMessage="Sin categorías coincidentes"
+                    required
+                  />
+                  <div>
+                    <button
+                      type="submit"
+                      disabled={ubicaciones.mutating}
+                      className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                    >
+                      Alta de bien
+                    </button>
+                  </div>
+                </div>
+              </form>
             )}
           </div>
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">
-            <JsonPreview label="Estructura" data={ubicaciones.estructura} />
-            <JsonPreview label="Dependencias" data={ubicaciones.dependencias} />
+            <ResumenRelacionalCard
+              title="Estructura de ubicación"
+              data={ubicaciones.estructura}
+            />
+            <ResumenRelacionalCard
+              title="Dependencias de ubicación"
+              data={ubicaciones.dependencias}
+            />
           </div>
         </SectionCard>
       )}

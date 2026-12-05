@@ -16,6 +16,7 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmAction,
   confirmDelete,
@@ -270,6 +271,16 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={marcas}
+          searchFields={["nombre"]}
+          searchPlaceholder="Buscar por nombre..."
+          sortOptions={[
+            { value: "nombre", label: "Nombre" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="nombre"
+        />
         <DataTable
           actionsWidthClass="w-44"
           columns={[

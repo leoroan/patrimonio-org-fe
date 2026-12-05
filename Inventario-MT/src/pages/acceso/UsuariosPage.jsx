@@ -31,6 +31,7 @@ import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import RowActionMenu from "@/components/base/RowActionMenu";
+import TableToolbar from "@/components/base/TableToolbar";
 
 const INITIAL_USER_FORM = {
   username: "",
@@ -51,7 +52,7 @@ export function Component() {
   const { can } = useAuth();
   const usuarios = useUsuario({
     autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
+    initialParams: { page: 1, limit: 10, order: "username", direction: "ASC" },
   });
   const empleados = useEmpleado({
     autoFetch: true,
@@ -86,10 +87,7 @@ export function Component() {
     password: "",
   });
   const [mensajeOperacion, setMensajeOperacion] = useState("");
-  const [searchUsuario, setSearchUsuario] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("todos");
-  const [sortBy, setSortBy] = useState("username");
-  const [sortDir, setSortDir] = useState("asc");
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -233,51 +231,6 @@ export function Component() {
       );
     }
   }
-
-  const usuariosFiltradosYOrdenados = useMemo(() => {
-    const q = searchUsuario.trim().toLowerCase();
-
-    const getEmpleadoNombre = (u) => {
-      const empId = u.empleadoId ?? getEntityId(u.empleado);
-      const emp = u.empleado || (empId ? empleadoMap.get(String(empId)) : null);
-      if (!emp) return "";
-      return [emp.apellido, emp.nombre].filter(Boolean).join(", ");
-    };
-
-    const filtered = usuarios.data.filter((u) => {
-      const isActivo = u.activo !== false && !u.deletedAt && !u.eliminado;
-      if (estadoFiltro === "activos" && !isActivo) return false;
-      if (estadoFiltro === "inactivos" && isActivo) return false;
-
-      if (!q) return true;
-      const empLabel = getEmpleadoNombre(u).toLowerCase();
-      return (
-        String(u.username || "").toLowerCase().includes(q) ||
-        String(u.email || "").toLowerCase().includes(q) ||
-        empLabel.includes(q)
-      );
-    });
-
-    const dir = sortDir === "asc" ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      let valA = "";
-      let valB = "";
-      if (sortBy === "username") {
-        valA = String(a.username || "").toLowerCase();
-        valB = String(b.username || "").toLowerCase();
-      } else if (sortBy === "email") {
-        valA = String(a.email || "").toLowerCase();
-        valB = String(b.email || "").toLowerCase();
-      } else if (sortBy === "empleado") {
-        valA = getEmpleadoNombre(a).toLowerCase();
-        valB = getEmpleadoNombre(b).toLowerCase();
-      } else if (sortBy === "estado") {
-        valA = formatEstadoActivo(a).toLowerCase();
-        valB = formatEstadoActivo(b).toLowerCase();
-      }
-      return valA.localeCompare(valB, "es") * dir;
-    });
-  }, [usuarios.data, empleadoMap, searchUsuario, estadoFiltro, sortBy, sortDir]);
 
   const selUserId = getEntityId(selectedUser);
   const rolesDeUsuario = usuarioRoles.data.filter(
@@ -549,68 +502,51 @@ export function Component() {
           ) : null
         }
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={searchUsuario}
-              onChange={(e) => setSearchUsuario(e.target.value)}
-              placeholder="Buscar por usuario, correo o empleado..."
-              className="h-9 w-64 rounded border border-outline bg-surface px-2.5 text-xs"
-            />
-            <select
-              aria-label="Filtrar por estado"
-              value={estadoFiltro}
-              onChange={(e) => setEstadoFiltro(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="todos">Estado: Todos</option>
-              <option value="activos">Activos</option>
-              <option value="inactivos">Inactivos / eliminados</option>
-            </select>
-            {(searchUsuario || estadoFiltro !== "todos") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchUsuario("");
-                  setEstadoFiltro("todos");
-                }}
-                className="h-9 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface-variant hover:bg-surface-container"
-              >
-                Limpiar filtros
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-on-surface-variant">Ordenar por:</span>
-            <select
-              aria-label="Ordenar usuarios por"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="username">Usuario</option>
-              <option value="email">Correo</option>
-              <option value="empleado">Empleado</option>
-              <option value="estado">Estado</option>
-            </select>
-            <button
-              type="button"
-              onClick={() =>
-                setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
-              }
-              title={
-                sortDir === "asc" ? "Orden ascendente" : "Orden descendente"
-              }
-              className="h-9 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface hover:bg-surface-container"
-            >
-              <i
-                className={`bi ${sortDir === "asc" ? "bi-sort-alpha-down" : "bi-sort-alpha-up"}`}
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-        </div>
+        <TableToolbar
+          crud={usuarios}
+          searchFields={["username", "email"]}
+          searchPlaceholder="Buscar por usuario o correo..."
+          sortOptions={[
+            { value: "username", label: "Usuario" },
+            { value: "email", label: "Correo" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="username"
+          extraFilters={{
+            activo:
+              estadoFiltro === "activos"
+                ? true
+                : estadoFiltro === "inactivos"
+                  ? false
+                  : undefined,
+          }}
+          hasExtraFilters={estadoFiltro !== "todos"}
+          onResetExtraFilters={() => setEstadoFiltro("todos")}
+        >
+          <select
+            aria-label="Filtrar por estado"
+            value={estadoFiltro}
+            onChange={(e) => {
+              const next = e.target.value;
+              setEstadoFiltro(next);
+              usuarios
+                .setFilters({
+                  activo:
+                    next === "activos"
+                      ? true
+                      : next === "inactivos"
+                        ? false
+                        : undefined,
+                })
+                .catch(() => {});
+            }}
+            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+          >
+            <option value="todos">Estado: Todos</option>
+            <option value="activos">Activos</option>
+            <option value="inactivos">Inactivos</option>
+          </select>
+        </TableToolbar>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
@@ -645,7 +581,7 @@ export function Component() {
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
-          rows={usuariosFiltradosYOrdenados}
+          rows={usuarios.data}
           loading={usuarios.loading}
           renderActions={(r) => {
             const uId = getEntityId(r);

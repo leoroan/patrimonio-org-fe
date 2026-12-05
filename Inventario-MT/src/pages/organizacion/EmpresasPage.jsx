@@ -18,6 +18,7 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import RowActionMenu from "@/components/base/RowActionMenu";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmAction,
   confirmDelete,
@@ -258,6 +259,16 @@ export function Component() {
       )}
 
       <SectionCard title="Listado de empresas">
+        <TableToolbar
+          crud={empresa}
+          searchFields={["nombre", "cuit", "razonSocial"]}
+          searchPlaceholder="Buscar por nombre, razón social o CUIT..."
+          sortOptions={[
+            { value: "nombre", label: "Nombre" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="nombre"
+        />
         <DataTable
           columns={columns}
           rows={empresa.data}

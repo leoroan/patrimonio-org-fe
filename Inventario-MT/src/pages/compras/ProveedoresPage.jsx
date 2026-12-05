@@ -15,6 +15,7 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   confirmAction,
   confirmDelete,
@@ -334,6 +335,17 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={proveedores}
+          searchFields={["razonSocial", "nombreFantasia", "cuit", "email"]}
+          searchPlaceholder="Buscar por razón social, fantasía, CUIT o email..."
+          sortOptions={[
+            { value: "razonSocial", label: "Razón social" },
+            { value: "cuit", label: "CUIT" },
+            { value: "activo", label: "Estado" },
+          ]}
+          defaultOrder="razonSocial"
+        />
         <DataTable
           columns={[
             { key: "razonSocial", label: "Razón social" },
