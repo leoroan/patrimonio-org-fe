@@ -190,7 +190,9 @@ export function Component() {
             categorias.error,
         )}
       />
-      {empresa.loading && <LoadingSpinner label="Cargando datos de empresa..." />}
+      {empresa.loading && (
+        <LoadingSpinner label="Cargando datos de empresa..." />
+      )}
 
       {registro && (
         <SectionCard title="Datos institucionales">
@@ -207,7 +209,9 @@ export function Component() {
             </div>
             <div>
               <dt className="text-on-surface-variant">CUIT</dt>
-              <dd className="font-medium tabular-nums">{registro.cuit || "—"}</dd>
+              <dd className="font-medium tabular-nums">
+                {registro.cuit || "—"}
+              </dd>
             </div>
             <div>
               <dt className="text-on-surface-variant">Estado</dt>
@@ -233,27 +237,34 @@ export function Component() {
           }
         >
           {can(permiso(ACCIONES.CREAR, RECURSOS.DIRECCION)) && (
-            <form onSubmit={handleCrearDireccion} className="flex flex-wrap gap-2">
-            <input
-              placeholder="Nombre de la dirección *"
-              value={dirForm.nombre}
-              onChange={(e) => setDirForm({ ...dirForm, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-sm"
-              required
-            />
-            <input
-              placeholder="Código"
-              value={dirForm.codigo}
-              onChange={(e) => setDirForm({ ...dirForm, codigo: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            <form
+              onSubmit={handleCrearDireccion}
+              className="flex flex-wrap gap-2"
             >
-              Agregar dirección
-            </button>
-          </form>
+              <input
+                placeholder="Nombre de la dirección *"
+                value={dirForm.nombre}
+                onChange={(e) =>
+                  setDirForm({ ...dirForm, nombre: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-sm"
+                required
+              />
+              <input
+                placeholder="Código"
+                value={dirForm.codigo}
+                onChange={(e) =>
+                  setDirForm({ ...dirForm, codigo: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Agregar dirección
+              </button>
+            </form>
           )}
           <DataTable
             columns={[
@@ -294,29 +305,34 @@ export function Component() {
           subtitle="Creación anidada mediante POST /empresa/:id/edificios"
         >
           {can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO)) && (
-            <form onSubmit={handleCrearEdificio} className="flex flex-wrap gap-2">
-            <input
-              placeholder="Nombre del edificio *"
-              value={ediForm.nombre}
-              onChange={(e) => setEdiForm({ ...ediForm, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-sm"
-              required
-            />
-            <input
-              placeholder="Domicilio"
-              value={ediForm.direccionPostal}
-              onChange={(e) =>
-                setEdiForm({ ...ediForm, direccionPostal: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            <form
+              onSubmit={handleCrearEdificio}
+              className="flex flex-wrap gap-2"
             >
-              Agregar edificio
-            </button>
-          </form>
+              <input
+                placeholder="Nombre del edificio *"
+                value={ediForm.nombre}
+                onChange={(e) =>
+                  setEdiForm({ ...ediForm, nombre: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-sm"
+                required
+              />
+              <input
+                placeholder="Domicilio"
+                value={ediForm.direccionPostal}
+                onChange={(e) =>
+                  setEdiForm({ ...ediForm, direccionPostal: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Agregar edificio
+              </button>
+            </form>
           )}
           <DataTable
             columns={[
@@ -335,7 +351,7 @@ export function Component() {
                 to={`/infraestructura/edificios/${getEntityId(r)}`}
                 className="rounded border border-primary px-2 py-1 text-xs text-primary"
               >
-                Abrir edificio
+                Ver detalle
               </Link>
             )}
           />
@@ -362,29 +378,34 @@ export function Component() {
           }
         >
           {can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN)) && (
-            <form onSubmit={handleCrearCategoria} className="flex flex-wrap gap-2">
-            <input
-              placeholder="Nombre de categoría *"
-              value={catForm.nombre}
-              onChange={(e) => setCatForm({ ...catForm, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-sm"
-              required
-            />
-            <input
-              placeholder="Descripción"
-              value={catForm.descripcion}
-              onChange={(e) =>
-                setCatForm({ ...catForm, descripcion: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            <form
+              onSubmit={handleCrearCategoria}
+              className="flex flex-wrap gap-2"
             >
-              Agregar categoría
-            </button>
-          </form>
+              <input
+                placeholder="Nombre de categoría *"
+                value={catForm.nombre}
+                onChange={(e) =>
+                  setCatForm({ ...catForm, nombre: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-sm"
+                required
+              />
+              <input
+                placeholder="Descripción"
+                value={catForm.descripcion}
+                onChange={(e) =>
+                  setCatForm({ ...catForm, descripcion: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              >
+                Agregar categoría
+              </button>
+            </form>
           )}
           <DataTable
             columns={[
@@ -393,7 +414,8 @@ export function Component() {
                 key: "nivel",
                 label: "Categoría padre",
                 render: (r) => {
-                  if (!r.categoriaPadreId && !r.categoriaPadre) return "General";
+                  if (!r.categoriaPadreId && !r.categoriaPadre)
+                    return "General";
                   const padre =
                     r.categoriaPadre ||
                     categoriaMap.get(String(r.categoriaPadreId ?? ""));
