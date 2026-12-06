@@ -42,14 +42,12 @@ export const TIPOS_OPERACION_PATRIMONIAL_LABELS = Object.freeze({
 });
 
 export const TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES = Object.freeze({
-  ALTA: "border border-primary/30 bg-primary-container text-primary",
-  ASIGNACION: "border border-secondary/30 bg-secondary/10 text-secondary",
-  DEVOLUCION: "border border-tertiary/30 bg-tertiary/10 text-tertiary",
-  TRASLADO:
-    "border border-outline bg-surface-container text-on-surface-variant",
-  CAMBIO_ESTADO:
-    "border border-outline bg-surface-container-high text-on-surface",
-  BAJA: "border border-error/30 bg-error/10 text-error",
+  ALTA: "border border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  ASIGNACION: "border border-sky-600/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  DEVOLUCION: "border border-indigo-600/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-400",
+  TRASLADO: "border border-teal-600/30 bg-teal-500/10 text-teal-700 dark:text-teal-400",
+  CAMBIO_ESTADO: "border border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
+  BAJA: "border border-error/30 bg-error-container text-error",
 });
 
 export const ESTADOS_REPARACION = Object.freeze([

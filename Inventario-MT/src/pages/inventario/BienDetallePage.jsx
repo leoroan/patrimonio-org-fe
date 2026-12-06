@@ -575,7 +575,7 @@ export function Component() {
           ? `${emp.apellido}, ${emp.nombre}`
           : `Empleado #${active.empleadoId}`,
         tipo: "Empleado",
-        to: `/organizacion/empleados`,
+        to: `/organizacion/empleados/${active.empleadoId}`,
       };
     }
     if (active.oficinaId) {
@@ -583,7 +583,7 @@ export function Component() {
       return {
         label: ofi?.nombre || `Oficina #${active.oficinaId}`,
         tipo: "Oficina",
-        to: `/organizacion/oficinas`,
+        to: null,
       };
     }
     if (active.direccionId) {
@@ -1215,12 +1215,18 @@ export function Component() {
                   </dt>
                   <dd className="font-medium">
                     {asignacionVigente ? (
-                      <Link
-                        to={asignacionVigente.to}
-                        className="text-primary hover:underline"
-                      >
-                        {asignacionVigente.tipo}: {asignacionVigente.label}
-                      </Link>
+                      asignacionVigente.to ? (
+                        <Link
+                          to={asignacionVigente.to}
+                          className="text-primary hover:underline"
+                        >
+                          {asignacionVigente.tipo}: {asignacionVigente.label}
+                        </Link>
+                      ) : (
+                        <span>
+                          {asignacionVigente.tipo}: {asignacionVigente.label}
+                        </span>
+                      )
                     ) : (
                       "Sin asignación vigente"
                     )}
@@ -2669,7 +2675,7 @@ export function Component() {
                     "border border-outline bg-surface-container text-on-surface-variant";
                   return (
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                      className={`inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
                     >
                       {label}
                     </span>

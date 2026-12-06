@@ -17,6 +17,7 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
+import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
@@ -431,6 +432,7 @@ export function Component() {
         }
       >
         <DataTable
+          actionsWidthClass="w-40"
           columns={[
             {
               key: "numero",
@@ -489,48 +491,41 @@ export function Component() {
           renderActions={(r) => {
             const rId = getEntityId(r);
             const esPendiente = (r.estado || "PENDIENTE") === "PENDIENTE";
+            const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO));
+            const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_INSUMO));
+            const menuItems = [
+              esPendiente &&
+                canEdit && {
+                  label: "Editar",
+                  onClick: () => handleEditar(r),
+                },
+              esPendiente &&
+                canEdit && {
+                  label: "Confirmar",
+                  onClick: () => handleConfirmar(rId),
+                },
+              esPendiente &&
+                canEdit && {
+                  label: "Anular",
+                  danger: true,
+                  onClick: () => handleAnular(rId),
+                },
+              esPendiente &&
+                canDelete && {
+                  label: "Eliminar",
+                  danger: true,
+                  onClick: () => handleEliminar(rId),
+                },
+            ];
             return (
               <>
                 <Link
                   to={`/insumos/remitos/${rId}`}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                  className="whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
                 >
                   Ver detalle
                 </Link>
-                {esPendiente && can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO)) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleEditar(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleConfirmar(rId)}
-                      className="rounded bg-primary px-2 py-1 text-xs font-medium text-on-primary"
-                    >
-                      Confirmar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAnular(rId)}
-                      className="rounded border border-error px-2 py-1 text-xs text-error"
-                    >
-                      Anular
-                    </button>
-                  </>
-                )}
-                {esPendiente && can(permiso(ACCIONES.BORRAR, RECURSOS.REMITO_INSUMO)) && (
-                  <button
-                    type="button"
-                    onClick={() => handleEliminar(rId)}
-                    className="rounded border border-error px-2 py-1 text-xs text-error"
-                  >
-                    Eliminar
-                  </button>
-                )}
+                <RowActionMenu items={menuItems} />
               </>
             );
           }}

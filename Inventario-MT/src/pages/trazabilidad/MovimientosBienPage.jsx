@@ -399,7 +399,7 @@ export function Component() {
                   "border border-outline bg-surface-container text-on-surface-variant";
                 return (
                   <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                    className={`inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
                   >
                     {label}
                   </span>
@@ -479,29 +479,6 @@ export function Component() {
                 if (nueName) return nueName;
                 if (antName) return `${antName} → —`;
                 return "—";
-              },
-            },
-            {
-              key: "remitoId",
-              label: "Remito",
-              render: (r) => {
-                const remitoId =
-                  r.remitoId ?? r.remito_id ?? getEntityId(r.remito);
-                if (!remitoId) return "—";
-                const remObj = r.remito || remitoMap.get(String(remitoId));
-                const label =
-                  remObj?.numero ||
-                  remObj?.codigo ||
-                  remObj?.tipo ||
-                  "Ver remito";
-                return (
-                  <Link
-                    to={`/trazabilidad/remitos/${remitoId}`}
-                    className="text-primary underline"
-                  >
-                    {label}
-                  </Link>
-                );
               },
             },
             {
