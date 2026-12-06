@@ -153,6 +153,8 @@ export function Component() {
     apellido: "",
     dni: "",
     legajo: "",
+    cargo: "",
+    telefono: "",
     email: "",
     superiorId: "",
   });
@@ -232,9 +234,7 @@ export function Component() {
   );
 
   const [adsFormOpen, setAdsFormOpen] = useState(false);
-  const tieneAdscripcionVigente = adscripciones.data.some(
-    (a) => !a.fechaHasta,
-  );
+  const tieneAdscripcionVigente = adscripciones.data.some((a) => !a.fechaHasta);
   const mostrarAdsForm =
     adsFormOpen || (!adscripciones.loading && !tieneAdscripcionVigente);
 
@@ -320,7 +320,10 @@ export function Component() {
       showSuccess("Autorización desactivada");
       await fetchAutorizaciones({ empleadoId: id });
     } catch (err) {
-      showError("Error al desactivar la autorización", extractErrorMessage(err));
+      showError(
+        "Error al desactivar la autorización",
+        extractErrorMessage(err),
+      );
     }
   }
 
@@ -390,7 +393,7 @@ export function Component() {
   const tabs = [
     {
       key: "adscripciones",
-      label: "Adscripciones organizacionales",
+      label: "Asignaciones de puesto o área",
       count: adscripciones.data.length,
     },
     {
@@ -420,6 +423,8 @@ export function Component() {
       apellido: reg.apellido ?? "",
       dni: reg.dni ?? reg.documento ?? "",
       legajo: reg.legajo ?? "",
+      cargo: reg.cargo ?? "",
+      telefono: reg.telefono ?? "",
       email: reg.email ?? "",
       superiorId: String(reg.superiorId ?? ""),
     });
@@ -460,6 +465,10 @@ export function Component() {
       apellido: editForm.apellido.trim(),
       dni: editForm.dni.trim(),
       ...(editForm.legajo.trim() ? { legajo: editForm.legajo.trim() } : {}),
+      ...(editForm.cargo.trim() ? { cargo: editForm.cargo.trim() } : {}),
+      ...(editForm.telefono.trim()
+        ? { telefono: editForm.telefono.trim() }
+        : {}),
       ...(editForm.email.trim() ? { email: editForm.email.trim() } : {}),
       superiorId: editForm.superiorId
         ? Number(editForm.superiorId) || editForm.superiorId
@@ -682,6 +691,27 @@ export function Component() {
                 />
               </label>
               <label className="space-y-1 text-xs">
+                <span>Cargo</span>
+                <input
+                  value={editForm.cargo}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, cargo: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span>Teléfono</span>
+                <input
+                  type="tel"
+                  value={editForm.telefono}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, telefono: e.target.value })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
                 <span>Correo electrónico</span>
                 <input
                   type="email"
@@ -728,40 +758,74 @@ export function Component() {
 
       {reg && (
         <SectionCard title="Ficha del empleado">
-          <div className="grid items-center gap-4 lg:grid-cols-[auto_1fr_auto]">
-            <div className="flex items-center gap-3">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-semibold text-primary">
-                {`${(reg.nombre || "")[0] || ""}${(reg.apellido || "")[0] || ""}`.toUpperCase() ||
-                  "?"}
-              </span>
-              <div>
-                <p className="text-lg font-semibold leading-tight">
-                  {[reg.apellido, reg.nombre].filter(Boolean).join(", ") || "—"}
-                </p>
-                {reg.email && (
-                  <p className="text-xs text-on-surface-variant">{reg.email}</p>
-                )}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded bg-primary/10 text-lg font-semibold text-primary">
+                  {`${(reg.nombre || "")[0] || ""}${(reg.apellido || "")[0] || ""}`.toUpperCase() ||
+                    "?"}
+                </span>
+                <div>
+                  <p className="text-lg font-semibold leading-tight">
+                    {[reg.apellido, reg.nombre].filter(Boolean).join(", ") ||
+                      "—"}
+                  </p>
+                  {reg.email && (
+                    <p className="text-xs text-on-surface-variant">
+                      {reg.email}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div
+                className={`inline-flex items-center gap-2 rounded border px-3 py-1.5 text-xs font-semibold ${
+                  estaEliminado
+                    ? "border-error/40 bg-error-container text-error"
+                    : estaActivo
+                      ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-outline bg-surface-container text-on-surface-variant"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-sm ${
+                    estaEliminado
+                      ? "bg-error"
+                      : estaActivo
+                        ? "bg-emerald-500"
+                        : "bg-on-surface-variant"
+                  }`}
+                />
+                <span>Estado: {formatEstadoActivo(reg)}</span>
               </div>
             </div>
-            <div className="grid gap-3 text-xs sm:grid-cols-3">
+
+            <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
               {[
                 ["Legajo", reg.legajo || "—"],
-                ["Documento", reg.documento || reg.dni || "—"],
-                [
-                  "Superior",
-                  superiorReg ? (
-                    <Link
-                      to={`/organizacion/empleados/${reg.superiorId}`}
-                      className="text-primary underline"
-                    >
-                      {[superiorReg.apellido, superiorReg.nombre]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </Link>
-                  ) : (
-                    "—"
-                  ),
-                ],
+                ["DNI", reg.dni || reg.documento || "—"],
+                ["Cargo", reg.cargo || "—"],
+                ["Teléfono", reg.telefono || "—"],
+                ...(reg.superiorId
+                  ? [
+                      [
+                        "Superior",
+                        superiorReg ? (
+                          <Link
+                            to={`/organizacion/empleados/${reg.superiorId}`}
+                            className="text-primary underline"
+                          >
+                            {[superiorReg.apellido, superiorReg.nombre]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </Link>
+                        ) : (
+                          `Empleado #${reg.superiorId}`
+                        ),
+                      ],
+                    ]
+                  : []),
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -772,9 +836,19 @@ export function Component() {
                 </div>
               ))}
             </div>
-            <span className="justify-self-start rounded-full border border-outline-variant px-3 py-1 text-xs font-medium lg:justify-self-end">
-              {formatEstadoActivo(reg)}
-            </span>
+
+            {reg.updatedAt && (
+              <p className="flex items-center gap-1.5 border-t border-outline-variant pt-3 text-xs text-on-surface-variant">
+                <span
+                  aria-hidden="true"
+                  className="bi bi-clock-history shrink-0"
+                />
+                Última actualización del perfil:{" "}
+                <span className="font-medium text-on-surface">
+                  {formatDateValue(reg.updatedAt)}
+                </span>
+              </p>
+            )}
           </div>
         </SectionCard>
       )}
@@ -783,8 +857,8 @@ export function Component() {
 
       {activeTab === "adscripciones" && (
         <SectionCard
-          title="Adscripciones organizacionales"
-          subtitle="Regla de dominio: cada empleado mantiene como máximo una adscripción vigente sin fechaHasta."
+          title="Asignaciones de puesto o área"
+          subtitle="Cada empleado mantiene como máximo una adscripción/asignacion vigente."
           actions={
             tieneAdscripcionVigente &&
             can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) ? (
@@ -800,79 +874,85 @@ export function Component() {
         >
           {mostrarAdsForm &&
             can(permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO)) && (
-            <form
-              onSubmit={handleCrearAdscripcion}
-              className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
-            >
-              <label className="space-y-1 lg:col-span-2">
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  Dirección *
-                </span>
-                <SearchableSelect
-                  value={adsForm.direccionId}
-                  onChange={(val) =>
-                    setAdsForm({ ...adsForm, direccionId: val, oficinaId: "" })
-                  }
-                  options={direccionesOptions}
-                  placeholder="Seleccionar dirección"
-                  emptyMessage="Sin direcciones coincidentes"
-                  required
-                />
-              </label>
-              <label className="space-y-1 lg:col-span-2">
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  Oficina
-                </span>
-                <SearchableSelect
-                  value={adsForm.oficinaId}
-                  onChange={(val) => setAdsForm({ ...adsForm, oficinaId: val })}
-                  options={oficinasAdscripcionOptions}
-                  disabled={!adsForm.direccionId}
-                  placeholder={
-                    adsForm.direccionId
-                      ? "Seleccionar oficina (opcional)"
-                      : "Elegí una dirección primero"
-                  }
-                  emptyMessage="Sin oficinas en esta dirección"
-                />
-              </label>
-              <label className="space-y-1 lg:col-span-2">
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  Función / rol operativo
-                </span>
-                <input
-                  placeholder="Ej.: Jefe de área"
-                  value={adsForm.funcion}
-                  onChange={(e) =>
-                    setAdsForm({ ...adsForm, funcion: e.target.value })
-                  }
-                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  Fecha desde
-                </span>
-                <input
-                  type="date"
-                  lang="es-AR"
-                  value={adsForm.fechaDesde}
-                  onChange={(e) =>
-                    setAdsForm({ ...adsForm, fechaDesde: e.target.value })
-                  }
-                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-                />
-              </label>
-              <div className="flex items-end md:col-span-2 lg:col-span-1">
-                <button
-                  type="submit"
-                  className="h-9 w-full rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover"
-                >
-                  Registrar adscripción
-                </button>
-              </div>
-            </form>
-          )}
+              <form
+                onSubmit={handleCrearAdscripcion}
+                className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
+              >
+                <label className="space-y-1 lg:col-span-2">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Dirección *
+                  </span>
+                  <SearchableSelect
+                    value={adsForm.direccionId}
+                    onChange={(val) =>
+                      setAdsForm({
+                        ...adsForm,
+                        direccionId: val,
+                        oficinaId: "",
+                      })
+                    }
+                    options={direccionesOptions}
+                    placeholder="Seleccionar dirección"
+                    emptyMessage="Sin direcciones coincidentes"
+                    required
+                  />
+                </label>
+                <label className="space-y-1 lg:col-span-2">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Oficina
+                  </span>
+                  <SearchableSelect
+                    value={adsForm.oficinaId}
+                    onChange={(val) =>
+                      setAdsForm({ ...adsForm, oficinaId: val })
+                    }
+                    options={oficinasAdscripcionOptions}
+                    disabled={!adsForm.direccionId}
+                    placeholder={
+                      adsForm.direccionId
+                        ? "Seleccionar oficina (opcional)"
+                        : "Elegí una dirección primero"
+                    }
+                    emptyMessage="Sin oficinas en esta dirección"
+                  />
+                </label>
+                <label className="space-y-1 lg:col-span-2">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Función / rol operativo
+                  </span>
+                  <input
+                    placeholder="Ej.: Jefe de área"
+                    value={adsForm.funcion}
+                    onChange={(e) =>
+                      setAdsForm({ ...adsForm, funcion: e.target.value })
+                    }
+                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Fecha desde
+                  </span>
+                  <input
+                    type="date"
+                    lang="es-AR"
+                    value={adsForm.fechaDesde}
+                    onChange={(e) =>
+                      setAdsForm({ ...adsForm, fechaDesde: e.target.value })
+                    }
+                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                  />
+                </label>
+                <div className="flex items-end md:col-span-2 lg:col-span-1">
+                  <button
+                    type="submit"
+                    className="h-9 w-full rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                  >
+                    Registrar adscripción
+                  </button>
+                </div>
+              </form>
+            )}
 
           <DataTable
             columns={[
@@ -1059,7 +1139,9 @@ export function Component() {
                   </span>
                   <SearchableSelect
                     value={asigForm.bienId}
-                    onChange={(val) => setAsigForm({ ...asigForm, bienId: val })}
+                    onChange={(val) =>
+                      setAsigForm({ ...asigForm, bienId: val })
+                    }
                     options={bienesOptions}
                     placeholder="Buscar por patrimonio o descripción"
                     emptyMessage="Sin bienes coincidentes"
@@ -1096,7 +1178,10 @@ export function Component() {
                   <input
                     value={asigForm.observaciones}
                     onChange={(e) =>
-                      setAsigForm({ ...asigForm, observaciones: e.target.value })
+                      setAsigForm({
+                        ...asigForm,
+                        observaciones: e.target.value,
+                      })
                     }
                     className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
                   />
@@ -1254,7 +1339,10 @@ export function Component() {
 
           <SectionCard title="Estructura jerárquica y dependencias">
             <div className="grid gap-3 md:grid-cols-2">
-              <DataView title="Estructura jerárquica" data={empleado.estructura} />
+              <DataView
+                title="Estructura jerárquica"
+                data={empleado.estructura}
+              />
               <DataView title="Dependencias" data={empleado.dependencias} />
             </div>
           </SectionCard>

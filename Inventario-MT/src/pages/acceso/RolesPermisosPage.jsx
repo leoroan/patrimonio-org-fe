@@ -99,6 +99,7 @@ export function Component() {
   });
 
   // Formulario de alta de rol
+  const [showRolForm, setShowRolForm] = useState(false);
   const [rolForm, setRolForm] = useState({ nombre: "", descripcion: "" });
 
   // Matriz de permisos del rol seleccionado
@@ -355,6 +356,24 @@ export function Component() {
         description="Administrá los roles del sistema y gestioná qué permisos tiene asignado cada uno."
         backTo="/panel"
         backLabel="Panel de dominio"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.ROL)) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (showRolForm) {
+                  setRolForm({ nombre: "", descripcion: "" });
+                  setShowRolForm(false);
+                } else {
+                  setShowRolForm(true);
+                }
+              }}
+              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+            >
+              {showRolForm ? "Cerrar formulario" : "+ Nuevo rol"}
+            </button>
+          )
+        }
       />
 
       <ErrorMessage
@@ -366,38 +385,12 @@ export function Component() {
         <LoadingSpinner label="Actualizando roles y permisos..." />
       )}
 
-      {/* ROLES DEL SISTEMA */}
-      <SectionCard
-        title="Roles del sistema"
-        subtitle="Seleccioná un rol en la tabla para administrar sus permisos"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => roles.setFilters({ activo: undefined })}
-              className={`rounded border px-2 py-1 text-xs ${
-                roles.params.activo === undefined
-                  ? "border-primary bg-primary-container font-semibold text-primary"
-                  : "border-outline bg-surface"
-              }`}
-            >
-              Todos
-            </button>
-            <button
-              type="button"
-              onClick={() => roles.setFilters({ activo: true })}
-              className={`rounded border px-2 py-1 text-xs ${
-                roles.params.activo === true
-                  ? "border-primary bg-primary-container font-semibold text-primary"
-                  : "border-outline bg-surface"
-              }`}
-            >
-              Activos
-            </button>
-          </>
-        }
-      >
-        {can(permiso(ACCIONES.CREAR, RECURSOS.ROL)) && (
+      {showRolForm && can(permiso(ACCIONES.CREAR, RECURSOS.ROL)) && (
+        <SectionCard
+          title="Nuevo rol"
+          subtitle="Definí el nombre y una descripción opcional para el rol."
+          focusKey="create-rol"
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -410,6 +403,7 @@ export function Component() {
                 })
                 .then(() => {
                   setRolForm({ nombre: "", descripcion: "" });
+                  setShowRolForm(false);
                   showSuccess("Rol creado");
                 })
                 .catch((err) =>
@@ -443,9 +437,51 @@ export function Component() {
               {roles.mutating && <ButtonSpinner />}
               <span>{roles.mutating ? "Creando..." : "Crear rol"}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRolForm({ nombre: "", descripcion: "" });
+                setShowRolForm(false);
+              }}
+              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+            >
+              Cancelar
+            </button>
           </form>
-        )}
+        </SectionCard>
+      )}
 
+      {/* ROLES DEL SISTEMA */}
+      <SectionCard
+        title="Roles del sistema"
+        subtitle="Seleccioná un rol en la tabla para administrar sus permisos"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => roles.setFilters({ activo: undefined })}
+              className={`rounded border px-2 py-1 text-xs ${
+                roles.params.activo === undefined
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              onClick={() => roles.setFilters({ activo: true })}
+              className={`rounded border px-2 py-1 text-xs ${
+                roles.params.activo === true
+                  ? "border-primary bg-primary-container font-semibold text-primary"
+                  : "border-outline bg-surface"
+              }`}
+            >
+              Activos
+            </button>
+          </>
+        }
+      >
         <DataTable
           actionsWidthClass="w-56"
           columns={[

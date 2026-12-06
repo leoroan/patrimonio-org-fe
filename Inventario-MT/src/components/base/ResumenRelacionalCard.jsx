@@ -70,6 +70,14 @@ function formatItemLabel(item, index) {
   );
 }
 
+function isIgnoredKey(key) {
+  return (
+    IGNORED_SUMMARY_KEYS.has(key) ||
+    key.endsWith("Id") ||
+    key.endsWith("_id")
+  );
+}
+
 export default function ResumenRelacionalCard({ title, data }) {
   const isEmpty =
     !data ||
@@ -94,7 +102,7 @@ export default function ResumenRelacionalCard({ title, data }) {
   const normalized = Array.isArray(data) ? { elementos: data } : data;
   const entries = Object.entries(normalized).filter(
     ([key, val]) =>
-      !IGNORED_SUMMARY_KEYS.has(key) &&
+      !isIgnoredKey(key) &&
       val !== null &&
       val !== undefined &&
       val !== "",
@@ -121,7 +129,7 @@ export default function ResumenRelacionalCard({ title, data }) {
       });
     } else if (typeof val === "object") {
       const nestedNumbers = Object.entries(val).filter(
-        ([, v]) => typeof v === "number",
+        ([nKey, v]) => !isIgnoredKey(nKey) && typeof v === "number",
       );
       if (nestedNumbers.length > 0) {
         for (const [nKey, nVal] of nestedNumbers) {
