@@ -198,7 +198,7 @@ export function Component() {
           >
             <form
               onSubmit={handleGuardarUbicacion}
-              className="grid gap-3 md:grid-cols-2 lg:grid-cols-4"
+              className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
             >
               <input
                 placeholder="Nombre *"
@@ -226,13 +226,13 @@ export function Component() {
                 emptyMessage="Sin edificios coincidentes"
                 required
               />
-              <input
+              {/* <input
                 placeholder="Piso"
                 value={form.piso}
                 onChange={(e) => setForm({ ...form, piso: e.target.value })}
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-              <div className="flex items-center gap-2 md:col-span-2 lg:col-span-4">
+              /> */}
+              <div className="flex items-center justify-end gap-2 md:col-span-2 lg:col-span-4">
                 <button
                   type="submit"
                   disabled={ubicaciones.mutating}

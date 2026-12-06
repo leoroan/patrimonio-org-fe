@@ -54,6 +54,8 @@ export function Component() {
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [selectedCategoriaPadreId, setSelectedCategoriaPadreId] = useState("");
+  const [selectedModelo, setSelectedModelo] = useState(null);
   const [formError, setFormError] = useState("");
   const [filtroMarcaId, setFiltroMarcaId] = useState("");
 
@@ -66,18 +68,34 @@ export function Component() {
     [marcas.data],
   );
 
-  const categoriasOptions = useMemo(
+  const categoriasPrimariasOptions = useMemo(
     () =>
-      categorias.data.map((c) => ({
-        value: String(getEntityId(c)),
-        label: c.nombre || `Categoría #${getEntityId(c)}`,
-      })),
+      categorias.data
+        .filter((c) => !c.categoriaPadreId)
+        .map((c) => ({
+          value: String(getEntityId(c)),
+          label: c.nombre || `Categoría #${getEntityId(c)}`,
+        })),
     [categorias.data],
   );
+
+  const subcategoriasOptions = useMemo(() => {
+    if (!selectedCategoriaPadreId) return [];
+    return categorias.data
+      .filter(
+        (c) =>
+          String(c.categoriaPadreId ?? "") === String(selectedCategoriaPadreId),
+      )
+      .map((c) => ({
+        value: String(getEntityId(c)),
+        label: c.nombre || `Subcategoría #${getEntityId(c)}`,
+      }));
+  }, [categorias.data, selectedCategoriaPadreId]);
 
   function handleLimpiar() {
     setEditId(null);
     setForm(INITIAL_FORM);
+    setSelectedCategoriaPadreId("");
     setFormError("");
     setShowForm(false);
   }
@@ -89,33 +107,56 @@ export function Component() {
     }
     setEditId(null);
     setForm(INITIAL_FORM);
+    setSelectedCategoriaPadreId("");
     setFormError("");
     setShowForm(true);
   }
 
-  function handleEditar(row) {
-    setEditId(getEntityId(row));
-    let specs;
-    if (
-      row.especificacionesBase &&
-      typeof row.especificacionesBase === "object" &&
-      !Array.isArray(row.especificacionesBase)
-    ) {
-      specs = row.especificacionesBase;
-    } else if (typeof row.especificacionesBase === "string" && row.especificacionesBase.trim()) {
+  function handleChangeCategoriaPadre(padreId) {
+    setSelectedCategoriaPadreId(padreId);
+    if (!padreId) {
+      setForm((prev) => ({ ...prev, categoriaBienId: "" }));
+      return;
+    }
+    const tieneHijas = categorias.data.some(
+      (c) => String(c.categoriaPadreId ?? "") === String(padreId),
+    );
+    setForm((prev) => ({
+      ...prev,
+      categoriaBienId: tieneHijas ? "" : padreId,
+    }));
+  }
+
+  function parseSpecs(raw) {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      return raw;
+    }
+    if (typeof raw === "string" && raw.trim()) {
       try {
-        const parsed = JSON.parse(row.especificacionesBase);
-        specs =
-          parsed && typeof parsed === "object" && !Array.isArray(parsed)
-            ? parsed
-            : { notas: row.especificacionesBase.trim() };
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? parsed
+          : { notas: raw.trim() };
       } catch {
-        specs = { notas: row.especificacionesBase.trim() };
+        return { notas: raw.trim() };
       }
     }
+    return undefined;
+  }
+
+  function handleEditar(row) {
+    setEditId(getEntityId(row));
+    const specs = parseSpecs(row.especificacionesBase);
+    const catId = String(row.categoriaBienId ?? "");
+    const catObj = categorias.data.find(
+      (c) => String(getEntityId(c)) === catId,
+    );
+    setSelectedCategoriaPadreId(
+      catObj?.categoriaPadreId ? String(catObj.categoriaPadreId) : catId,
+    );
     setForm({
       marcaId: String(row.marcaId ?? ""),
-      categoriaBienId: String(row.categoriaBienId ?? ""),
+      categoriaBienId: catId,
       nombre: row.nombre ?? "",
       codigoFabricante: row.codigoFabricante ?? "",
       descripcion: row.descripcion ?? "",
@@ -292,106 +333,116 @@ export function Component() {
         (editId
           ? can(permiso(ACCIONES.EDITAR, RECURSOS.MODELO))
           : can(permiso(ACCIONES.CREAR, RECURSOS.MODELO))) && (
-        <SectionCard
-          title={editId ? `Editar modelo #${editId}` : "Nuevo modelo"}
-          focusKey={editId || "nuevo-modelo"}
-          actions={
-            <button
-              type="button"
-              onClick={handleLimpiar}
-              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
-            >
-              Cerrar
-            </button>
-          }
-        >
-          <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-            <SearchableSelect
-              value={form.marcaId}
-              onChange={(val) => setForm({ ...form, marcaId: val })}
-              options={marcasOptions}
-              placeholder="Marca *"
-              emptyMessage="Sin marcas coincidentes"
-              required
-            />
-            <SearchableSelect
-              value={form.categoriaBienId}
-              onChange={(val) =>
-                setForm({ ...form, categoriaBienId: val })
-              }
-              options={categoriasOptions}
-              placeholder="Categoría de bien *"
-              emptyMessage="Sin categorías coincidentes"
-              required
-            />
-            <input
-              placeholder="Nombre *"
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              placeholder="Código fabricante"
-              value={form.codigoFabricante}
-              onChange={(e) =>
-                setForm({ ...form, codigoFabricante: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Descripción"
-              value={form.descripcion}
-              onChange={(e) =>
-                setForm({ ...form, descripcion: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-3"
-            />
-            <label className="flex h-9 items-center gap-2 rounded border border-outline bg-surface px-2 text-xs text-on-surface">
-              <input
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
-              />
-              Activo
-            </label>
-            <KeyValueEditor
-              label="Especificaciones base (opcional)"
-              value={form.especificacionesBase}
-              onChange={(val) =>
-                setForm({ ...form, especificacionesBase: val })
-              }
-              keyPlaceholder="Ej: RAM, Disco, Procesador"
-              valuePlaceholder="Ej: 16GB, 512GB SSD"
-              notesPlaceholder="Notas o descripción libre del modelo (opcional)"
-              className="md:col-span-4"
-            />
-            <div className="flex gap-2 md:col-span-4">
-              <button
-                type="submit"
-                disabled={modelos.mutating || modelos.loading}
-                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-              >
-                {modelos.mutating && <ButtonSpinner />}
-                <span>
-                  {modelos.mutating
-                    ? "Guardando..."
-                    : editId
-                      ? "Guardar cambios"
-                      : "Crear modelo"}
-                </span>
-              </button>
+          <SectionCard
+            title={editId ? `Editar modelo #${editId}` : "Nuevo modelo"}
+            focusKey={editId || "nuevo-modelo"}
+            actions={
               <button
                 type="button"
                 onClick={handleLimpiar}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                className="rounded border border-outline bg-surface px-2 py-1 text-xs"
               >
-                Cancelar
+                Cerrar
               </button>
-            </div>
-          </form>
-        </SectionCard>
-      )}
+            }
+          >
+            <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
+              <SearchableSelect
+                value={form.marcaId}
+                onChange={(val) => setForm({ ...form, marcaId: val })}
+                options={marcasOptions}
+                placeholder="Marca *"
+                emptyMessage="Sin marcas coincidentes"
+                required
+              />
+              <SearchableSelect
+                value={selectedCategoriaPadreId}
+                onChange={handleChangeCategoriaPadre}
+                options={categoriasPrimariasOptions}
+                placeholder="Categoría primaria *"
+                emptyMessage="Sin categorías primarias"
+                required
+              />
+              {subcategoriasOptions.length > 0 && (
+                <SearchableSelect
+                  value={form.categoriaBienId}
+                  onChange={(val) => setForm({ ...form, categoriaBienId: val })}
+                  options={subcategoriasOptions}
+                  placeholder="Subcategoría *"
+                  emptyMessage="Sin subcategorías coincidentes"
+                  required
+                />
+              )}
+              <input
+                placeholder="Nombre *"
+                value={form.nombre}
+                onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <input
+                placeholder="Código fabricante"
+                value={form.codigoFabricante}
+                onChange={(e) =>
+                  setForm({ ...form, codigoFabricante: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <input
+                placeholder="Descripción"
+                value={form.descripcion}
+                onChange={(e) =>
+                  setForm({ ...form, descripcion: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-3"
+              />
+              <label className="flex h-9 items-center gap-2 rounded border border-outline bg-surface px-2 text-xs text-on-surface">
+                <input
+                  type="checkbox"
+                  checked={form.activo}
+                  onChange={(e) =>
+                    setForm({ ...form, activo: e.target.checked })
+                  }
+                />
+                Activo
+              </label>
+              <KeyValueEditor
+                label="Especificaciones base (opcional)"
+                value={form.especificacionesBase}
+                onChange={(val) =>
+                  setForm({ ...form, especificacionesBase: val })
+                }
+                keyPlaceholder="Ej: RAM, Disco, Procesador"
+                valuePlaceholder="Ej: 16GB, 512GB SSD"
+                notesPlaceholder="Notas o descripción libre del modelo (opcional)"
+                className="md:col-span-4"
+              />
+              <div className="flex justify-end gap-2 md:col-span-4">
+                <button
+                  type="submit"
+                  disabled={modelos.mutating || modelos.loading}
+                  className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                >
+                  {modelos.mutating && <ButtonSpinner />}
+                  <span>
+                    {modelos.mutating
+                      ? "Guardando..."
+                      : editId
+                        ? "Guardar cambios"
+                        : "Crear modelo"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLimpiar}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </SectionCard>
+        )}
 
       <SectionCard
         title="Listado de modelos"
@@ -425,7 +476,11 @@ export function Component() {
           columns={[
             { key: "nombre", label: "Nombre" },
             { key: "marca", label: "Marca", render: getMarcaNombre },
-            { key: "categoria", label: "Categoría", render: getCategoriaNombre },
+            {
+              key: "categoria",
+              label: "Categoría",
+              render: getCategoriaNombre,
+            },
             {
               key: "codigoFabricante",
               label: "Cód. fabricante",
@@ -453,6 +508,18 @@ export function Component() {
             ];
             return (
               <>
+                <button
+                  type="button"
+                  onClick={() => setSelectedModelo(r)}
+                  className={`whitespace-nowrap rounded border px-2 py-1 text-xs ${
+                    selectedModelo &&
+                    String(getEntityId(selectedModelo)) === String(id)
+                      ? "border-primary bg-primary font-semibold text-on-primary"
+                      : "border-primary text-primary hover:bg-primary-container"
+                  }`}
+                >
+                  Detalle
+                </button>
                 {canEdit && (
                   <button
                     type="button"
@@ -474,6 +541,97 @@ export function Component() {
           loading={modelos.loading}
         />
       </SectionCard>
+
+      {selectedModelo && (
+        <SectionCard
+          title={`Detalle del modelo: ${selectedModelo.nombre}`}
+          focusKey={getEntityId(selectedModelo) || selectedModelo.nombre}
+          actions={
+            <div className="flex items-center gap-2">
+              {can(permiso(ACCIONES.EDITAR, RECURSOS.MODELO)) && (
+                <button
+                  type="button"
+                  onClick={() => handleEditar(selectedModelo)}
+                  className="inline-flex h-8 min-w-24 items-center justify-center rounded border border-primary px-3 text-xs font-semibold text-primary hover:bg-primary-container"
+                >
+                  Editar
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedModelo(null)}
+                className="inline-flex h-8 min-w-24 items-center justify-center rounded border border-outline bg-surface px-3 text-xs font-semibold text-on-surface hover:bg-surface-container"
+              >
+                Cerrar
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                ["Marca", getMarcaNombre(selectedModelo)],
+                ["Categoría", getCategoriaNombre(selectedModelo)],
+                ["Código fabricante", selectedModelo.codigoFabricante || "—"],
+                ["Estado", formatEstadoActivo(selectedModelo)],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="rounded border border-outline-variant px-3 py-2"
+                >
+                  <p className="text-on-surface-variant">{label}</p>
+                  <p className="text-sm font-medium">{value}</p>
+                </div>
+              ))}
+            </div>
+
+            {selectedModelo.descripcion && (
+              <div className="rounded border border-outline-variant px-3 py-2 text-xs">
+                <p className="text-on-surface-variant">Descripción</p>
+                <p className="mt-0.5 text-sm">{selectedModelo.descripcion}</p>
+              </div>
+            )}
+
+            <div className="rounded border border-outline-variant">
+              <div className="border-b border-outline-variant bg-surface-container-low px-3 py-2">
+                <p className="text-xs font-semibold text-on-surface">
+                  Especificaciones base
+                </p>
+              </div>
+              {(() => {
+                const specs = parseSpecs(selectedModelo.especificacionesBase);
+                const entries = specs ? Object.entries(specs) : [];
+                if (entries.length === 0) {
+                  return (
+                    <p className="p-3 text-xs text-on-surface-variant">
+                      Sin especificaciones registradas.
+                    </p>
+                  );
+                }
+                return (
+                  <dl className="grid divide-y divide-outline-variant sm:grid-cols-2 sm:divide-y-0">
+                    {entries.map(([key, val]) => (
+                      <div
+                        key={key}
+                        className="flex items-center justify-between gap-4 border-b border-outline-variant px-3 py-2 text-xs"
+                      >
+                        <dt className="font-medium text-on-surface-variant">
+                          {key}
+                        </dt>
+                        <dd className="text-right font-semibold text-on-surface">
+                          {typeof val === "object" && val !== null
+                            ? JSON.stringify(val)
+                            : String(val ?? "—")}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                );
+              })()}
+            </div>
+          </div>
+        </SectionCard>
+      )}
     </div>
   );
 }

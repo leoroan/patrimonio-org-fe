@@ -11,10 +11,7 @@ import {
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
-import {
-  extractErrorMessage,
-  getEntityId,
-} from "@/lib/formatters";
+import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
@@ -32,6 +29,22 @@ import {
   showSuccess,
   showError,
 } from "../../utils/alerts";
+
+const ESTADO_BIEN_LABELS = {
+  DISPONIBLE: "Disponible",
+  ASIGNADO: "Asignado",
+  EN_REPARACION: "En reparación",
+  BAJA: "Baja",
+};
+
+const ESTADO_BIEN_BADGE_CLASSES = {
+  DISPONIBLE:
+    "border border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  ASIGNADO: "border border-primary/30 bg-primary-container text-primary",
+  EN_REPARACION:
+    "border border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  BAJA: "border border-error/30 bg-error/15 text-error",
+};
 
 const INITIAL_FORM = {
   numeroPatrimonio: "",
@@ -137,7 +150,8 @@ export function Component() {
     if (!form.categoriaGeneralId) return [];
     return categorias.data
       .filter(
-        (c) => String(c.categoriaPadreId ?? "") === String(form.categoriaGeneralId),
+        (c) =>
+          String(c.categoriaPadreId ?? "") === String(form.categoriaGeneralId),
       )
       .map((c) => ({
         value: String(getEntityId(c)),
@@ -328,7 +342,9 @@ export function Component() {
       if (editId) await bienes.update(editId, payload);
       else await bienes.create(payload);
       showSuccess(
-        editId ? "Bien actualizado correctamente" : "Bien registrado correctamente",
+        editId
+          ? "Bien actualizado correctamente"
+          : "Bien registrado correctamente",
       );
       handleLimpiar();
     } catch (err) {
@@ -403,151 +419,157 @@ export function Component() {
         (editId
           ? can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN))
           : can(permiso(ACCIONES.CREAR, RECURSOS.BIEN))) && (
-        <SectionCard
-          title={editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"}
-          subtitle="Completá los datos del activo y agregá atributos técnicos opcionales si corresponde."
-          focusKey={editId || "nuevo-bien"}
-          actions={
-            <button
-              type="button"
-              onClick={handleLimpiar}
-              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
-            >
-              Cerrar
-            </button>
-          }
-        >
-        <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-          <input
-            placeholder="N.º patrimonio *"
-            value={form.numeroPatrimonio}
-            onChange={(e) =>
-              setForm({ ...form, numeroPatrimonio: e.target.value })
+          <SectionCard
+            title={
+              editId ? `Editar bien #${editId}` : "Alta de bien patrimonial"
             }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
-          />
-          <input
-            placeholder="MT Equipo"
-            value={form.mtEquipo}
-            onChange={(e) => setForm({ ...form, mtEquipo: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Descripción *"
-            value={form.descripcion}
-            onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            required
-          />
-          <SearchableSelect
-            value={form.marcaId}
-            onChange={(val) => handleMarcaChange(val)}
-            options={marcasOptions}
-            placeholder="Marca (opcional)"
-            emptyMessage="Sin marcas coincidentes"
-          />
-          <SearchableSelect
-            value={form.modeloId}
-            onChange={(val) => handleModeloChange(val)}
-            options={modelosOptions}
-            placeholder="Modelo (opcional)"
-            emptyMessage="Sin modelos coincidentes"
-          />
-          <input
-            placeholder="Número de serie"
-            value={form.numeroSerie}
-            onChange={(e) => setForm({ ...form, numeroSerie: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <SearchableSelect
-            value={form.categoriaGeneralId}
-            onChange={(val) =>
-              setForm({
-                ...form,
-                categoriaGeneralId: val,
-                categoriaBienId: "",
-              })
+            subtitle="Completá los datos del activo y agregá atributos técnicos opcionales si corresponde."
+            focusKey={editId || "nuevo-bien"}
+            actions={
+              <button
+                type="button"
+                onClick={handleLimpiar}
+                className="rounded border border-outline bg-surface px-2 py-1 text-xs"
+              >
+                Cerrar
+              </button>
             }
-            options={categoriasGeneralesOptions}
-            placeholder="Categoría General *"
-            emptyMessage="Sin categorías generales"
-            required
-          />
-          <SearchableSelect
-            value={form.categoriaBienId}
-            onChange={(val) => setForm({ ...form, categoriaBienId: val })}
-            options={subcategoriasOptions}
-            placeholder={
-              form.categoriaGeneralId
-                ? "Subcategoría / Tipo de Bien *"
-                : "Primero elegí Categoría General"
-            }
-            emptyMessage="Sin subcategorías en esta categoría"
-            disabled={!form.categoriaGeneralId}
-            required
-          />
-          <SearchableSelect
-            value={form.ubicacionId}
-            onChange={(val) => setForm({ ...form, ubicacionId: val })}
-            options={ubicacionesOptions}
-            placeholder="Ubicación actual *"
-            emptyMessage="Sin ubicaciones coincidentes"
-            required
-          />
-          <SearchableSelect
-            value={form.ordenCompraId}
-            onChange={(val) =>
-              setForm({ ...form, ordenCompraId: val })
-            }
-            options={ordenesCompraOptions}
-            placeholder="Orden de compra (opcional)"
-            emptyMessage="Sin órdenes de compra coincidentes"
-          />
-          <input
-            placeholder="Remito proveedor (opcional)"
-            maxLength={80}
-            value={form.remitoProveedor}
-            onChange={(e) =>
-              setForm({ ...form, remitoProveedor: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <KeyValueEditor
-            label="Atributos específicos (opcional)"
-            value={form.atributosEspecificos}
-            onChange={(val) => setForm({ ...form, atributosEspecificos: val })}
-            keyPlaceholder="Ej: Procesador, RAM, Disco"
-            valuePlaceholder="Ej: Intel i7, 16GB, 512GB SSD"
-            notesPlaceholder="Notas o descripción libre del bien (opcional)"
-            className="md:col-span-4"
-          />
-          <div className="flex gap-2 md:col-span-4">
-            <button
-              type="submit"
-              disabled={bienes.mutating || bienes.loading}
-              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-            >
-              {bienes.mutating && <ButtonSpinner />}
-              <span>
-                {bienes.mutating
-                  ? "Guardando..."
-                  : editId
-                    ? "Guardar bien"
-                    : "Registrar bien"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLimpiar}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      </SectionCard>
-      )}
+          >
+            <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
+              <input
+                placeholder="N.º patrimonio *"
+                value={form.numeroPatrimonio}
+                onChange={(e) =>
+                  setForm({ ...form, numeroPatrimonio: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <input
+                placeholder="MT Equipo"
+                value={form.mtEquipo}
+                onChange={(e) => setForm({ ...form, mtEquipo: e.target.value })}
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <input
+                placeholder="Descripción *"
+                value={form.descripcion}
+                onChange={(e) =>
+                  setForm({ ...form, descripcion: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+              <SearchableSelect
+                value={form.marcaId}
+                onChange={(val) => handleMarcaChange(val)}
+                options={marcasOptions}
+                placeholder="Marca (opcional)"
+                emptyMessage="Sin marcas coincidentes"
+              />
+              <SearchableSelect
+                value={form.modeloId}
+                onChange={(val) => handleModeloChange(val)}
+                options={modelosOptions}
+                placeholder="Modelo (opcional)"
+                emptyMessage="Sin modelos coincidentes"
+              />
+              <input
+                placeholder="Número de serie"
+                value={form.numeroSerie}
+                onChange={(e) =>
+                  setForm({ ...form, numeroSerie: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <SearchableSelect
+                value={form.categoriaGeneralId}
+                onChange={(val) =>
+                  setForm({
+                    ...form,
+                    categoriaGeneralId: val,
+                    categoriaBienId: "",
+                  })
+                }
+                options={categoriasGeneralesOptions}
+                placeholder="Categoría General *"
+                emptyMessage="Sin categorías generales"
+                required
+              />
+              <SearchableSelect
+                value={form.categoriaBienId}
+                onChange={(val) => setForm({ ...form, categoriaBienId: val })}
+                options={subcategoriasOptions}
+                placeholder={
+                  form.categoriaGeneralId
+                    ? "Subcategoría / Tipo de Bien *"
+                    : "Primero elegí Categoría General"
+                }
+                emptyMessage="Sin subcategorías en esta categoría"
+                disabled={!form.categoriaGeneralId}
+                required
+              />
+              <SearchableSelect
+                value={form.ubicacionId}
+                onChange={(val) => setForm({ ...form, ubicacionId: val })}
+                options={ubicacionesOptions}
+                placeholder="Ubicación actual *"
+                emptyMessage="Sin ubicaciones coincidentes"
+                required
+              />
+              <SearchableSelect
+                value={form.ordenCompraId}
+                onChange={(val) => setForm({ ...form, ordenCompraId: val })}
+                options={ordenesCompraOptions}
+                placeholder="Orden de compra (opcional)"
+                emptyMessage="Sin órdenes de compra coincidentes"
+              />
+              <input
+                placeholder="Remito proveedor (opcional)"
+                maxLength={80}
+                value={form.remitoProveedor}
+                onChange={(e) =>
+                  setForm({ ...form, remitoProveedor: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <KeyValueEditor
+                label="Atributos específicos (opcional)"
+                value={form.atributosEspecificos}
+                onChange={(val) =>
+                  setForm({ ...form, atributosEspecificos: val })
+                }
+                keyPlaceholder="Ej: Procesador, RAM, Disco"
+                valuePlaceholder="Ej: Intel i7, 16GB, 512GB SSD"
+                notesPlaceholder="Notas o descripción libre del bien (opcional)"
+                className="md:col-span-4"
+              />
+              <div className="flex justify-end gap-2 md:col-span-4">
+                <button
+                  type="submit"
+                  disabled={bienes.mutating || bienes.loading}
+                  className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                >
+                  {bienes.mutating && <ButtonSpinner />}
+                  <span>
+                    {bienes.mutating
+                      ? "Guardando..."
+                      : editId
+                        ? "Guardar bien"
+                        : "Registrar bien"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLimpiar}
+                  className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </SectionCard>
+        )}
 
       <SectionCard
         title="Listado de bienes"
@@ -567,15 +589,16 @@ export function Component() {
           crud={bienes}
           searchFields={[
             "numeroPatrimonio",
-            "descripcion",
             "mtEquipo",
+            "descripcion",
             "numeroSerie",
           ]}
-          searchPlaceholder="Buscar por patrimonio, descripción, MT o serie..."
+          searchPlaceholder="Buscar por patrimonio, MT equipo, descripción o serie..."
           sortOptions={[
             { value: "numeroPatrimonio", label: "N.º Patrimonio" },
+            { value: "mtEquipo", label: "MT Equipo" },
             { value: "descripcion", label: "Descripción" },
-            { value: "activo", label: "Estado" },
+            { value: "estado", label: "Estado patrimonial" },
           ]}
           defaultOrder="numeroPatrimonio"
         />
@@ -586,6 +609,11 @@ export function Component() {
               key: "numeroPatrimonio",
               label: "N.º Patrimonio",
               render: (r) => r.numeroPatrimonio || "—",
+            },
+            {
+              key: "mtEquipo",
+              label: "MT Equipo",
+              render: (r) => r.mtEquipo || "—",
             },
             {
               key: "descripcion",
@@ -609,7 +637,20 @@ export function Component() {
             {
               key: "estado",
               label: "Estado patrimonial",
-              render: (r) => r.estado || "DISPONIBLE",
+              render: (r) => {
+                const estado = r.estado || "DISPONIBLE";
+                const label = ESTADO_BIEN_LABELS[estado] ?? estado;
+                const badgeClass =
+                  ESTADO_BIEN_BADGE_CLASSES[estado] ??
+                  "border border-outline bg-surface-container text-on-surface-variant";
+                return (
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+                  >
+                    {label}
+                  </span>
+                );
+              },
             },
             {
               key: "ubicacion",

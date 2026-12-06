@@ -5,6 +5,7 @@ import {
   useBien,
   useEmpleado,
   useMovimientoBien,
+  useRemito,
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
@@ -28,6 +29,7 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import TableToolbar from "@/components/base/TableToolbar";
 import { showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
@@ -71,7 +73,7 @@ export function Component() {
   const { can } = useAuth();
   const movimientos = useMovimientoBien({
     autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
+    initialParams: { page: 1, limit: 10, order: "fecha", direction: "DESC" },
   });
   const bienes = useBien({
     autoFetch: true,
@@ -85,7 +87,12 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
+  const remitos = useRemito({
+    autoFetch: true,
+    initialParams: { noPagination: true },
+  });
   const [showForm, setShowForm] = useState(false);
+  const [selectedMov, setSelectedMov] = useState(null);
   const [filtroBienId, setFiltroBienId] = useState("");
   const [filtroRemitoId, setFiltroRemitoId] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
@@ -112,6 +119,12 @@ export function Component() {
     for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
     return map;
   }, [ubicaciones.data]);
+
+  const remitoMap = useMemo(() => {
+    const map = new Map();
+    for (const r of remitos.data) map.set(String(getEntityId(r)), r);
+    return map;
+  }, [remitos.data]);
 
   function handleLimpiar() {
     setForm(INITIAL_FORM);
@@ -351,6 +364,21 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={movimientos}
+          sortOptions={[
+            { value: "fecha", label: "Fecha" },
+            { value: "tipoMovimiento", label: "Operación" },
+            { value: "bienId", label: "Bien" },
+            { value: "remitoId", label: "Remito" },
+          ]}
+          defaultOrder="fecha"
+          defaultDirection="DESC"
+          extraFilters={{
+            bienId: movimientos.params?.bienId,
+            remitoId: movimientos.params?.remitoId,
+          }}
+        />
         <DataTable
           columns={[
             {
@@ -387,12 +415,13 @@ export function Component() {
                 const bienObj = r.bien || bienMap.get(String(bienId));
                 const label = bienObj
                   ? [
-                      bienObj.numeroPatrimonio || `#${bienId}`,
+                      bienObj.mtEquipo,
+                      bienObj.numeroPatrimonio,
                       bienObj.descripcion || bienObj.nombre,
                     ]
                       .filter(Boolean)
                       .join(" — ")
-                  : `Bien #${bienId}`;
+                  : "Bien sin datos";
                 return (
                   <Link
                     to={`/inventario/bienes/${bienId}`}
@@ -459,10 +488,12 @@ export function Component() {
                 const remitoId =
                   r.remitoId ?? r.remito_id ?? getEntityId(r.remito);
                 if (!remitoId) return "—";
+                const remObj = r.remito || remitoMap.get(String(remitoId));
                 const label =
-                  r.remito?.numero ||
-                  r.remito?.codigo ||
-                  `Remito #${remitoId}`;
+                  remObj?.numero ||
+                  remObj?.codigo ||
+                  remObj?.tipo ||
+                  "Ver remito";
                 return (
                   <Link
                     to={`/trazabilidad/remitos/${remitoId}`}
@@ -481,6 +512,24 @@ export function Component() {
           ]}
           rows={movimientos.data}
           loading={movimientos.loading}
+          renderActions={(r) => {
+            const mId = getEntityId(r);
+            const isSelected =
+              selectedMov && String(getEntityId(selectedMov)) === String(mId);
+            return (
+              <button
+                type="button"
+                onClick={() => setSelectedMov(isSelected ? null : r)}
+                className={`whitespace-nowrap rounded border px-2 py-1 text-xs ${
+                  isSelected
+                    ? "border-primary bg-primary font-semibold text-on-primary"
+                    : "border-primary text-primary hover:bg-primary-container"
+                }`}
+              >
+                {isSelected ? "Ocultar" : "Detalle"}
+              </button>
+            );
+          }}
         />
         <Pagination
           pagination={movimientos.pagination}
@@ -489,6 +538,213 @@ export function Component() {
           loading={movimientos.loading}
         />
       </SectionCard>
+
+      {selectedMov && (() => {
+        const tipo =
+          selectedMov.tipoMovimiento ??
+          selectedMov.tipo_movimiento ??
+          selectedMov.tipoOperacion;
+        const tipoLabel = TIPOS_OPERACION_PATRIMONIAL_LABELS[tipo] ?? tipo ?? "—";
+        const tipoBadgeClass =
+          TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES[tipo] ??
+          "border border-outline bg-surface-container text-on-surface-variant";
+
+        const bienId =
+          selectedMov.bienId ??
+          selectedMov.bien_id ??
+          getEntityId(selectedMov.bien);
+        const bienObj =
+          selectedMov.bien || (bienId ? bienMap.get(String(bienId)) : null);
+        const bienLabel = bienObj
+          ? [
+              bienObj.mtEquipo,
+              bienObj.numeroPatrimonio,
+              bienObj.descripcion || bienObj.nombre,
+            ]
+              .filter(Boolean)
+              .join(" — ")
+          : "—";
+
+        const empId =
+          selectedMov.empleadoId ??
+          selectedMov.empleado_id ??
+          getEntityId(selectedMov.empleado);
+        const empObj =
+          selectedMov.empleado ||
+          (empId ? empleadoMap.get(String(empId)) : null);
+        const empLabel = empObj
+          ? [empObj.apellido, empObj.nombre].filter(Boolean).join(", ") ||
+            empObj.nombreCompleto ||
+            "—"
+          : "—";
+
+        const antId =
+          selectedMov.ubicacionAnteriorId ??
+          selectedMov.ubicacion_anterior_id ??
+          getEntityId(selectedMov.ubicacionAnterior);
+        const antObj =
+          selectedMov.ubicacionAnterior ||
+          (antId ? ubicacionMap.get(String(antId)) : null);
+        const antLabel = antObj
+          ? [antObj.nombre, antObj.tipo, antObj.piso ? `Piso ${antObj.piso}` : null]
+              .filter(Boolean)
+              .join(" · ")
+          : "—";
+
+        const nueId =
+          selectedMov.ubicacionNuevaId ??
+          selectedMov.ubicacion_nueva_id ??
+          getEntityId(selectedMov.ubicacionNueva);
+        const nueObj =
+          selectedMov.ubicacionNueva ||
+          (nueId ? ubicacionMap.get(String(nueId)) : null);
+        const nueLabel = nueObj
+          ? [nueObj.nombre, nueObj.tipo, nueObj.piso ? `Piso ${nueObj.piso}` : null]
+              .filter(Boolean)
+              .join(" · ")
+          : "—";
+
+        const remitoId =
+          selectedMov.remitoId ??
+          selectedMov.remito_id ??
+          getEntityId(selectedMov.remito);
+        const remObj =
+          selectedMov.remito ||
+          (remitoId ? remitoMap.get(String(remitoId)) : null);
+        const remLabel = remObj
+          ? [remObj.numero || remObj.codigo, remObj.tipo, remObj.estado]
+              .filter(Boolean)
+              .join(" · ") || "Ver remito"
+          : "Sin remito asociado";
+
+        const remDetObj =
+          selectedMov.remitoDetalle ?? selectedMov.remito_detalle ?? null;
+        const hasRemDet = Boolean(
+          remDetObj ||
+            selectedMov.remitoDetalleId ||
+            selectedMov.remito_detalle_id,
+        );
+        const remDetLabel = remDetObj
+          ? [remDetObj.descripcion, remDetObj.observaciones, remDetObj.estado]
+              .filter(Boolean)
+              .join(" · ") || "Incluido en detalle de remito"
+          : hasRemDet
+            ? "Incluido en detalle de remito"
+            : "—";
+
+        return (
+          <SectionCard
+            title="Detalle del movimiento"
+            focusKey={getEntityId(selectedMov) || selectedMov.fecha}
+            actions={
+              <button
+                type="button"
+                onClick={() => setSelectedMov(null)}
+                className="inline-flex h-8 min-w-24 items-center justify-center rounded border border-outline bg-surface px-3 text-xs font-semibold text-on-surface hover:bg-surface-container"
+              >
+                Cerrar
+              </button>
+            }
+          >
+            <div className="space-y-4">
+              <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Operación</p>
+                  <div className="mt-1">
+                    <span
+                      className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${tipoBadgeClass}`}
+                    >
+                      {tipoLabel}
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Fecha del movimiento</p>
+                  <p className="text-sm font-medium">
+                    {formatDateTimeValue(
+                      selectedMov.fecha ?? selectedMov.createdAt,
+                    )}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Bien</p>
+                  <p className="text-sm font-medium">
+                    {bienId ? (
+                      <Link
+                        to={`/inventario/bienes/${bienId}`}
+                        className="text-primary underline"
+                      >
+                        {bienLabel}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Responsable</p>
+                  <p className="text-sm font-medium">
+                    {empId && empLabel !== "—" ? (
+                      <Link
+                        to={`/organizacion/empleados/${empId}`}
+                        className="text-primary underline"
+                      >
+                        {empLabel}
+                      </Link>
+                    ) : (
+                      empLabel
+                    )}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Ubicación anterior</p>
+                  <p className="text-sm font-medium">{antLabel}</p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Ubicación nueva</p>
+                  <p className="text-sm font-medium">{nueLabel}</p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Remito</p>
+                  <p className="text-sm font-medium">
+                    {remitoId ? (
+                      <Link
+                        to={`/trazabilidad/remitos/${remitoId}`}
+                        className="text-primary underline"
+                      >
+                        {remLabel}
+                      </Link>
+                    ) : (
+                      remLabel
+                    )}
+                  </p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Detalle de remito</p>
+                  <p className="text-sm font-medium">{remDetLabel}</p>
+                </div>
+                <div className="rounded border border-outline-variant px-3 py-2">
+                  <p className="text-on-surface-variant">Registrado / Actualizado</p>
+                  <p className="text-sm font-medium">
+                    {formatDateTimeValue(selectedMov.createdAt)}
+                    {selectedMov.updatedAt &&
+                    selectedMov.updatedAt !== selectedMov.createdAt
+                      ? ` · Act: ${formatDateTimeValue(selectedMov.updatedAt)}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded border border-outline-variant px-3 py-2 text-xs">
+                <p className="text-on-surface-variant">Descripción</p>
+                <p className="mt-0.5 text-sm">
+                  {selectedMov.descripcion || "Sin descripción."}
+                </p>
+              </div>
+            </div>
+          </SectionCard>
+        );
+      })()}
     </div>
   );
 }

@@ -1,4 +1,15 @@
 // Tarjeta de resumen relacional legible para mostrar estructura y dependencias sin JSON crudo.
+import { formatDateValue } from "@/lib/formatters";
+
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+function formatScalarValue(val) {
+  if (typeof val === "string" && ISO_DATE_RE.test(val.trim())) {
+    return formatDateValue(val);
+  }
+  return String(val);
+}
 
 const IGNORED_SUMMARY_KEYS = new Set([
   "id",
@@ -117,7 +128,7 @@ export default function ResumenRelacionalCard({ title, data }) {
     } else if (typeof val === "boolean") {
       rows.push({ key, label, value: val ? "Sí" : "No" });
     } else if (typeof val === "string") {
-      rows.push({ key, label, value: val });
+      rows.push({ key, label, value: formatScalarValue(val) });
     } else if (Array.isArray(val)) {
       const preview = val.slice(0, 5).map((item, idx) => formatItemLabel(item, idx));
       rows.push({

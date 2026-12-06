@@ -10,6 +10,7 @@ import {
   useEmpleado,
   useOficina,
   useResponsabilidadOficina,
+  useUbicacion,
   useUsuario,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
@@ -111,6 +112,24 @@ export function Component() {
     autoFetch: activeTab === "tenencia",
     initialParams: { noPagination: true },
   });
+  const ubicaciones = useUbicacion({
+    autoFetch: activeTab === "tenencia",
+    initialParams: { noPagination: true },
+  });
+  const ubicacionesOptions = useMemo(
+    () =>
+      ubicaciones.data.map((u) => {
+        const uId = getEntityId(u);
+        return {
+          value: String(uId),
+          label: u.nombre || `Ubicación #${uId}`,
+          sublabel: [u.tipo, u.oficina?.nombre, u.edificio?.nombre]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ubicaciones.data],
+  );
   const bienMap = useMemo(() => {
     const map = new Map();
     for (const b of bienes.data) map.set(String(getEntityId(b)), b);
@@ -244,6 +263,11 @@ export function Component() {
     fechaDesde: "",
     observaciones: "",
   });
+  const [finalizandoAsig, setFinalizandoAsig] = useState(null);
+  const [finalizarForm, setFinalizarForm] = useState({
+    ubicacionNuevaId: "",
+    observaciones: "",
+  });
   const [autFormOpen, setAutFormOpen] = useState(false);
   const [autForm, setAutForm] = useState({ bienId: "", observaciones: "" });
 
@@ -284,10 +308,26 @@ export function Component() {
     }
   }
 
-  async function handleFinalizarAsignacion(asigId) {
+  async function handleConfirmarFinalizarAsignacion(event) {
+    event.preventDefault();
+    if (!finalizandoAsig) return;
+    const asigId = getEntityId(finalizandoAsig);
     try {
-      await asignaciones.finalizar(asigId, {});
+      await asignaciones.finalizar(asigId, {
+        ...(finalizarForm.ubicacionNuevaId
+          ? {
+              ubicacionNuevaId:
+                Number(finalizarForm.ubicacionNuevaId) ||
+                finalizarForm.ubicacionNuevaId,
+            }
+          : {}),
+        ...(finalizarForm.observaciones.trim()
+          ? { observaciones: finalizarForm.observaciones.trim() }
+          : {}),
+      });
       showSuccess("Asignación finalizada");
+      setFinalizandoAsig(null);
+      setFinalizarForm({ ubicacionNuevaId: "", observaciones: "" });
       await asignaciones.fetchPorEmpleado(id);
     } catch (err) {
       showError("Error al finalizar la asignación", extractErrorMessage(err));
@@ -1188,6 +1228,62 @@ export function Component() {
                 </label>
               </form>
             )}
+            {finalizandoAsig && (
+              <form
+                onSubmit={handleConfirmarFinalizarAsignacion}
+                className="space-y-2 rounded border border-outline bg-surface-container-low p-3"
+              >
+                <p className="text-xs font-semibold text-on-surface">
+                  Finalizar asignación y registrar devolución
+                </p>
+                <div className="grid gap-2 md:grid-cols-3">
+                  <SearchableSelect
+                    value={finalizarForm.ubicacionNuevaId}
+                    onChange={(val) =>
+                      setFinalizarForm({
+                        ...finalizarForm,
+                        ubicacionNuevaId: val,
+                      })
+                    }
+                    options={ubicacionesOptions}
+                    placeholder="Ubicación de devolución (opcional)"
+                    emptyMessage="Sin ubicaciones coincidentes"
+                  />
+                  <input
+                    placeholder="Observaciones de devolución (opcional)"
+                    value={finalizarForm.observaciones}
+                    onChange={(e) =>
+                      setFinalizarForm({
+                        ...finalizarForm,
+                        observaciones: e.target.value,
+                      })
+                    }
+                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      className="inline-flex h-9 flex-1 items-center justify-center rounded bg-primary px-3 text-xs font-semibold text-on-primary"
+                    >
+                      Confirmar devolución
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFinalizandoAsig(null);
+                        setFinalizarForm({
+                          ubicacionNuevaId: "",
+                          observaciones: "",
+                        });
+                      }}
+                      className="inline-flex h-9 items-center justify-center rounded border border-outline bg-surface px-3 text-xs"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
             <DataTable
               columns={[
                 {
@@ -1214,8 +1310,14 @@ export function Component() {
                 can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
                   <button
                     type="button"
-                    onClick={() => handleFinalizarAsignacion(getEntityId(r))}
-                    className="rounded border border-outline px-2 py-1 text-xs"
+                    onClick={() => {
+                      setFinalizandoAsig(r);
+                      setFinalizarForm({
+                        ubicacionNuevaId: "",
+                        observaciones: "",
+                      });
+                    }}
+                    className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
                   >
                     Finalizar
                   </button>

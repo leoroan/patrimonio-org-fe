@@ -65,6 +65,30 @@ const ENVELOPE_KEYS = new Set([
   "payload",
 ]);
 
+const IGNORED_STRUCT_KEYS = new Set([
+  "id",
+  "_id",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "eliminado",
+]);
+
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+function isIgnoredRelationalKey(key) {
+  return (
+    ENVELOPE_KEYS.has(key) ||
+    IGNORED_STRUCT_KEYS.has(key) ||
+    /Id$/.test(key) ||
+    /_id$/.test(key)
+  );
+}
+
 const BIEN_DEP_LABELS = {
   asignaciones: "Asignaciones",
   autorizaciones: "Autorizaciones de uso",
@@ -145,29 +169,53 @@ function formatKeyLabel(key) {
 function formatReadableValue(val) {
   if (val === null || val === undefined || val === "") return "—";
   if (typeof val === "boolean") return val ? "Sí" : "No";
-  if (typeof val === "string" || typeof val === "number") return String(val);
+  if (typeof val === "string") {
+    return ISO_DATE_RE.test(val.trim()) ? formatDateValue(val) : val;
+  }
+  if (typeof val === "number") return String(val);
   if (Array.isArray(val)) {
     if (val.length === 0) return "Ninguno";
     return val
-      .map((item) =>
-        typeof item === "object" && item
-          ? item.nombre ||
+      .map((item) => {
+        if (typeof item === "object" && item) {
+          const fullName = [item.apellido, item.nombre]
+            .filter(Boolean)
+            .join(", ");
+          if (item.apellido && item.nombre) return fullName;
+          return (
+            item.nombre ||
             item.descripcion ||
             item.numeroPatrimonio ||
             item.codigo ||
-            `#${getEntityId(item)}`
-          : String(item),
-      )
+            item.motivo ||
+            item.numeroLinea ||
+            item.razonSocial ||
+            "—"
+          );
+        }
+        return formatReadableValue(item);
+      })
       .join(", ");
   }
   if (typeof val === "object") {
+    const fullName = [val.apellido, val.nombre].filter(Boolean).join(", ");
+    if (val.apellido && val.nombre) return fullName;
     return (
       val.nombre ||
       val.descripcion ||
       val.numeroPatrimonio ||
       val.codigo ||
+      val.motivo ||
+      val.numeroLinea ||
+      val.razonSocial ||
       Object.entries(val)
-        .filter(([k, v]) => !ENVELOPE_KEYS.has(k) && v !== null && v !== undefined)
+        .filter(
+          ([k, v]) =>
+            !isIgnoredRelationalKey(k) &&
+            v !== null &&
+            v !== undefined &&
+            v !== "",
+        )
         .map(([k, v]) => `${formatKeyLabel(k)}: ${formatReadableValue(v)}`)
         .join(" · ") ||
       "—"
@@ -287,14 +335,20 @@ export function Component() {
     atributosEspecificos: undefined,
   });
 
-  const [nuevoEstado, setNuevoEstado] = useState("");
   const [motivoBaja, setMotivoBaja] = useState("");
 
   const [tipoDestinatario, setTipoDestinatario] = useState("EMPLEADO");
   const [destinatarioId, setDestinatarioId] = useState("");
+  const [asigUbicacionNuevaId, setAsigUbicacionNuevaId] = useState("");
+  const [requiereUbicacionManual, setRequiereUbicacionManual] = useState(false);
   const [asigFechas, setAsigFechas] = useState({
     fechaDesde: "",
     fechaHasta: "",
+    observaciones: "",
+  });
+  const [finalizandoAsig, setFinalizandoAsig] = useState(null);
+  const [finalizarForm, setFinalizarForm] = useState({
+    ubicacionNuevaId: "",
     observaciones: "",
   });
 
@@ -362,12 +416,26 @@ export function Component() {
     () => unwrapEnvelope(bien.estructura),
     [bien.estructura],
   );
+  const oficinaActual = useMemo(() => {
+    const asigVigente = estructuraData?.asignaciones?.find(
+      (a) => a.fechaHasta == null,
+    );
+    return (
+      asigVigente?.oficina ??
+      asigVigente?.empleado?.adscripciones?.[0]?.oficina ??
+      null
+    );
+  }, [estructuraData]);
   const dependenciasData = useMemo(
     () => unwrapEnvelope(bien.dependencias),
     [bien.dependencias],
   );
   const estadoActual = reg?.estado ?? "DISPONIBLE";
   const transicionesPermitidas = TRANSICIONES_ESTADO_BIEN[estadoActual] ?? [];
+  const puedePasarAReparacion = transicionesPermitidas.includes("EN_REPARACION");
+  const puedeVolverADisponible =
+    estadoActual === "EN_REPARACION" &&
+    transicionesPermitidas.includes("DISPONIBLE");
 
   const categoriaMap = useMemo(() => {
     const map = new Map();
@@ -746,9 +814,9 @@ export function Component() {
       showSuccess("Bien actualizado correctamente");
       setEditingBien(false);
       await Promise.allSettled([
-        fetchOne(id),
-        fetchEstructura(id),
-        fetchDependencias(id),
+        fetchOne(id, { force: true }),
+        fetchEstructura(id, { force: true }),
+        fetchDependencias(id, { force: true }),
       ]);
     } catch (err) {
       showError("Error al actualizar bien", extractErrorMessage(err));
@@ -762,21 +830,28 @@ export function Component() {
     (l) => !l.bienId || String(l.bienId) === String(id),
   );
 
-  async function handleCambiarEstado(event) {
-    event.preventDefault();
+  async function handleCambiarEstado(estadoDestino) {
     setFormError("");
-    if (!nuevoEstado) return;
+    if (!estadoDestino) return;
+    const estadoLabel =
+      estadoDestino === "EN_REPARACION"
+        ? "En reparación"
+        : estadoDestino === "DISPONIBLE"
+          ? "Disponible"
+          : estadoDestino;
     const ok = await confirmAction({
-      title: "¿Cambiar estado del bien?",
-      text: `El bien pasará al estado ${nuevoEstado}.`,
+      title: `¿Pasar el bien a ${estadoLabel}?`,
+      text: `El bien pasará al estado ${estadoLabel}.`,
       confirmText: "Sí, cambiar",
     });
     if (!ok) return;
     try {
-      await bien.cambiarEstado(id, { estado: nuevoEstado });
+      await bien.cambiarEstado(id, { estado: estadoDestino });
       showSuccess("Estado actualizado correctamente");
-      setNuevoEstado("");
-      await movimientos.fetchPorBien(id);
+      await Promise.allSettled([
+        fetchOne(id, { force: true }),
+        movimientos.fetchPorBien(id),
+      ]);
     } catch (err) {
       showError("Error al cambiar estado", extractErrorMessage(err));
     }
@@ -826,6 +901,13 @@ export function Component() {
       return;
     }
 
+    if (tipoDestinatario === "DIRECCION" && !asigUbicacionNuevaId) {
+      setFormError(
+        "La dirección destinataria no posee una ubicación física única. Seleccioná la nueva ubicación del bien.",
+      );
+      return;
+    }
+
     try {
       await asignaciones.create({
         bienId: Number(id) || id,
@@ -841,6 +923,12 @@ export function Component() {
                 Number(destPayload.direccionId) || destPayload.direccionId,
             }
           : {}),
+        ...(asigUbicacionNuevaId
+          ? {
+              ubicacionNuevaId:
+                Number(asigUbicacionNuevaId) || asigUbicacionNuevaId,
+            }
+          : {}),
         ...(asigFechas.fechaDesde ? { fechaDesde: asigFechas.fechaDesde } : {}),
         ...(asigFechas.fechaHasta ? { fechaHasta: asigFechas.fechaHasta } : {}),
         ...(asigFechas.observaciones.trim()
@@ -849,10 +937,55 @@ export function Component() {
       });
       showSuccess("Asignación registrada correctamente");
       setDestinatarioId("");
+      setAsigUbicacionNuevaId("");
+      setRequiereUbicacionManual(false);
       setAsigFechas({ fechaDesde: "", fechaHasta: "", observaciones: "" });
-      await asignaciones.fetchPorBien(id);
+      await Promise.allSettled([
+        asignaciones.fetchPorBien(id),
+        fetchOne(id, { force: true }),
+        fetchEstructura(id, { force: true }),
+        movimientos.fetchPorBien(id),
+      ]);
     } catch (err) {
-      showError("Error al crear asignación", extractErrorMessage(err));
+      const msg = extractErrorMessage(err);
+      if (
+        tipoDestinatario === "EMPLEADO" &&
+        /ubicacionNuevaId|adscripci[oó]n/i.test(msg)
+      ) {
+        setRequiereUbicacionManual(true);
+      }
+      showError("Error al crear asignación", msg);
+    }
+  }
+
+  async function handleConfirmarFinalizar(event) {
+    event.preventDefault();
+    if (!finalizandoAsig) return;
+    const asigId = getEntityId(finalizandoAsig);
+    try {
+      await asignaciones.finalizar(asigId, {
+        ...(finalizarForm.ubicacionNuevaId
+          ? {
+              ubicacionNuevaId:
+                Number(finalizarForm.ubicacionNuevaId) ||
+                finalizarForm.ubicacionNuevaId,
+            }
+          : {}),
+        ...(finalizarForm.observaciones.trim()
+          ? { observaciones: finalizarForm.observaciones.trim() }
+          : {}),
+      });
+      showSuccess("Asignación finalizada correctamente");
+      setFinalizandoAsig(null);
+      setFinalizarForm({ ubicacionNuevaId: "", observaciones: "" });
+      await Promise.allSettled([
+        asignaciones.fetchPorBien(id),
+        fetchOne(id, { force: true }),
+        fetchEstructura(id, { force: true }),
+        movimientos.fetchPorBien(id),
+      ]);
+    } catch (err) {
+      showError("Error al finalizar asignación", extractErrorMessage(err));
     }
   }
 
@@ -1051,6 +1184,12 @@ export function Component() {
                         : "—"}
                   </dd>
                 </div>
+                {oficinaActual?.nombre && (
+                  <div>
+                    <dt className="text-on-surface-variant">Oficina actual</dt>
+                    <dd className="font-medium">{oficinaActual.nombre}</dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-on-surface-variant">Fecha de alta</dt>
                   <dd className="font-medium">
@@ -1284,29 +1423,31 @@ export function Component() {
               (can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) ||
                 can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN))) && (
                 <div className="grid gap-3 border-t border-outline-variant pt-3 md:grid-cols-2">
-                  {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
-                    <form onSubmit={handleCambiarEstado} className="flex gap-2">
-                      <select
-                        value={nuevoEstado}
-                        onChange={(e) => setNuevoEstado(e.target.value)}
-                        className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-                        required
-                      >
-                        <option value="">Cambiar a estado...</option>
-                        {transicionesPermitidas.map((est) => (
-                          <option key={est} value={est}>
-                            {est}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="submit"
-                        className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-                      >
-                        Aplicar estado
-                      </button>
-                    </form>
-                  )}
+                  {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) &&
+                    (puedePasarAReparacion || puedeVolverADisponible) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {puedePasarAReparacion && (
+                          <button
+                            type="button"
+                            disabled={bien.mutating}
+                            onClick={() => handleCambiarEstado("EN_REPARACION")}
+                            className="h-9 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                          >
+                            Pasar a En reparación
+                          </button>
+                        )}
+                        {puedeVolverADisponible && (
+                          <button
+                            type="button"
+                            disabled={bien.mutating}
+                            onClick={() => handleCambiarEstado("DISPONIBLE")}
+                            className="h-9 rounded border border-primary px-3 py-1.5 text-xs font-semibold text-primary disabled:opacity-50"
+                          >
+                            Marcar como Disponible
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                   {can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN)) && (
                     <form onSubmit={handleDarDeBaja} className="flex gap-2">
@@ -1355,18 +1496,70 @@ export function Component() {
           <div className="grid gap-4 md:grid-cols-2">
             <SectionCard title="Estructura y relaciones">
               {(() => {
-                const estObj =
+                const resolveIdEntry = (key, val) => {
+                  const strVal = String(val);
+                  if (key === "marcaId") {
+                    const m = marcaMap.get(strVal);
+                    return m?.nombre ? ["marca", m.nombre] : null;
+                  }
+                  if (key === "modeloId") {
+                    const m = modeloMap.get(strVal);
+                    return m?.nombre ? ["modelo", m.nombre] : null;
+                  }
+                  if (key === "categoriaBienId") {
+                    const c = categoriaMap.get(strVal);
+                    return c?.nombre ? ["categoriaBien", c.nombre] : null;
+                  }
+                  if (key === "ubicacionId") {
+                    const u = ubicacionMap.get(strVal);
+                    return u?.nombre ? ["ubicacion", u.nombre] : null;
+                  }
+                  if (key === "empleadoId") {
+                    const e = empleadoMap.get(strVal);
+                    const name = e
+                      ? [e.apellido, e.nombre].filter(Boolean).join(", ") ||
+                        e.nombreCompleto
+                      : null;
+                    return name ? ["empleado", name] : null;
+                  }
+                  if (key === "oficinaId") {
+                    const o = oficinaMap.get(strVal);
+                    return o?.nombre ? ["oficina", o.nombre] : null;
+                  }
+                  if (key === "direccionId") {
+                    const d = direccionMap.get(strVal);
+                    return d?.nombre ? ["direccion", d.nombre] : null;
+                  }
+                  return null;
+                };
+
+                const estObj = [];
+                if (
                   estructuraData &&
                   typeof estructuraData === "object" &&
                   !Array.isArray(estructuraData)
-                    ? Object.entries(estructuraData).filter(
-                        ([k, v]) =>
-                          !ENVELOPE_KEYS.has(k) &&
-                          v !== null &&
-                          v !== undefined &&
-                          v !== "",
-                      )
-                    : [];
+                ) {
+                  const seenKeys = new Set();
+                  for (const [k, v] of Object.entries(estructuraData)) {
+                    if (v === null || v === undefined || v === "") continue;
+                    if (isIgnoredRelationalKey(k)) {
+                      const resolved = resolveIdEntry(k, v);
+                      if (
+                        resolved &&
+                        !estructuraData[resolved[0]] &&
+                        !seenKeys.has(resolved[0])
+                      ) {
+                        seenKeys.add(resolved[0]);
+                        estObj.push(resolved);
+                      }
+                      continue;
+                    }
+                    if (!seenKeys.has(k)) {
+                      seenKeys.add(k);
+                      estObj.push([k, v]);
+                    }
+                  }
+                }
 
                 if (
                   estObj.length === 0 &&
@@ -1381,19 +1574,23 @@ export function Component() {
                 }
 
                 return (
-                  <div className="space-y-2.5 text-xs">
+                  <div className="space-y-3 text-xs">
                     {estObj.length > 0 && (
-                      <dl className="space-y-1.5">
+                      <dl className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface">
                         {estObj.map(([k, v]) => (
                           <div
                             key={k}
-                            className="flex items-start justify-between gap-2 rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
+                            className="flex items-start justify-between gap-4 px-3.5 py-2"
                           >
                             <dt className="text-on-surface-variant">
                               {formatKeyLabel(k)}
                             </dt>
-                            <dd className="text-right font-medium text-on-surface">
-                              {formatReadableValue(v)}
+                            <dd className="text-right font-semibold text-on-surface">
+                              {Array.isArray(v)
+                                ? v.length === 0
+                                  ? "Ninguno"
+                                  : `${v.length} registro${v.length === 1 ? "" : "s"}`
+                                : formatReadableValue(v)}
                             </dd>
                           </div>
                         ))}
@@ -1401,28 +1598,39 @@ export function Component() {
                     )}
 
                     {componentesPadre.data.length > 0 && (
-                      <div className="space-y-1">
-                        <p className="text-[11px] font-medium text-on-surface-variant">
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-on-surface-variant">
                           Componentes instalados ({componentesPadre.data.length})
                         </p>
-                        <ul className="space-y-1">
+                        <ul className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface">
                           {componentesPadre.data.map((comp) => {
                             const compId = comp.bienComponenteId;
+                            const compBien =
+                              comp.bienComponente ||
+                              bienMap.get(String(compId ?? ""));
+                            const compLabel =
+                              comp.descripcion ||
+                              [
+                                compBien?.numeroPatrimonio,
+                                compBien?.descripcion || compBien?.nombre,
+                              ]
+                                .filter(Boolean)
+                                .join(" — ") ||
+                              "Componente";
                             return (
                               <li
                                 key={getEntityId(comp)}
-                                className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container/20 px-2.5 py-1.5"
+                                className="flex items-center justify-between gap-3 px-3.5 py-2"
                               >
-                                <span>
-                                  {comp.descripcion ||
-                                    `Componente #${compId}`}
+                                <span className="text-on-surface">
+                                  {compLabel}
                                 </span>
                                 {compId && (
                                   <Link
                                     to={`/inventario/bienes/${compId}`}
-                                    className="font-medium text-primary hover:underline"
+                                    className="shrink-0 font-medium text-primary hover:underline"
                                   >
-                                    Ver bien #{compId} →
+                                    Ver bien →
                                   </Link>
                                 )}
                               </li>
@@ -1433,25 +1641,37 @@ export function Component() {
                     )}
 
                     {componentesHijo.data.length > 0 && (
-                      <div className="space-y-1">
-                        <p className="text-[11px] font-medium text-on-surface-variant">
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-on-surface-variant">
                           Instalado dentro de ({componentesHijo.data.length})
                         </p>
-                        <ul className="space-y-1">
+                        <ul className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface">
                           {componentesHijo.data.map((comp) => {
                             const padreId = comp.bienPadreId;
+                            const padreBien =
+                              comp.bienPadre ||
+                              bienMap.get(String(padreId ?? ""));
+                            const padreLabel =
+                              [
+                                padreBien?.numeroPatrimonio,
+                                padreBien?.descripcion || padreBien?.nombre,
+                              ]
+                                .filter(Boolean)
+                                .join(" — ") || "Bien padre";
                             return (
                               <li
                                 key={getEntityId(comp)}
-                                className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container/20 px-2.5 py-1.5"
+                                className="flex items-center justify-between gap-3 px-3.5 py-2"
                               >
-                                <span>Bien padre #{padreId}</span>
+                                <span className="text-on-surface">
+                                  {padreLabel}
+                                </span>
                                 {padreId && (
                                   <Link
                                     to={`/inventario/bienes/${padreId}`}
-                                    className="font-medium text-primary hover:underline"
+                                    className="shrink-0 font-medium text-primary hover:underline"
                                   >
-                                    Ver bien #{padreId} →
+                                    Ver bien →
                                   </Link>
                                 )}
                               </li>
@@ -1480,12 +1700,12 @@ export function Component() {
 
                 if (typeof dependenciasData === "number") {
                   return (
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container/30 px-3 py-2">
+                    <div className="space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between rounded border border-outline-variant bg-surface px-3.5 py-2">
                         <span className="text-on-surface-variant">
                           Registros vinculados
                         </span>
-                        <span className="font-semibold text-on-surface">
+                        <span className="font-semibold tabular-nums text-on-surface">
                           {dependenciasData === 0
                             ? "Ninguno"
                             : `${dependenciasData} registro${dependenciasData === 1 ? "" : "s"}`}
@@ -1514,11 +1734,10 @@ export function Component() {
                   !Array.isArray(dependenciasData)
                     ? Object.entries(dependenciasData).filter(
                         ([k, v]) =>
-                          !ENVELOPE_KEYS.has(k) &&
-                          k !== "id" &&
-                          k !== "bienId" &&
+                          !isIgnoredRelationalKey(k) &&
                           v !== null &&
-                          v !== undefined,
+                          v !== undefined &&
+                          v !== "",
                       )
                     : [];
 
@@ -1531,7 +1750,7 @@ export function Component() {
                 }
 
                 return (
-                  <dl className="space-y-2 text-xs">
+                  <dl className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface text-xs">
                     {entries.map(([k, v]) => {
                       const linkInfo = BIEN_DEP_LINKS[k];
                       const countVal = Array.isArray(v)
@@ -1542,15 +1761,12 @@ export function Component() {
                             ? (v.count ?? v.total ?? v.cantidad)
                             : null;
                       return (
-                        <div
-                          key={k}
-                          className="rounded border border-outline-variant/60 bg-surface-container/30 px-2.5 py-1.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
+                        <div key={k} className="px-3.5 py-2">
+                          <div className="flex items-center justify-between gap-4">
                             <dt className="text-on-surface-variant">
                               {formatKeyLabel(k)}
                             </dt>
-                            <dd className="font-semibold text-on-surface">
+                            <dd className="font-semibold tabular-nums text-on-surface">
                               {Array.isArray(v)
                                 ? v.length === 0
                                   ? "Ninguno"
@@ -1589,53 +1805,128 @@ export function Component() {
               onSubmit={handleCrearAsignacion}
               className="grid gap-2 md:grid-cols-5"
             >
-            <select
-              value={tipoDestinatario}
-              onChange={(e) => {
-                setTipoDestinatario(e.target.value);
-                setDestinatarioId("");
-              }}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              {TIPOS_DESTINATARIO_ASIGNACION.map((t) => (
-                <option key={t} value={t}>
-                  Destino: {t}
-                </option>
-              ))}
-            </select>
+              <select
+                value={tipoDestinatario}
+                onChange={(e) => {
+                  setTipoDestinatario(e.target.value);
+                  setDestinatarioId("");
+                  setAsigUbicacionNuevaId("");
+                  setRequiereUbicacionManual(false);
+                }}
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              >
+                {TIPOS_DESTINATARIO_ASIGNACION.map((t) => (
+                  <option key={t} value={t}>
+                    Destino: {t}
+                  </option>
+                ))}
+              </select>
 
-            <SearchableSelect
-              value={destinatarioId}
-              onChange={(val) => setDestinatarioId(val)}
-              options={destinatarioOptions}
-              placeholder={`Seleccionar ${tipoDestinatario.toLowerCase()} *`}
-              emptyMessage="Sin destinatarios coincidentes"
-              required
-            />
+              <SearchableSelect
+                value={destinatarioId}
+                onChange={(val) => {
+                  setDestinatarioId(val);
+                  setAsigUbicacionNuevaId("");
+                  setRequiereUbicacionManual(false);
+                }}
+                options={destinatarioOptions}
+                placeholder={`Seleccionar ${tipoDestinatario.toLowerCase()} *`}
+                emptyMessage="Sin destinatarios coincidentes"
+                required
+              />
 
-            <input
-              type="date"
-              value={asigFechas.fechaDesde}
-              onChange={(e) =>
-                setAsigFechas({ ...asigFechas, fechaDesde: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Observaciones"
-              value={asigFechas.observaciones}
-              onChange={(e) =>
-                setAsigFechas({ ...asigFechas, observaciones: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+              {(tipoDestinatario === "DIRECCION" ||
+                requiereUbicacionManual) && (
+                <SearchableSelect
+                  value={asigUbicacionNuevaId}
+                  onChange={(val) => setAsigUbicacionNuevaId(val)}
+                  options={ubicacionesOptions}
+                  placeholder="Nueva ubicación *"
+                  emptyMessage="Sin ubicaciones coincidentes"
+                  required
+                />
+              )}
+
+              <input
+                type="date"
+                value={asigFechas.fechaDesde}
+                onChange={(e) =>
+                  setAsigFechas({ ...asigFechas, fechaDesde: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <input
+                placeholder="Observaciones"
+                value={asigFechas.observaciones}
+                onChange={(e) =>
+                  setAsigFechas({ ...asigFechas, observaciones: e.target.value })
+                }
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="h-9 rounded bg-primary px-3 text-xs font-semibold text-on-primary"
+              >
+                Asignar custodia
+              </button>
+            </form>
+          )}
+
+          {finalizandoAsig && (
+            <form
+              onSubmit={handleConfirmarFinalizar}
+              className="space-y-2 rounded border border-outline bg-surface-container-low p-3"
             >
-              Asignar custodia
-            </button>
-          </form>
+              <p className="text-xs font-semibold text-on-surface">
+                Finalizar asignación y registrar devolución
+              </p>
+              <div className="grid gap-2 md:grid-cols-3">
+                <SearchableSelect
+                  value={finalizarForm.ubicacionNuevaId}
+                  onChange={(val) =>
+                    setFinalizarForm({
+                      ...finalizarForm,
+                      ubicacionNuevaId: val,
+                    })
+                  }
+                  options={ubicacionesOptions}
+                  placeholder="Ubicación de devolución (opcional)"
+                  emptyMessage="Sin ubicaciones coincidentes"
+                />
+                <input
+                  placeholder="Observaciones de devolución (opcional)"
+                  value={finalizarForm.observaciones}
+                  onChange={(e) =>
+                    setFinalizarForm({
+                      ...finalizarForm,
+                      observaciones: e.target.value,
+                    })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    className="inline-flex h-9 flex-1 items-center justify-center rounded bg-primary px-3 text-xs font-semibold text-on-primary"
+                  >
+                    Confirmar devolución
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFinalizandoAsig(null);
+                      setFinalizarForm({
+                        ubicacionNuevaId: "",
+                        observaciones: "",
+                      });
+                    }}
+                    className="inline-flex h-9 items-center justify-center rounded border border-outline bg-surface px-3 text-xs"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </form>
           )}
 
           <DataTable
@@ -1678,26 +1969,14 @@ export function Component() {
               !r.fechaHasta && can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
                 <button
                   type="button"
-                  onClick={async () => {
-                    const ok = await confirmAction({
-                      title: "¿Finalizar asignación?",
-                      text: "Se dará por finalizada esta asignación.",
-                      confirmText: "Sí, finalizar",
-                      icon: "warning",
-                      danger: true,
+                  onClick={() => {
+                    setFinalizandoAsig(r);
+                    setFinalizarForm({
+                      ubicacionNuevaId: "",
+                      observaciones: "",
                     });
-                    if (!ok) return;
-                    try {
-                      await asignaciones.finalizar(getEntityId(r), {});
-                      showSuccess("Asignación finalizada correctamente");
-                    } catch (err) {
-                      showError(
-                        "Error al finalizar asignación",
-                        extractErrorMessage(err),
-                      );
-                    }
                   }}
-                  className="rounded border border-outline px-2 py-1 text-xs"
+                  className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
                 >
                   Finalizar asignación
                 </button>
