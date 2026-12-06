@@ -8,6 +8,7 @@ import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 const SUBDOMAIN_GROUPS = Object.freeze([
   {
     label: "Organización",
+    icon: "bi-diagram-3",
     links: [
       {
         to: "/organizacion/empresas",
@@ -28,6 +29,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Infraestructura",
+    icon: "bi-building",
     links: [
       {
         to: "/infraestructura/edificios",
@@ -43,6 +45,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Inventario",
+    icon: "bi-box-seam",
     links: [
       {
         to: "/inventario/categorias",
@@ -68,6 +71,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Catálogo",
+    icon: "bi-tags",
     links: [
       {
         to: "/catalogo/marcas",
@@ -83,6 +87,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Compras",
+    icon: "bi-cart-check",
     links: [
       {
         to: "/compras/proveedores",
@@ -98,6 +103,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Insumos",
+    icon: "bi-droplet-half",
     links: [
       {
         to: "/insumos/catalogo",
@@ -123,6 +129,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Trazabilidad",
+    icon: "bi-arrow-left-right",
     links: [
       {
         to: "/trazabilidad/remitos",
@@ -138,6 +145,7 @@ const SUBDOMAIN_GROUPS = Object.freeze([
   },
   {
     label: "Acceso y auditoría",
+    icon: "bi-shield-lock",
     links: [
       {
         to: "/acceso/usuarios",
@@ -268,7 +276,11 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
                     key={group.label}
                     className="space-y-1 border-t border-outline-variant pt-2"
                   >
-                    <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-on-surface">
+                    <p className="flex items-center gap-1.5 px-3 text-[11px] font-bold uppercase tracking-wider text-on-surface">
+                      <span
+                        aria-hidden="true"
+                        className={`bi ${group.icon} shrink-0 text-primary`}
+                      />
                       {group.label}
                     </p>
 
