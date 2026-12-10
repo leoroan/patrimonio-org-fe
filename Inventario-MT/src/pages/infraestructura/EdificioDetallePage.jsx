@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
+  useAsignacion,
+  useBien,
   useDeposito,
   useDireccion,
   useEdificio,
@@ -10,6 +12,11 @@ import {
   useResponsabilidadOficina,
   useUbicacion,
 } from "@/hooks";
+import {
+  ModalComprobantePdf,
+  ModalDevolucionPatrimonial,
+  ModalEntregaPatrimonial,
+} from "@/features/comprobantes";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_UBICACION } from "@/domain";
@@ -68,6 +75,11 @@ export function Component() {
     initialParams: { noPagination: true },
   });
   const responsabilidades = useResponsabilidadOficina();
+  const asignacionesOficina = useAsignacion();
+  const canVerAsignaciones = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
+  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
+  const canEditarAsignacion = can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION));
+  const canVerBienes = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
 
   const ubicacionMap = useMemo(() => {
     const map = new Map();
@@ -87,12 +99,25 @@ export function Component() {
   const [showOfiForm, setShowOfiForm] = useState(false);
   const [showDepForm, setShowDepForm] = useState(false);
   const [showEditOfiForm, setShowEditOfiForm] = useState(false);
+  const [entregaOficinaTarget, setEntregaOficinaTarget] = useState(null);
+  const [devolucionOficinaTarget, setDevolucionOficinaTarget] = useState(null);
+  const [pdfOficinaTarget, setPdfOficinaTarget] = useState(null);
 
-  // Carga bajo demanda: empleados solo al operar sobre una oficina (responsables) o abrir formularios.
+  // Carga bajo demanda: empleados y bienes solo al operar sobre una oficina o abrir formularios.
   const empleados = useEmpleado({
     autoFetch: Boolean(selectedOficina) || showOfiForm || showEditOfiForm,
     initialParams: { noPagination: true },
   });
+  const bienes = useBien({
+    autoFetch: Boolean(selectedOficina) && canVerBienes,
+    initialParams: { noPagination: true },
+  });
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const b of bienes.data) map.set(String(getEntityId(b)), b);
+    return map;
+  }, [bienes.data]);
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -365,6 +390,13 @@ export function Component() {
     }
   }
 
+  function fetchAsignacionesDeOficina(oficinaId) {
+    if (!oficinaId || !canVerAsignaciones) return Promise.resolve();
+    return asignacionesOficina
+      .fetchAll({ oficinaId, noPagination: true })
+      .catch(() => {});
+  }
+
   function handleGestionarOficina(oficinaRow) {
     const oId = getEntityId(oficinaRow);
     setSelectedOficina(oficinaRow);
@@ -378,6 +410,7 @@ export function Component() {
     setRespForm({ empleadoId: "", cargoResponsabilidad: "", fechaDesde: "" });
     responsabilidades.fetchPorOficina(oId).catch(() => {});
     oficinas.fetchDependencias(oId).catch(() => {});
+    fetchAsignacionesDeOficina(oId);
   }
 
   async function handleActualizarOficina(event) {
@@ -751,6 +784,16 @@ export function Component() {
 
                 return (
                   <div className="flex items-center gap-1.5 whitespace-nowrap">
+                    {canCrearAsignacion && !isDeleted && r.activo !== false && (
+                      <button
+                        type="button"
+                        onClick={() => setEntregaOficinaTarget(r)}
+                        className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                      >
+                        <i className="bi bi-plus-lg" aria-hidden="true" />
+                        <span>Entregar bien</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleGestionarOficina(r)}
@@ -786,7 +829,17 @@ export function Component() {
               subtitle="Información física, responsables y dependencias"
               focusKey={selectedOficina.id ?? selectedOficina.nombre}
               actions={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {canCrearAsignacion && selectedOficina.activo !== false && (
+                    <button
+                      type="button"
+                      onClick={() => setEntregaOficinaTarget(selectedOficina)}
+                      className="inline-flex items-center gap-1.5 rounded bg-primary px-2.5 py-1 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                    >
+                      <i className="bi bi-plus-lg" aria-hidden="true" />
+                      <span>Entregar bien a oficina</span>
+                    </button>
+                  )}
                   {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
                     <button
                       type="button"
@@ -1044,6 +1097,146 @@ export function Component() {
                   />
                 </div>
               </div>
+
+              {canVerAsignaciones && (
+                <div className="space-y-2 border-t border-outline-variant pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-semibold text-on-surface">
+                        Bienes patrimoniales bajo custodia de la oficina
+                      </h4>
+                      <p className="text-[11px] text-on-surface-variant">
+                        El responsable vigente firma los comprobantes de entrega
+                        y devolución en representación de la oficina.
+                      </p>
+                    </div>
+                  </div>
+
+                  <DataTable
+                    columns={[
+                      {
+                        key: "bien",
+                        label: "Bien patrimonial",
+                        render: (r) => {
+                          const bId = r.bienId ?? getEntityId(r.bien);
+                          if (!bId) return "—";
+                          const bObj = r.bien || bienMap.get(String(bId));
+                          const label = bObj
+                            ? [
+                                bObj.numeroPatrimonio || `#${bId}`,
+                                bObj.mtEquipo,
+                                bObj.descripcion || bObj.nombre,
+                              ]
+                                .filter(Boolean)
+                                .join(" — ")
+                            : `Bien #${bId}`;
+                          return (
+                            <Link
+                              to={`/inventario/bienes/${bId}`}
+                              className="text-primary underline"
+                            >
+                              {label}
+                            </Link>
+                          );
+                        },
+                      },
+                      {
+                        key: "fechaDesde",
+                        label: "Desde",
+                        render: (r) => formatDateValue(r.fechaDesde),
+                      },
+                      {
+                        key: "fechaHasta",
+                        label: "Estado / Hasta",
+                        render: (r) =>
+                          r.fechaHasta
+                            ? formatDateValue(r.fechaHasta)
+                            : "Vigente",
+                      },
+                      {
+                        key: "observaciones",
+                        label: "Observaciones",
+                        render: (r) => r.observaciones || "—",
+                      },
+                    ]}
+                    rows={asignacionesOficina.data.filter(
+                      (a) =>
+                        String(a.oficinaId ?? getEntityId(a.oficina)) ===
+                        String(getEntityId(selectedOficina)),
+                    )}
+                    loading={asignacionesOficina.loading}
+                    actionsWidthClass="w-72"
+                    renderActions={(r) => {
+                      const bObj =
+                        r.bien || bienMap.get(String(r.bienId ?? ""));
+                      const asigConOficina = {
+                        ...r,
+                        oficina: r.oficina || selectedOficina,
+                      };
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPdfOficinaTarget({
+                                asignacion: asigConOficina,
+                                bien: bObj,
+                                tipoOperacion: "ASIGNACION",
+                                tituloModal:
+                                  "Comprobante de entrega a oficina",
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                          >
+                            <i
+                              className="bi bi-file-earmark-pdf"
+                              aria-hidden="true"
+                            />
+                            <span>PDF Entrega</span>
+                          </button>
+                          {r.fechaHasta ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPdfOficinaTarget({
+                                  asignacion: asigConOficina,
+                                  bien: bObj,
+                                  tipoOperacion: "DEVOLUCION",
+                                  tituloModal:
+                                    "Comprobante de devolución de oficina",
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-outline bg-surface px-2 py-1 text-xs text-on-surface hover:bg-surface-container"
+                            >
+                              <i
+                                className="bi bi-file-earmark-pdf"
+                                aria-hidden="true"
+                              />
+                              <span>PDF Devolución</span>
+                            </button>
+                          ) : (
+                            canEditarAsignacion && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDevolucionOficinaTarget(asigConOficina)
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-outline bg-surface px-2 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
+                              >
+                                <i
+                                  className="bi bi-arrow-return-left"
+                                  aria-hidden="true"
+                                />
+                                <span>Devolver</span>
+                              </button>
+                            )
+                          )}
+                        </div>
+                      );
+                    }}
+                  />
+                </div>
+              )}
             </SectionCard>
           )}
         </div>
@@ -1405,6 +1598,59 @@ export function Component() {
           </div>
         </SectionCard>
       )}
+
+      <ModalEntregaPatrimonial
+        open={Boolean(entregaOficinaTarget)}
+        onClose={() => setEntregaOficinaTarget(null)}
+        oficinaPreseleccionada={entregaOficinaTarget}
+        onSuccess={() => {
+          const targetId = getEntityId(entregaOficinaTarget);
+          const selId = getEntityId(selectedOficina);
+          if (selId && String(selId) === String(targetId)) {
+            fetchAsignacionesDeOficina(selId);
+            oficinas.fetchDependencias(selId).catch(() => {});
+          }
+          edificio.fetchDependencias(id).catch(() => {});
+        }}
+      />
+
+      <ModalDevolucionPatrimonial
+        open={Boolean(devolucionOficinaTarget)}
+        onClose={() => setDevolucionOficinaTarget(null)}
+        asignacion={devolucionOficinaTarget}
+        bien={
+          devolucionOficinaTarget
+            ? devolucionOficinaTarget.bien ||
+              bienMap.get(String(devolucionOficinaTarget.bienId ?? ""))
+            : null
+        }
+        onSuccess={() => {
+          const selId = getEntityId(selectedOficina);
+          if (selId) {
+            fetchAsignacionesDeOficina(selId);
+            oficinas.fetchDependencias(selId).catch(() => {});
+          }
+          edificio.fetchDependencias(id).catch(() => {});
+        }}
+      />
+
+      <ModalComprobantePdf
+        open={Boolean(pdfOficinaTarget)}
+        onClose={() => setPdfOficinaTarget(null)}
+        asignacion={pdfOficinaTarget?.asignacion}
+        bien={pdfOficinaTarget?.bien}
+        tipoOperacion={pdfOficinaTarget?.tipoOperacion}
+        tituloModal={pdfOficinaTarget?.tituloModal}
+        catalogos={{
+          bienes: bienMap,
+          empleados: empleadoMap,
+          oficinas: oficinasEdificio,
+          direcciones: direccionMap,
+          ubicaciones: ubicacionMap,
+          edificios: reg ? [reg] : [],
+          responsabilidadesOficina: responsabilidades.data,
+        }}
+      />
     </div>
   );
 }

@@ -27,14 +27,16 @@ import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { useAutoFocusSection } from "@/hooks/useAutoFocusSection";
 import {
   esJerarquiaValida,
-  sonFechasCoherentes,
   tieneContactoLineaMovil,
-  tieneUnicoDestinatario,
-  TIPOS_DESTINATARIO_ASIGNACION,
   TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES,
   TIPOS_OPERACION_PATRIMONIAL_LABELS,
   TRANSICIONES_ESTADO_BIEN,
 } from "@/domain";
+import {
+  ModalComprobantePdf,
+  ModalDevolucionPatrimonial,
+  ModalEntregaPatrimonial,
+} from "@/features/comprobantes";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -336,21 +338,9 @@ export function Component() {
   });
 
   const [motivoBaja, setMotivoBaja] = useState("");
-
-  const [tipoDestinatario, setTipoDestinatario] = useState("EMPLEADO");
-  const [destinatarioId, setDestinatarioId] = useState("");
-  const [asigUbicacionNuevaId, setAsigUbicacionNuevaId] = useState("");
-  const [requiereUbicacionManual, setRequiereUbicacionManual] = useState(false);
-  const [asigFechas, setAsigFechas] = useState({
-    fechaDesde: "",
-    fechaHasta: "",
-    observaciones: "",
-  });
-  const [finalizandoAsig, setFinalizandoAsig] = useState(null);
-  const [finalizarForm, setFinalizarForm] = useState({
-    ubicacionNuevaId: "",
-    observaciones: "",
-  });
+  const [entregaModalOpen, setEntregaModalOpen] = useState(false);
+  const [devolucionTarget, setDevolucionTarget] = useState(null);
+  const [pdfModalTarget, setPdfModalTarget] = useState(null);
 
   const [autForm, setAutForm] = useState({
     empleadoId: "",
@@ -564,8 +554,13 @@ export function Component() {
     );
   }, [reg, ubicacionMap]);
 
+  const asignacionActivaRecord = useMemo(
+    () => asignaciones.data.find((a) => !a.fechaHasta) || null,
+    [asignaciones.data],
+  );
+
   const asignacionVigente = useMemo(() => {
-    const active = asignaciones.data.find((a) => !a.fechaHasta);
+    const active = asignacionActivaRecord;
     if (!active) return null;
     if (active.empleadoId) {
       const emp =
@@ -596,7 +591,7 @@ export function Component() {
       };
     }
     return null;
-  }, [asignaciones.data, empleadoMap, oficinaMap, direccionMap]);
+  }, [asignacionActivaRecord, empleadoMap, oficinaMap, direccionMap]);
 
   const atributosObj = useMemo(
     () => parseAtributosEspecificos(reg?.atributosEspecificos),
@@ -704,32 +699,6 @@ export function Component() {
     [empleados.data],
   );
 
-  const oficinasOptions = useMemo(
-    () =>
-      oficinas.data.map((o) => {
-        const oId = getEntityId(o);
-        return {
-          value: String(oId),
-          label: o.nombre || `Oficina #${oId}`,
-          sublabel: `#${oId}`,
-        };
-      }),
-    [oficinas.data],
-  );
-
-  const direccionesOptions = useMemo(
-    () =>
-      direcciones.data.map((d) => {
-        const dId = getEntityId(d);
-        return {
-          value: String(dId),
-          label: d.nombre || `Dirección #${dId}`,
-          sublabel: `#${dId}`,
-        };
-      }),
-    [direcciones.data],
-  );
-
   const proveedoresOptions = useMemo(
     () =>
       proveedores.data.map((prov) => {
@@ -741,13 +710,6 @@ export function Component() {
       }),
     [proveedores.data],
   );
-
-  const destinatarioOptions = useMemo(() => {
-    if (tipoDestinatario === "EMPLEADO") return empleadosOptions;
-    if (tipoDestinatario === "OFICINA") return oficinasOptions;
-    if (tipoDestinatario === "DIRECCION") return direccionesOptions;
-    return [];
-  }, [tipoDestinatario, empleadosOptions, oficinasOptions, direccionesOptions]);
 
   function handleOpenEdit() {
     if (!reg) return;
@@ -880,113 +842,14 @@ export function Component() {
     }
   }
 
-  async function handleCrearAsignacion(event) {
-    event.preventDefault();
-    setFormError("");
-
-    const destPayload = {
-      empleadoId: tipoDestinatario === "EMPLEADO" ? destinatarioId : null,
-      oficinaId: tipoDestinatario === "OFICINA" ? destinatarioId : null,
-      direccionId: tipoDestinatario === "DIRECCION" ? destinatarioId : null,
-    };
-
-    if (!tieneUnicoDestinatario(destPayload)) {
-      setFormError(
-        "Debe seleccionar exactamente un único destinatario (empleado, oficina o dirección).",
-      );
-      return;
-    }
-    if (!sonFechasCoherentes(asigFechas.fechaDesde, asigFechas.fechaHasta)) {
-      setFormError("Las fechas de vigencia de la asignación no son coherentes.");
-      return;
-    }
-
-    if (tipoDestinatario === "DIRECCION" && !asigUbicacionNuevaId) {
-      setFormError(
-        "La dirección destinataria no posee una ubicación física única. Seleccioná la nueva ubicación del bien.",
-      );
-      return;
-    }
-
-    try {
-      await asignaciones.create({
-        bienId: Number(id) || id,
-        ...(destPayload.empleadoId
-          ? { empleadoId: Number(destPayload.empleadoId) || destPayload.empleadoId }
-          : {}),
-        ...(destPayload.oficinaId
-          ? { oficinaId: Number(destPayload.oficinaId) || destPayload.oficinaId }
-          : {}),
-        ...(destPayload.direccionId
-          ? {
-              direccionId:
-                Number(destPayload.direccionId) || destPayload.direccionId,
-            }
-          : {}),
-        ...(asigUbicacionNuevaId
-          ? {
-              ubicacionNuevaId:
-                Number(asigUbicacionNuevaId) || asigUbicacionNuevaId,
-            }
-          : {}),
-        ...(asigFechas.fechaDesde ? { fechaDesde: asigFechas.fechaDesde } : {}),
-        ...(asigFechas.fechaHasta ? { fechaHasta: asigFechas.fechaHasta } : {}),
-        ...(asigFechas.observaciones.trim()
-          ? { observaciones: asigFechas.observaciones.trim() }
-          : {}),
-      });
-      showSuccess("Asignación registrada correctamente");
-      setDestinatarioId("");
-      setAsigUbicacionNuevaId("");
-      setRequiereUbicacionManual(false);
-      setAsigFechas({ fechaDesde: "", fechaHasta: "", observaciones: "" });
-      await Promise.allSettled([
-        asignaciones.fetchPorBien(id),
-        fetchOne(id, { force: true }),
-        fetchEstructura(id, { force: true }),
-        movimientos.fetchPorBien(id),
-      ]);
-    } catch (err) {
-      const msg = extractErrorMessage(err);
-      if (
-        tipoDestinatario === "EMPLEADO" &&
-        /ubicacionNuevaId|adscripci[oó]n/i.test(msg)
-      ) {
-        setRequiereUbicacionManual(true);
-      }
-      showError("Error al crear asignación", msg);
-    }
-  }
-
-  async function handleConfirmarFinalizar(event) {
-    event.preventDefault();
-    if (!finalizandoAsig) return;
-    const asigId = getEntityId(finalizandoAsig);
-    try {
-      await asignaciones.finalizar(asigId, {
-        ...(finalizarForm.ubicacionNuevaId
-          ? {
-              ubicacionNuevaId:
-                Number(finalizarForm.ubicacionNuevaId) ||
-                finalizarForm.ubicacionNuevaId,
-            }
-          : {}),
-        ...(finalizarForm.observaciones.trim()
-          ? { observaciones: finalizarForm.observaciones.trim() }
-          : {}),
-      });
-      showSuccess("Asignación finalizada correctamente");
-      setFinalizandoAsig(null);
-      setFinalizarForm({ ubicacionNuevaId: "", observaciones: "" });
-      await Promise.allSettled([
-        asignaciones.fetchPorBien(id),
-        fetchOne(id, { force: true }),
-        fetchEstructura(id, { force: true }),
-        movimientos.fetchPorBien(id),
-      ]);
-    } catch (err) {
-      showError("Error al finalizar asignación", extractErrorMessage(err));
-    }
+  async function refreshBienCustodia() {
+    await Promise.allSettled([
+      asignaciones.fetchPorBien(id),
+      fetchOne(id, { force: true }),
+      fetchEstructura(id, { force: true }),
+      fetchDependencias(id, { force: true }),
+      movimientos.fetchPorBien(id),
+    ]);
   }
 
   async function handleCrearComponente(event) {
@@ -1126,17 +989,60 @@ export function Component() {
                 : `Transiciones permitidas: ${transicionesPermitidas.join(", ")}`
             }
             actions={
-              can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && reg ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    editingBien ? setEditingBien(false) : handleOpenEdit()
-                  }
-                  className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary"
-                >
-                  {editingBien ? "Cancelar edición" : "Editar bien"}
-                </button>
-              ) : null
+              <div className="flex flex-wrap items-center gap-2">
+                {reg &&
+                  estadoActual === "DISPONIBLE" &&
+                  !asignacionActivaRecord &&
+                  can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) && (
+                    <button
+                      type="button"
+                      onClick={() => setEntregaModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                    >
+                      <i className="bi bi-box-arrow-up-right" aria-hidden="true" />
+                      <span>Entregar bien</span>
+                    </button>
+                  )}
+                {asignacionActivaRecord && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPdfModalTarget({
+                        asignacion: asignacionActivaRecord,
+                        bien: reg,
+                        tipoOperacion: "ASIGNACION",
+                        tituloModal: "Comprobante de entrega vigente",
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded border border-primary px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary-container"
+                  >
+                    <i className="bi bi-printer" aria-hidden="true" />
+                    <span>Comprobante de entrega</span>
+                  </button>
+                )}
+                {asignacionActivaRecord &&
+                  can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) && (
+                    <button
+                      type="button"
+                      onClick={() => setDevolucionTarget(asignacionActivaRecord)}
+                      className="inline-flex items-center gap-1.5 rounded border border-outline bg-surface px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container"
+                    >
+                      <i className="bi bi-arrow-return-left" aria-hidden="true" />
+                      <span>Registrar devolución</span>
+                    </button>
+                  )}
+                {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && reg && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      editingBien ? setEditingBien(false) : handleOpenEdit()
+                    }
+                    className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary"
+                  >
+                    {editingBien ? "Cancelar edición" : "Editar bien"}
+                  </button>
+                )}
+              </div>
             }
           >
             {reg && (
@@ -1804,137 +1710,53 @@ export function Component() {
       {activeTab === "asignaciones" && (
         <SectionCard
           title="Asignaciones de tenencia"
-          subtitle="Exclusividad mutua estricta (XOR): cada asignación se dirige a un Empleado, una Oficina o una Dirección."
-        >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) && (
-            <form
-              onSubmit={handleCrearAsignacion}
-              className="grid gap-2 md:grid-cols-5"
-            >
-              <select
-                value={tipoDestinatario}
-                onChange={(e) => {
-                  setTipoDestinatario(e.target.value);
-                  setDestinatarioId("");
-                  setAsigUbicacionNuevaId("");
-                  setRequiereUbicacionManual(false);
-                }}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              >
-                {TIPOS_DESTINATARIO_ASIGNACION.map((t) => (
-                  <option key={t} value={t}>
-                    Destino: {t}
-                  </option>
-                ))}
-              </select>
-
-              <SearchableSelect
-                value={destinatarioId}
-                onChange={(val) => {
-                  setDestinatarioId(val);
-                  setAsigUbicacionNuevaId("");
-                  setRequiereUbicacionManual(false);
-                }}
-                options={destinatarioOptions}
-                placeholder={`Seleccionar ${tipoDestinatario.toLowerCase()} *`}
-                emptyMessage="Sin destinatarios coincidentes"
-                required
-              />
-
-              {(tipoDestinatario === "DIRECCION" ||
-                requiereUbicacionManual) && (
-                <SearchableSelect
-                  value={asigUbicacionNuevaId}
-                  onChange={(val) => setAsigUbicacionNuevaId(val)}
-                  options={ubicacionesOptions}
-                  placeholder="Nueva ubicación *"
-                  emptyMessage="Sin ubicaciones coincidentes"
-                  required
-                />
-              )}
-
-              <input
-                type="date"
-                value={asigFechas.fechaDesde}
-                onChange={(e) =>
-                  setAsigFechas({ ...asigFechas, fechaDesde: e.target.value })
-                }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-              <input
-                placeholder="Observaciones"
-                value={asigFechas.observaciones}
-                onChange={(e) =>
-                  setAsigFechas({ ...asigFechas, observaciones: e.target.value })
-                }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="h-9 rounded bg-primary px-3 text-xs font-semibold text-on-primary"
-              >
-                Asignar custodia
-              </button>
-            </form>
-          )}
-
-          {finalizandoAsig && (
-            <form
-              onSubmit={handleConfirmarFinalizar}
-              className="space-y-2 rounded border border-outline bg-surface-container-low p-3"
-            >
-              <p className="text-xs font-semibold text-on-surface">
-                Finalizar asignación y registrar devolución
-              </p>
-              <div className="grid gap-2 md:grid-cols-3">
-                <SearchableSelect
-                  value={finalizarForm.ubicacionNuevaId}
-                  onChange={(val) =>
-                    setFinalizarForm({
-                      ...finalizarForm,
-                      ubicacionNuevaId: val,
-                    })
-                  }
-                  options={ubicacionesOptions}
-                  placeholder="Ubicación de devolución (opcional)"
-                  emptyMessage="Sin ubicaciones coincidentes"
-                />
-                <input
-                  placeholder="Observaciones de devolución (opcional)"
-                  value={finalizarForm.observaciones}
-                  onChange={(e) =>
-                    setFinalizarForm({
-                      ...finalizarForm,
-                      observaciones: e.target.value,
-                    })
-                  }
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="submit"
-                    className="inline-flex h-9 flex-1 items-center justify-center rounded bg-primary px-3 text-xs font-semibold text-on-primary"
-                  >
-                    Confirmar devolución
-                  </button>
+          subtitle="Exclusividad mutua estricta (XOR): cada asignación se dirige a un Empleado, una Oficina o una Dirección, con emisión automática de comprobante."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {reg &&
+                estadoActual === "DISPONIBLE" &&
+                !asignacionActivaRecord &&
+                can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setFinalizandoAsig(null);
-                      setFinalizarForm({
-                        ubicacionNuevaId: "",
-                        observaciones: "",
-                      });
-                    }}
-                    className="inline-flex h-9 items-center justify-center rounded border border-outline bg-surface px-3 text-xs"
+                    onClick={() => setEntregaModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover"
                   >
-                    Cancelar
+                    <i className="bi bi-plus-lg" aria-hidden="true" />
+                    <span>Entregar bien</span>
                   </button>
-                </div>
-              </div>
-            </form>
-          )}
-
+                )}
+              {asignacionActivaRecord && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPdfModalTarget({
+                      asignacion: asignacionActivaRecord,
+                      bien: reg,
+                      tipoOperacion: "ASIGNACION",
+                      tituloModal: "Comprobante de entrega vigente",
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded border border-primary px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary-container"
+                >
+                  <i className="bi bi-printer" aria-hidden="true" />
+                  <span>Imprimir entrega actual</span>
+                </button>
+              )}
+              {asignacionActivaRecord &&
+                can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) && (
+                  <button
+                    type="button"
+                    onClick={() => setDevolucionTarget(asignacionActivaRecord)}
+                    className="inline-flex items-center gap-1.5 rounded border border-outline bg-surface px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container"
+                  >
+                    <i className="bi bi-arrow-return-left" aria-hidden="true" />
+                    <span>Registrar devolución</span>
+                  </button>
+                )}
+            </div>
+          }
+        >
           <DataTable
             columns={[
               {
@@ -1968,26 +1790,62 @@ export function Component() {
                 render: (r) =>
                   r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
               },
+              {
+                key: "observaciones",
+                label: "Observaciones",
+                render: (r) => r.observaciones || "—",
+              },
             ]}
             rows={asignaciones.data}
             loading={asignaciones.loading}
-            renderActions={(r) =>
-              !r.fechaHasta && can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
+            actionsWidthClass="w-72"
+            renderActions={(r) => (
+              <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    setFinalizandoAsig(r);
-                    setFinalizarForm({
-                      ubicacionNuevaId: "",
-                      observaciones: "",
-                    });
-                  }}
-                  className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
+                  onClick={() =>
+                    setPdfModalTarget({
+                      asignacion: r,
+                      bien: reg,
+                      tipoOperacion: "ASIGNACION",
+                      tituloModal: "Comprobante de entrega patrimonial",
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
                 >
-                  Finalizar asignación
+                  <i className="bi bi-file-earmark-pdf" aria-hidden="true" />
+                  <span>PDF Entrega</span>
                 </button>
-              ) : null
-            }
+                {r.fechaHasta ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPdfModalTarget({
+                        asignacion: r,
+                        bien: reg,
+                        tipoOperacion: "DEVOLUCION",
+                        tituloModal: "Comprobante de devolución patrimonial",
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-outline bg-surface px-2 py-1 text-xs text-on-surface hover:bg-surface-container"
+                  >
+                    <i className="bi bi-file-earmark-pdf" aria-hidden="true" />
+                    <span>PDF Devolución</span>
+                  </button>
+                ) : (
+                  can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) && (
+                    <button
+                      type="button"
+                      onClick={() => setDevolucionTarget(r)}
+                      className="inline-flex items-center gap-1 rounded border border-outline bg-surface px-2 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
+                    >
+                      <i className="bi bi-arrow-return-left" aria-hidden="true" />
+                      <span>Devolver</span>
+                    </button>
+                  )
+                )}
+              </div>
+            )}
           />
         </SectionCard>
       )}
@@ -2766,9 +2624,77 @@ export function Component() {
             ]}
             rows={movimientos.data}
             loading={movimientos.loading}
+            renderActions={(r) => {
+              const remitoId =
+                r.remitoId ?? r.remito_id ?? getEntityId(r.remito);
+              const tipo =
+                r.tipoMovimiento ?? r.tipo_movimiento ?? r.tipoOperacion;
+              const admitePdf =
+                Boolean(remitoId) ||
+                ["ASIGNACION", "DEVOLUCION", "TRASLADO"].includes(tipo);
+              if (!admitePdf) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPdfModalTarget({
+                      remitoId: remitoId || null,
+                      movimiento: r,
+                      bien: reg,
+                      tipoOperacion: tipo || "",
+                      tituloModal: "Comprobante del movimiento patrimonial",
+                    })
+                  }
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                >
+                  <i className="bi bi-printer" aria-hidden="true" />
+                  <span>Imprimir / PDF</span>
+                </button>
+              );
+            }}
           />
         </SectionCard>
       )}
+
+      <ModalEntregaPatrimonial
+        open={entregaModalOpen}
+        onClose={() => setEntregaModalOpen(false)}
+        bienPreseleccionado={reg}
+        onSuccess={() => {
+          refreshBienCustodia();
+        }}
+      />
+
+      <ModalDevolucionPatrimonial
+        open={Boolean(devolucionTarget)}
+        onClose={() => setDevolucionTarget(null)}
+        asignacion={devolucionTarget}
+        bien={reg}
+        onSuccess={() => {
+          refreshBienCustodia();
+        }}
+      />
+
+      <ModalComprobantePdf
+        open={Boolean(pdfModalTarget)}
+        onClose={() => setPdfModalTarget(null)}
+        remitoId={pdfModalTarget?.remitoId}
+        asignacion={pdfModalTarget?.asignacion}
+        movimiento={pdfModalTarget?.movimiento}
+        bien={pdfModalTarget?.bien ?? reg}
+        tipoOperacion={pdfModalTarget?.tipoOperacion}
+        tituloModal={pdfModalTarget?.tituloModal}
+        catalogos={{
+          empleados: empleadoMap,
+          oficinas: oficinaMap,
+          direcciones: direccionMap,
+          ubicaciones: ubicacionMap,
+          categorias: categoriaMap,
+          marcas: marcaMap,
+          modelos: modeloMap,
+          asignaciones: asignaciones.data,
+        }}
+      />
     </div>
   );
 }

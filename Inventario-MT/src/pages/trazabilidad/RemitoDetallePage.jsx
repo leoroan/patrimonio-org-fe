@@ -1,22 +1,30 @@
 // Detalle documental de remito: renglones validados por tipo de operación, confirmación/anulación y movimientos asociados.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import {
   useBien,
+  useDireccion,
+  useEmpleado,
   useMovimientoBien,
+  useOficina,
   useRemito,
   useRemitoDetalle,
   useUbicacion,
 } from "@/hooks";
+import { asignacionService } from "@/services/inventario/asignacionService";
+import { queryKeys } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   ESTADOS_BIEN,
   obtenerErroresRemitoDetalle,
   TIPOS_OPERACION_PATRIMONIAL,
+  TIPOS_OPERACION_PATRIMONIAL_LABELS,
   validarAnulacionRemito,
   validarConfirmacionRemito,
 } from "@/domain";
+import { ModalComprobantePdf } from "@/features/comprobantes";
 import {
   confirmAction,
   confirmDelete,
@@ -49,6 +57,15 @@ const INITIAL_DETALLE = {
   observaciones: "",
 };
 
+function resolveEmpleadoDisplay(empObj, fallbackId, map) {
+  const emp = empObj || (fallbackId ? map.get(String(fallbackId)) : null);
+  if (emp) {
+    const full = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+    if (full) return full;
+  }
+  return fallbackId ? `Empleado #${fallbackId}` : "—";
+}
+
 export function Component() {
   const { can } = useAuth();
   const { id } = useParams();
@@ -64,12 +81,44 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
+  const empleados = useEmpleado({
+    autoFetch: can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO)),
+    initialParams: { noPagination: true },
+  });
+  const oficinas = useOficina({
+    autoFetch: can(permiso(ACCIONES.VER, RECURSOS.OFICINA)),
+    initialParams: { noPagination: true },
+  });
+  const direcciones = useDireccion({
+    autoFetch: can(permiso(ACCIONES.VER, RECURSOS.DIRECCION)),
+    initialParams: { noPagination: true },
+  });
+
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   const bienMap = useMemo(() => {
     const map = new Map();
     for (const b of bienes.data) map.set(String(getEntityId(b)), b);
     return map;
   }, [bienes.data]);
+
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empleados.data) map.set(String(getEntityId(emp)), emp);
+    return map;
+  }, [empleados.data]);
+
+  const oficinaMap = useMemo(() => {
+    const map = new Map();
+    for (const ofi of oficinas.data) map.set(String(getEntityId(ofi)), ofi);
+    return map;
+  }, [oficinas.data]);
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    for (const dir of direcciones.data) map.set(String(getEntityId(dir)), dir);
+    return map;
+  }, [direcciones.data]);
 
   const bienOptions = useMemo(
     () => bienes.data.map(formatBienOption),
@@ -81,6 +130,29 @@ export function Component() {
     for (const u of ubicaciones.data) map.set(String(getEntityId(u)), u);
     return map;
   }, [ubicaciones.data]);
+
+  const ubicacionesOptions = useMemo(
+    () =>
+      ubicaciones.data.map((u) => {
+        const uId = getEntityId(u);
+        return {
+          value: String(uId),
+          label: u.nombre || `Ubicación #${uId}`,
+          sublabel: [
+            u.tipo,
+            u.piso ? `Piso ${u.piso}` : "",
+            u.edificio?.nombre,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [ubicaciones.data],
+  );
+
+  function formatEmpleadoNombre(empObj, fallbackId) {
+    return resolveEmpleadoDisplay(empObj, fallbackId, empleadoMap);
+  }
 
   function renderBienLink(bienId, bienObj) {
     if (!bienId) return "—";
@@ -111,6 +183,57 @@ export function Component() {
   const [motivoAnulacion, setMotivoAnulacion] = useState("");
   const [obsEdicion, setObsEdicion] = useState("");
   const [formError, setFormError] = useState("");
+
+  const asignacionesBienQuery = useQuery({
+    queryKey: queryKeys.custom(
+      "asignacion",
+      "por-bien-remito",
+      String(detalleForm.bienId || ""),
+    ),
+    queryFn: async ({ signal }) => {
+      const res = await asignacionService.getPorBien(detalleForm.bienId, {
+        signal,
+      });
+      const payload = res?.payload ?? res;
+      if (Array.isArray(payload)) return payload;
+      if (Array.isArray(payload?.data)) return payload.data;
+      if (Array.isArray(payload?.rows)) return payload.rows;
+      return [];
+    },
+    enabled: Boolean(
+      detalleForm.bienId && can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION)),
+    ),
+  });
+
+  const asignacionesDelBienOptions = useMemo(() => {
+    const rows = asignacionesBienQuery.data ?? [];
+    return rows.map((asig) => {
+      const aId = getEntityId(asig);
+      let dest = "Custodia";
+      if (asig.empleadoId || asig.empleado) {
+        dest = resolveEmpleadoDisplay(
+          asig.empleado,
+          asig.empleadoId,
+          empleadoMap,
+        );
+      } else if (asig.oficinaId || asig.oficina) {
+        const ofi = asig.oficina || oficinaMap.get(String(asig.oficinaId));
+        dest = ofi?.nombre || `Oficina #${asig.oficinaId}`;
+      } else if (asig.direccionId || asig.direccion) {
+        const dir =
+          asig.direccion || direccionMap.get(String(asig.direccionId));
+        dest = dir?.nombre || `Dirección #${asig.direccionId}`;
+      }
+      const estadoVig = asig.fechaHasta
+        ? `Finalizada ${formatDateValue(asig.fechaHasta)}`
+        : "Vigente";
+      return {
+        value: String(aId),
+        label: `${dest} (${estadoVig})`,
+        sublabel: `Desde ${formatDateValue(asig.fechaDesde)} · Asig. #${aId}`,
+      };
+    });
+  }, [asignacionesBienQuery.data, empleadoMap, oficinaMap, direccionMap]);
 
   const { fetchOne } = remito;
   const { fetchPorRemito: fetchDetRemito } = detalles;
@@ -251,9 +374,21 @@ export function Component() {
             ? `Remito ${reg.numero || `#${id}`} (${estadoActual})`
             : `Remito #${id}`
         }
-        description="Administración de renglones de detalle (RemitoDetalle), transiciones de estado del comprobante y movimientos patrimoniales respaldados."
+        description="Detalle documental del comprobante patrimonial, renglones asociados, confirmación y emisión en formato PDF A4."
         backTo="/trazabilidad/remitos"
         backLabel="Volver a remitos"
+        actions={
+          reg ? (
+            <button
+              type="button"
+              onClick={() => setPdfOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+            >
+              <i className="bi bi-printer" aria-hidden="true" />
+              <span>Imprimir / PDF</span>
+            </button>
+          ) : null
+        }
       />
 
       <ErrorMessage
@@ -287,9 +422,39 @@ export function Component() {
               </dd>
             </div>
             <div>
-              <dt className="text-on-surface-variant">Emisor / Receptor</dt>
+              <dt className="text-on-surface-variant">Emisor</dt>
               <dd className="font-medium">
-                {reg.empleadoEmisorId ?? "—"} / {reg.empleadoReceptorId ?? "—"}
+                {reg.empleadoEmisorId ? (
+                  <Link
+                    to={`/organizacion/empleados/${reg.empleadoEmisorId}`}
+                    className="text-primary underline"
+                  >
+                    {formatEmpleadoNombre(
+                      reg.empleadoEmisor,
+                      reg.empleadoEmisorId,
+                    )}
+                  </Link>
+                ) : (
+                  formatEmpleadoNombre(reg.empleadoEmisor, null)
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-on-surface-variant">Receptor</dt>
+              <dd className="font-medium">
+                {reg.empleadoReceptorId ? (
+                  <Link
+                    to={`/organizacion/empleados/${reg.empleadoReceptorId}`}
+                    className="text-primary underline"
+                  >
+                    {formatEmpleadoNombre(
+                      reg.empleadoReceptor,
+                      reg.empleadoReceptorId,
+                    )}
+                  </Link>
+                ) : (
+                  formatEmpleadoNombre(reg.empleadoReceptor, null)
+                )}
               </dd>
             </div>
             <div>
@@ -397,123 +562,206 @@ export function Component() {
         {esPendiente && can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_DETALLE)) && (
           <form
             onSubmit={handleAgregarDetalle}
-            className="grid gap-2 md:grid-cols-4"
+            className="grid gap-3 rounded border border-outline-variant bg-surface-container-low p-3 md:grid-cols-4"
           >
-            <SearchableSelect
-              value={detalleForm.bienId}
-              onChange={(val) =>
-                setDetalleForm({ ...detalleForm, bienId: val })
-              }
-              options={bienOptions}
-              placeholder="Bien * (MT equipo, patrimonio o descripción)"
-              required
-            />
-            <select
-              value={detalleForm.tipoOperacion}
-              onChange={(e) =>
-                setDetalleForm({
-                  ...detalleForm,
-                  tipoOperacion: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              {TIPOS_OPERACION_PATRIMONIAL.map((op) => (
-                <option key={op} value={op}>
-                  {op}
-                </option>
-              ))}
-            </select>
-            <input
-              placeholder="Ubicación origen ID"
-              value={detalleForm.ubicacionOrigenId}
-              onChange={(e) =>
-                setDetalleForm({
-                  ...detalleForm,
-                  ubicacionOrigenId: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Ubicación destino ID"
-              value={detalleForm.ubicacionDestinoId}
-              onChange={(e) =>
-                setDetalleForm({
-                  ...detalleForm,
-                  ubicacionDestinoId: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Asignación anterior ID"
-              value={detalleForm.asignacionAnteriorId}
-              onChange={(e) =>
-                setDetalleForm({
-                  ...detalleForm,
-                  asignacionAnteriorId: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Asignación nueva ID"
-              value={detalleForm.asignacionNuevaId}
-              onChange={(e) =>
-                setDetalleForm({
-                  ...detalleForm,
-                  asignacionNuevaId: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <select
-              value={detalleForm.estadoAnterior}
-              onChange={(e) =>
-                setDetalleForm({
-                  ...detalleForm,
-                  estadoAnterior: e.target.value,
-                })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Estado anterior (opcional)</option>
-              {ESTADOS_BIEN.map((est) => (
-                <option key={est} value={est}>
-                  {est}
-                </option>
-              ))}
-            </select>
-            <select
-              value={detalleForm.estadoNuevo}
-              onChange={(e) =>
-                setDetalleForm({ ...detalleForm, estadoNuevo: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="">Estado nuevo (según op.)</option>
-              {ESTADOS_BIEN.map((est) => (
-                <option key={est} value={est}>
-                  {est}
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-2 md:col-span-4">
-              <input
-                placeholder="Observaciones del renglón"
-                value={detalleForm.observaciones}
+            <div className="space-y-1 text-xs md:col-span-2">
+              <span className="font-medium text-on-surface-variant">
+                Bien patrimonial *
+              </span>
+              <SearchableSelect
+                value={detalleForm.bienId}
+                onChange={(val) => {
+                  const selectedBien = val ? bienMap.get(String(val)) : null;
+                  const defaultOrigen = selectedBien?.ubicacionId
+                    ? String(selectedBien.ubicacionId)
+                    : "";
+                  setDetalleForm({
+                    ...detalleForm,
+                    bienId: val,
+                    ubicacionOrigenId:
+                      detalleForm.ubicacionOrigenId || defaultOrigen,
+                    asignacionAnteriorId: "",
+                    asignacionNuevaId: "",
+                  });
+                }}
+                options={bienOptions}
+                placeholder="Buscar por MT equipo, patrimonio o descripción"
+                required
+              />
+            </div>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Tipo de operación *
+              </span>
+              <select
+                value={detalleForm.tipoOperacion}
                 onChange={(e) =>
                   setDetalleForm({
                     ...detalleForm,
-                    observaciones: e.target.value,
+                    tipoOperacion: e.target.value,
                   })
                 }
-                className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+              >
+                {TIPOS_OPERACION_PATRIMONIAL.map((op) => (
+                  <option key={op} value={op}>
+                    {TIPOS_OPERACION_PATRIMONIAL_LABELS[op] ?? op}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Ubicación de origen
+              </span>
+              <SearchableSelect
+                value={detalleForm.ubicacionOrigenId}
+                onChange={(val) =>
+                  setDetalleForm({
+                    ...detalleForm,
+                    ubicacionOrigenId: val,
+                  })
+                }
+                options={ubicacionesOptions}
+                placeholder="Seleccionar origen..."
+                emptyMessage="Sin ubicaciones"
               />
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Ubicación de destino
+              </span>
+              <SearchableSelect
+                value={detalleForm.ubicacionDestinoId}
+                onChange={(val) =>
+                  setDetalleForm({
+                    ...detalleForm,
+                    ubicacionDestinoId: val,
+                  })
+                }
+                options={ubicacionesOptions}
+                placeholder="Seleccionar destino..."
+                emptyMessage="Sin ubicaciones"
+              />
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Asignación anterior{" "}
+                {detalleForm.tipoOperacion === "DEVOLUCION" ? "*" : "(opcional)"}
+              </span>
+              <SearchableSelect
+                value={detalleForm.asignacionAnteriorId}
+                onChange={(val) =>
+                  setDetalleForm({
+                    ...detalleForm,
+                    asignacionAnteriorId: val,
+                  })
+                }
+                options={asignacionesDelBienOptions}
+                disabled={!detalleForm.bienId}
+                placeholder={
+                  detalleForm.bienId
+                    ? "Seleccionar asignación anterior..."
+                    : "Seleccione primero un bien"
+                }
+                emptyMessage="El bien no registra asignaciones"
+              />
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Asignación nueva{" "}
+                {detalleForm.tipoOperacion === "ASIGNACION" ? "*" : "(opcional)"}
+              </span>
+              <SearchableSelect
+                value={detalleForm.asignacionNuevaId}
+                onChange={(val) =>
+                  setDetalleForm({
+                    ...detalleForm,
+                    asignacionNuevaId: val,
+                  })
+                }
+                options={asignacionesDelBienOptions}
+                disabled={!detalleForm.bienId}
+                placeholder={
+                  detalleForm.bienId
+                    ? "Seleccionar asignación nueva..."
+                    : "Seleccione primero un bien"
+                }
+                emptyMessage="El bien no registra asignaciones"
+              />
+            </div>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Estado anterior
+              </span>
+              <select
+                value={detalleForm.estadoAnterior}
+                onChange={(e) =>
+                  setDetalleForm({
+                    ...detalleForm,
+                    estadoAnterior: e.target.value,
+                  })
+                }
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+              >
+                <option value="">Sin especificar</option>
+                {ESTADOS_BIEN.map((est) => (
+                  <option key={est} value={est}>
+                    {est}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface-variant">
+                Estado nuevo
+              </span>
+              <select
+                value={detalleForm.estadoNuevo}
+                onChange={(e) =>
+                  setDetalleForm({
+                    ...detalleForm,
+                    estadoNuevo: e.target.value,
+                  })
+                }
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+              >
+                <option value="">Según operación</option>
+                {ESTADOS_BIEN.map((est) => (
+                  <option key={est} value={est}>
+                    {est}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex items-end gap-2 md:col-span-3">
+              <label className="flex-1 space-y-1 text-xs">
+                <span className="font-medium text-on-surface-variant">
+                  Observaciones del renglón
+                </span>
+                <input
+                  placeholder="Detalle o estado del activo en este renglón"
+                  value={detalleForm.observaciones}
+                  onChange={(e) =>
+                    setDetalleForm({
+                      ...detalleForm,
+                      observaciones: e.target.value,
+                    })
+                  }
+                  className="h-9 w-full rounded border border-outline bg-surface px-2 text-xs"
+                />
+              </label>
               <button
                 type="submit"
-                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                className="h-9 rounded bg-primary px-3.5 text-xs font-semibold text-on-primary"
               >
                 Agregar renglón
               </button>
@@ -591,6 +839,26 @@ export function Component() {
           loading={movimientos.loading}
         />
       </SectionCard>
+
+      <ModalComprobantePdf
+        open={pdfOpen}
+        onClose={() => setPdfOpen(false)}
+        remito={reg}
+        remitoId={id}
+        remitoDetalles={detalles.data}
+        tituloModal={
+          reg?.numero
+            ? `Comprobante ${reg.numero}`
+            : `Comprobante de remito #${id}`
+        }
+        catalogos={{
+          bienes: bienMap,
+          empleados: empleadoMap,
+          oficinas: oficinaMap,
+          direcciones: direccionMap,
+          ubicaciones: ubicacionMap,
+        }}
+      />
     </div>
   );
 }

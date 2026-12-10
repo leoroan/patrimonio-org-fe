@@ -10,9 +10,13 @@ import {
   useEmpleado,
   useOficina,
   useResponsabilidadOficina,
-  useUbicacion,
   useUsuario,
 } from "@/hooks";
+import {
+  ModalComprobantePdf,
+  ModalDevolucionPatrimonial,
+  ModalEntregaPatrimonial,
+} from "@/features/comprobantes";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida, sonFechasCoherentes } from "@/domain";
@@ -112,24 +116,6 @@ export function Component() {
     autoFetch: activeTab === "tenencia",
     initialParams: { noPagination: true },
   });
-  const ubicaciones = useUbicacion({
-    autoFetch: activeTab === "tenencia",
-    initialParams: { noPagination: true },
-  });
-  const ubicacionesOptions = useMemo(
-    () =>
-      ubicaciones.data.map((u) => {
-        const uId = getEntityId(u);
-        return {
-          value: String(uId),
-          label: u.nombre || `Ubicación #${uId}`,
-          sublabel: [u.tipo, u.oficina?.nombre, u.edificio?.nombre]
-            .filter(Boolean)
-            .join(" · "),
-        };
-      }),
-    [ubicaciones.data],
-  );
   const bienMap = useMemo(() => {
     const map = new Map();
     for (const b of bienes.data) map.set(String(getEntityId(b)), b);
@@ -257,17 +243,9 @@ export function Component() {
   const mostrarAdsForm =
     adsFormOpen || (!adscripciones.loading && !tieneAdscripcionVigente);
 
-  const [asigFormOpen, setAsigFormOpen] = useState(false);
-  const [asigForm, setAsigForm] = useState({
-    bienId: "",
-    fechaDesde: "",
-    observaciones: "",
-  });
-  const [finalizandoAsig, setFinalizandoAsig] = useState(null);
-  const [finalizarForm, setFinalizarForm] = useState({
-    ubicacionNuevaId: "",
-    observaciones: "",
-  });
+  const [entregaModalOpen, setEntregaModalOpen] = useState(false);
+  const [devolucionTarget, setDevolucionTarget] = useState(null);
+  const [pdfModalTarget, setPdfModalTarget] = useState(null);
   const [autFormOpen, setAutFormOpen] = useState(false);
   const [autForm, setAutForm] = useState({ bienId: "", observaciones: "" });
 
@@ -287,51 +265,12 @@ export function Component() {
     [bienes.data],
   );
 
-  async function handleCrearAsignacion(event) {
-    event.preventDefault();
-    setFormError("");
-    try {
-      await asignaciones.create({
-        bienId: Number(asigForm.bienId) || asigForm.bienId,
-        empleadoId: Number(id) || id,
-        ...(asigForm.fechaDesde ? { fechaDesde: asigForm.fechaDesde } : {}),
-        ...(asigForm.observaciones.trim()
-          ? { observaciones: asigForm.observaciones.trim() }
-          : {}),
-      });
-      showSuccess("Bien asignado correctamente");
-      setAsigForm({ bienId: "", fechaDesde: "", observaciones: "" });
-      setAsigFormOpen(false);
-      await asignaciones.fetchPorEmpleado(id);
-    } catch (err) {
-      showError("Error al asignar el bien", extractErrorMessage(err));
-    }
-  }
-
-  async function handleConfirmarFinalizarAsignacion(event) {
-    event.preventDefault();
-    if (!finalizandoAsig) return;
-    const asigId = getEntityId(finalizandoAsig);
-    try {
-      await asignaciones.finalizar(asigId, {
-        ...(finalizarForm.ubicacionNuevaId
-          ? {
-              ubicacionNuevaId:
-                Number(finalizarForm.ubicacionNuevaId) ||
-                finalizarForm.ubicacionNuevaId,
-            }
-          : {}),
-        ...(finalizarForm.observaciones.trim()
-          ? { observaciones: finalizarForm.observaciones.trim() }
-          : {}),
-      });
-      showSuccess("Asignación finalizada");
-      setFinalizandoAsig(null);
-      setFinalizarForm({ ubicacionNuevaId: "", observaciones: "" });
-      await asignaciones.fetchPorEmpleado(id);
-    } catch (err) {
-      showError("Error al finalizar la asignación", extractErrorMessage(err));
-    }
+  async function refreshTenenciaEmpleado() {
+    await Promise.allSettled([
+      asignaciones.fetchPorEmpleado(id),
+      fetchOne(id, { force: true }),
+      fetchDependencias(id, { force: true }),
+    ]);
   }
 
   async function handleCrearAutorizacion(event) {
@@ -1155,135 +1094,20 @@ export function Component() {
         <div className="space-y-4">
           <SectionCard
             title="Asignaciones directas al empleado (tenencia)"
-            subtitle="Bienes cuya custodia recae directamente sobre este empleado"
+            subtitle="Bienes cuya custodia recae directamente sobre este empleado, con emisión inmediata de comprobante PDF"
             actions={
               can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) ? (
                 <button
                   type="button"
-                  onClick={() => setAsigFormOpen((v) => !v)}
-                  className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
+                  onClick={() => setEntregaModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover"
                 >
-                  {asigFormOpen ? "Cerrar formulario" : "+ Asignar bien"}
+                  <i className="bi bi-plus-lg" aria-hidden="true" />
+                  <span>Entregar bienes</span>
                 </button>
               ) : null
             }
           >
-            {asigFormOpen && (
-              <form
-                onSubmit={handleCrearAsignacion}
-                className="mb-4 grid gap-x-4 gap-y-3 rounded border border-outline-variant bg-surface-container-low p-4 md:grid-cols-2 lg:grid-cols-4"
-              >
-                <label className="space-y-1 lg:col-span-2">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Bien *
-                  </span>
-                  <SearchableSelect
-                    value={asigForm.bienId}
-                    onChange={(val) =>
-                      setAsigForm({ ...asigForm, bienId: val })
-                    }
-                    options={bienesOptions}
-                    placeholder="Buscar por patrimonio o descripción"
-                    emptyMessage="Sin bienes coincidentes"
-                    required
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Fecha desde
-                  </span>
-                  <input
-                    type="date"
-                    lang="es-AR"
-                    value={asigForm.fechaDesde}
-                    onChange={(e) =>
-                      setAsigForm({ ...asigForm, fechaDesde: e.target.value })
-                    }
-                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-                  />
-                </label>
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    disabled={asignaciones.mutating}
-                    className="h-9 w-full rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50"
-                  >
-                    Asignar bien
-                  </button>
-                </div>
-                <label className="space-y-1 md:col-span-2 lg:col-span-4">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Observaciones
-                  </span>
-                  <input
-                    value={asigForm.observaciones}
-                    onChange={(e) =>
-                      setAsigForm({
-                        ...asigForm,
-                        observaciones: e.target.value,
-                      })
-                    }
-                    className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-                  />
-                </label>
-              </form>
-            )}
-            {finalizandoAsig && (
-              <form
-                onSubmit={handleConfirmarFinalizarAsignacion}
-                className="space-y-2 rounded border border-outline bg-surface-container-low p-3"
-              >
-                <p className="text-xs font-semibold text-on-surface">
-                  Finalizar asignación y registrar devolución
-                </p>
-                <div className="grid gap-2 md:grid-cols-3">
-                  <SearchableSelect
-                    value={finalizarForm.ubicacionNuevaId}
-                    onChange={(val) =>
-                      setFinalizarForm({
-                        ...finalizarForm,
-                        ubicacionNuevaId: val,
-                      })
-                    }
-                    options={ubicacionesOptions}
-                    placeholder="Ubicación de devolución (opcional)"
-                    emptyMessage="Sin ubicaciones coincidentes"
-                  />
-                  <input
-                    placeholder="Observaciones de devolución (opcional)"
-                    value={finalizarForm.observaciones}
-                    onChange={(e) =>
-                      setFinalizarForm({
-                        ...finalizarForm,
-                        observaciones: e.target.value,
-                      })
-                    }
-                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                  />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="submit"
-                      className="inline-flex h-9 flex-1 items-center justify-center rounded bg-primary px-3 text-xs font-semibold text-on-primary"
-                    >
-                      Confirmar devolución
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFinalizandoAsig(null);
-                        setFinalizarForm({
-                          ubicacionNuevaId: "",
-                          observaciones: "",
-                        });
-                      }}
-                      className="inline-flex h-9 items-center justify-center rounded border border-outline bg-surface px-3 text-xs"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              </form>
-            )}
             <DataTable
               columns={[
                 {
@@ -1302,27 +1126,74 @@ export function Component() {
                   render: (r) =>
                     r.fechaHasta ? formatDateValue(r.fechaHasta) : "Vigente",
                 },
+                {
+                  key: "observaciones",
+                  label: "Observaciones",
+                  render: (r) => r.observaciones || "—",
+                },
               ]}
               rows={asignaciones.data}
               loading={asignaciones.loading}
-              renderActions={(r) =>
-                !r.fechaHasta &&
-                can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFinalizandoAsig(r);
-                      setFinalizarForm({
-                        ubicacionNuevaId: "",
-                        observaciones: "",
-                      });
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
-                  >
-                    Finalizar
-                  </button>
-                ) : null
-              }
+              actionsWidthClass="w-72"
+              renderActions={(r) => {
+                const bienRow = r.bien || bienMap.get(String(r.bienId ?? ""));
+                const asigEnriched = empleado.item
+                  ? { ...r, empleado: r.empleado || empleado.item }
+                  : r;
+                return (
+                  <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfModalTarget({
+                          asignacion: asigEnriched,
+                          bien: bienRow,
+                          tipoOperacion: "ASIGNACION",
+                          tituloModal: "Comprobante de entrega al empleado",
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                    >
+                      <i className="bi bi-file-earmark-pdf" aria-hidden="true" />
+                      <span>PDF Entrega</span>
+                    </button>
+                    {r.fechaHasta ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdfModalTarget({
+                            asignacion: asigEnriched,
+                            bien: bienRow,
+                            tipoOperacion: "DEVOLUCION",
+                            tituloModal: "Comprobante de devolución del empleado",
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-outline bg-surface px-2 py-1 text-xs text-on-surface hover:bg-surface-container"
+                      >
+                        <i
+                          className="bi bi-file-earmark-pdf"
+                          aria-hidden="true"
+                        />
+                        <span>PDF Devolución</span>
+                      </button>
+                    ) : (
+                      can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)) && (
+                        <button
+                          type="button"
+                          onClick={() => setDevolucionTarget(asigEnriched)}
+                          className="inline-flex items-center gap-1 rounded border border-outline bg-surface px-2 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
+                        >
+                          <i
+                            className="bi bi-arrow-return-left"
+                            aria-hidden="true"
+                          />
+                          <span>Devolver</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                );
+              }}
             />
           </SectionCard>
 
@@ -1450,6 +1321,45 @@ export function Component() {
           </SectionCard>
         </div>
       )}
+
+      <ModalEntregaPatrimonial
+        open={entregaModalOpen}
+        onClose={() => setEntregaModalOpen(false)}
+        empleadoPreseleccionado={empleado.item}
+        onSuccess={() => {
+          refreshTenenciaEmpleado();
+        }}
+      />
+
+      <ModalDevolucionPatrimonial
+        open={Boolean(devolucionTarget)}
+        onClose={() => setDevolucionTarget(null)}
+        asignacion={devolucionTarget}
+        bien={
+          devolucionTarget
+            ? devolucionTarget.bien ||
+              bienMap.get(String(devolucionTarget.bienId ?? ""))
+            : null
+        }
+        onSuccess={() => {
+          refreshTenenciaEmpleado();
+        }}
+      />
+
+      <ModalComprobantePdf
+        open={Boolean(pdfModalTarget)}
+        onClose={() => setPdfModalTarget(null)}
+        asignacion={pdfModalTarget?.asignacion}
+        bien={pdfModalTarget?.bien}
+        tipoOperacion={pdfModalTarget?.tipoOperacion}
+        tituloModal={pdfModalTarget?.tituloModal}
+        catalogos={{
+          bienes: bienMap,
+          oficinas: oficinaMap,
+          direcciones: direccionMap,
+          empleados: empleado.item ? [empleado.item] : [],
+        }}
+      />
     </div>
   );
 }

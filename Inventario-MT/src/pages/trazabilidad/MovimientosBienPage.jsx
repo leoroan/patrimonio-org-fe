@@ -1,4 +1,4 @@
-// Bitácora patrimonial inmutable de movimientos de bienes: filtros por bien/remito y alta directa.
+// Bitácora patrimonial inmutable de movimientos de bienes: consulta histórica y emisión de comprobantes PDF.
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -8,10 +8,7 @@ import {
   useRemito,
   useUbicacion,
 } from "@/hooks";
-import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
-  TIPOS_OPERACION_PATRIMONIAL,
   TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES,
   TIPOS_OPERACION_PATRIMONIAL_LABELS,
 } from "@/domain";
@@ -26,21 +23,10 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
-import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import TableToolbar from "@/components/base/TableToolbar";
-import { showSuccess, showError } from "../../utils/alerts";
-
-const INITIAL_FORM = {
-  bienId: "",
-  tipoMovimiento: "TRASLADO",
-  remitoId: "",
-  empleadoId: "",
-  ubicacionAnteriorId: "",
-  ubicacionNuevaId: "",
-  descripcion: "",
-};
+import { ModalComprobantePdf } from "@/features/comprobantes";
 
 function formatDateTimeValue(value) {
   if (!value) return "—";
@@ -70,7 +56,6 @@ function getUbicacionDisplayName(ubic, fallbackId) {
 }
 
 export function Component() {
-  const { can } = useAuth();
   const movimientos = useMovimientoBien({
     autoFetch: true,
     initialParams: { page: 1, limit: 10, order: "fecha", direction: "DESC" },
@@ -91,11 +76,10 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
-  const [showForm, setShowForm] = useState(false);
   const [selectedMov, setSelectedMov] = useState(null);
   const [filtroBienId, setFiltroBienId] = useState("");
   const [filtroRemitoId, setFiltroRemitoId] = useState("");
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [pdfMovTarget, setPdfMovTarget] = useState(null);
 
   const bienMap = useMemo(() => {
     const map = new Map();
@@ -126,53 +110,31 @@ export function Component() {
     return map;
   }, [remitos.data]);
 
-  function handleLimpiar() {
-    setForm(INITIAL_FORM);
-    setShowForm(false);
-  }
+  const remitosOptions = useMemo(
+    () =>
+      remitos.data.map((r) => {
+        const rId = getEntityId(r);
+        return {
+          value: String(rId),
+          label: r.numero || `Remito #${rId}`,
+          sublabel: [formatDateValue(r.fecha ?? r.createdAt), r.estado]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      }),
+    [remitos.data],
+  );
 
-  function handleNuevoMovimiento() {
-    if (showForm) {
-      handleLimpiar();
-      return;
-    }
-    setForm(INITIAL_FORM);
-    setShowForm(true);
-  }
-
-  async function handleCrear(event) {
-    event.preventDefault();
-    try {
-      await movimientos.create({
-        bienId: Number(form.bienId) || form.bienId,
-        tipoMovimiento: form.tipoMovimiento,
-        ...(form.remitoId
-          ? { remitoId: Number(form.remitoId) || form.remitoId }
-          : {}),
-        ...(form.empleadoId
-          ? { empleadoId: Number(form.empleadoId) || form.empleadoId }
-          : {}),
-        ...(form.ubicacionAnteriorId
-          ? {
-              ubicacionAnteriorId:
-                Number(form.ubicacionAnteriorId) || form.ubicacionAnteriorId,
-            }
-          : {}),
-        ...(form.ubicacionNuevaId
-          ? {
-              ubicacionNuevaId:
-                Number(form.ubicacionNuevaId) || form.ubicacionNuevaId,
-            }
-          : {}),
-        ...(form.descripcion.trim()
-          ? { descripcion: form.descripcion.trim() }
-          : {}),
-      });
-      showSuccess("Movimiento asentado correctamente");
-      handleLimpiar();
-    } catch (err) {
-      showError("Error al asentar movimiento", extractErrorMessage(err));
-    }
+  function admiteComprobantePdf(movRow) {
+    if (!movRow) return false;
+    const remId =
+      movRow.remitoId ?? movRow.remito_id ?? getEntityId(movRow.remito);
+    const tipo =
+      movRow.tipoMovimiento ?? movRow.tipo_movimiento ?? movRow.tipoOperacion;
+    return (
+      Boolean(remId) ||
+      ["ASIGNACION", "DEVOLUCION", "TRASLADO"].includes(tipo)
+    );
   }
 
   return (
@@ -229,11 +191,12 @@ export function Component() {
             }}
             className="flex gap-2"
           >
-            <input
-              placeholder="Filtrar por Remito ID"
+            <SearchableSelect
               value={filtroRemitoId}
-              onChange={(e) => setFiltroRemitoId(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              onChange={(val) => setFiltroRemitoId(val)}
+              options={remitosOptions}
+              placeholder="Filtrar por número de remito..."
+              className="w-64"
             />
             <button
               type="submit"
@@ -257,112 +220,9 @@ export function Component() {
         </div>
       </SectionCard>
 
-      {showForm && can(permiso(ACCIONES.CREAR, RECURSOS.MOVIMIENTO_BIEN)) && (
-        <SectionCard
-          title="Registrar movimiento patrimonial (POST /movimientobien/nuevo)"
-          subtitle="Una vez asentado, el movimiento no puede editarse ni borrarse."
-          focusKey="nuevo-movimiento"
-          actions={
-            <button
-              type="button"
-              onClick={handleLimpiar}
-              className="rounded border border-outline bg-surface px-2 py-1 text-xs"
-            >
-              Cerrar
-            </button>
-          }
-        >
-        <form onSubmit={handleCrear} className="grid gap-2 md:grid-cols-4">
-          <SearchableSelect
-            value={form.bienId}
-            onChange={(val) => setForm({ ...form, bienId: val })}
-            options={bienOptions}
-            placeholder="Bien * (MT equipo, patrimonio o descripción)"
-            required
-          />
-          <select
-            value={form.tipoMovimiento}
-            onChange={(e) =>
-              setForm({ ...form, tipoMovimiento: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            {TIPOS_OPERACION_PATRIMONIAL.map((op) => (
-              <option key={op} value={op}>
-                {TIPOS_OPERACION_PATRIMONIAL_LABELS[op] ?? op}
-              </option>
-            ))}
-          </select>
-          <input
-            placeholder="Remito ID (opcional)"
-            value={form.remitoId}
-            onChange={(e) => setForm({ ...form, remitoId: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Empleado ID (opcional)"
-            value={form.empleadoId}
-            onChange={(e) => setForm({ ...form, empleadoId: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Ubicación anterior ID"
-            value={form.ubicacionAnteriorId}
-            onChange={(e) =>
-              setForm({ ...form, ubicacionAnteriorId: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Ubicación nueva ID"
-            value={form.ubicacionNuevaId}
-            onChange={(e) =>
-              setForm({ ...form, ubicacionNuevaId: e.target.value })
-            }
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          />
-          <input
-            placeholder="Descripción"
-            value={form.descripcion}
-            onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
-          />
-          <div className="flex gap-2 md:col-span-4">
-            <button
-              type="submit"
-              disabled={movimientos.mutating || movimientos.loading}
-              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
-            >
-              {movimientos.mutating && <ButtonSpinner />}
-              <span>
-                {movimientos.mutating ? "Asentando..." : "Asentar movimiento"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLimpiar}
-              className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      </SectionCard>
-      )}
-
       <SectionCard
         title="Historial de movimientos (solo lectura)"
-        actions={
-          can(permiso(ACCIONES.CREAR, RECURSOS.MOVIMIENTO_BIEN)) ? (
-            <button
-              type="button"
-              onClick={handleNuevoMovimiento}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              {showForm ? "Cerrar formulario" : "+ Nuevo movimiento"}
-            </button>
-          ) : null
-        }
+        subtitle="Los movimientos se generan automáticamente a partir de entregas, devoluciones, traslados, altas, bajas y cambios de estado."
       >
         <TableToolbar
           crud={movimientos}
@@ -489,22 +349,36 @@ export function Component() {
           ]}
           rows={movimientos.data}
           loading={movimientos.loading}
+          actionsWidthClass="w-56"
           renderActions={(r) => {
             const mId = getEntityId(r);
             const isSelected =
               selectedMov && String(getEntityId(selectedMov)) === String(mId);
+            const tienePdf = admiteComprobantePdf(r);
             return (
-              <button
-                type="button"
-                onClick={() => setSelectedMov(isSelected ? null : r)}
-                className={`whitespace-nowrap rounded border px-2 py-1 text-xs ${
-                  isSelected
-                    ? "border-primary bg-primary font-semibold text-on-primary"
-                    : "border-primary text-primary hover:bg-primary-container"
-                }`}
-              >
-                {isSelected ? "Ocultar" : "Detalle"}
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                {tienePdf && (
+                  <button
+                    type="button"
+                    onClick={() => setPdfMovTarget(r)}
+                    className="inline-flex items-center gap-1 rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                  >
+                    <i className="bi bi-file-earmark-pdf" aria-hidden="true" />
+                    <span>Comprobante PDF</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedMov(isSelected ? null : r)}
+                  className={`whitespace-nowrap rounded border px-2 py-1 text-xs ${
+                    isSelected
+                      ? "border-primary bg-primary font-semibold text-on-primary"
+                      : "border-outline bg-surface text-on-surface hover:bg-surface-container"
+                  }`}
+                >
+                  {isSelected ? "Ocultar" : "Detalle"}
+                </button>
+              </div>
             );
           }}
         />
@@ -614,13 +488,25 @@ export function Component() {
             title="Detalle del movimiento"
             focusKey={getEntityId(selectedMov) || selectedMov.fecha}
             actions={
-              <button
-                type="button"
-                onClick={() => setSelectedMov(null)}
-                className="inline-flex h-8 min-w-24 items-center justify-center rounded border border-outline bg-surface px-3 text-xs font-semibold text-on-surface hover:bg-surface-container"
-              >
-                Cerrar
-              </button>
+              <div className="flex items-center gap-2">
+                {admiteComprobantePdf(selectedMov) && (
+                  <button
+                    type="button"
+                    onClick={() => setPdfMovTarget(selectedMov)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                  >
+                    <i className="bi bi-printer" aria-hidden="true" />
+                    <span>Comprobante PDF</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedMov(null)}
+                  className="inline-flex h-8 min-w-24 items-center justify-center rounded border border-outline bg-surface px-3 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                >
+                  Cerrar
+                </button>
+              </div>
             }
           >
             <div className="space-y-4">
@@ -722,6 +608,45 @@ export function Component() {
           </SectionCard>
         );
       })()}
+
+      <ModalComprobantePdf
+        open={Boolean(pdfMovTarget)}
+        onClose={() => setPdfMovTarget(null)}
+        remitoId={
+          pdfMovTarget
+            ? pdfMovTarget.remitoId ??
+              pdfMovTarget.remito_id ??
+              getEntityId(pdfMovTarget.remito)
+            : null
+        }
+        movimiento={pdfMovTarget}
+        bien={
+          pdfMovTarget
+            ? pdfMovTarget.bien ||
+              bienMap.get(
+                String(
+                  pdfMovTarget.bienId ??
+                    pdfMovTarget.bien_id ??
+                    getEntityId(pdfMovTarget.bien),
+                ),
+              )
+            : null
+        }
+        tipoOperacion={
+          pdfMovTarget
+            ? pdfMovTarget.tipoMovimiento ??
+              pdfMovTarget.tipo_movimiento ??
+              pdfMovTarget.tipoOperacion ??
+              ""
+            : ""
+        }
+        tituloModal="Comprobante del movimiento patrimonial"
+        catalogos={{
+          bienes: bienMap,
+          empleados: empleadoMap,
+          ubicaciones: ubicacionMap,
+        }}
+      />
     </div>
   );
 }

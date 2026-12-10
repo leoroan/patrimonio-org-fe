@@ -1,0 +1,30 @@
+// Punto de entrada del módulo de comprobantes y actas patrimoniales (PDF diferido, transformadores, servicio y modales).
+export {
+  loadPdfMake,
+  openActaPdf,
+  downloadActaPdf,
+  getActaPdfBlobUrl,
+  sanitizePdfFilename,
+} from "@/features/comprobantes/pdf/pdfClient";
+
+export {
+  buildActaPatrimonialData,
+  toEntityMap,
+  ESTADOS_BIEN_LABELS,
+  TITULOS_ACTA_POR_OPERACION,
+} from "@/features/comprobantes/pdf/actaPatrimonialMapper";
+
+export { createActaPatrimonialDocDefinition } from "@/features/comprobantes/pdf/actaPatrimonialTemplate";
+
+export {
+  operacionPatrimonialService,
+  generarNumeroRemitoSugerido,
+  obtenerResponsablesVigentesOficina,
+  registrarEntregaPatrimonial,
+  registrarDevolucionPatrimonial,
+  resolverComprobanteParaImpresion,
+} from "@/features/comprobantes/services/operacionPatrimonialService";
+
+export { default as ModalComprobantePdf } from "@/features/comprobantes/components/ModalComprobantePdf";
+export { default as ModalEntregaPatrimonial } from "@/features/comprobantes/components/ModalEntregaPatrimonial";
+export { default as ModalDevolucionPatrimonial } from "@/features/comprobantes/components/ModalDevolucionPatrimonial";

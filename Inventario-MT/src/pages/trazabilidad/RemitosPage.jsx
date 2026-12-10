@@ -18,6 +18,11 @@ import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import {
+  generarNumeroRemitoSugerido,
+  ModalComprobantePdf,
+  ModalEntregaPatrimonial,
+} from "@/features/comprobantes";
 import { confirmDelete, showSuccess, showError } from "../../utils/alerts";
 
 const INITIAL_FORM = {
@@ -49,6 +54,8 @@ export function Component() {
   });
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [entregaModalOpen, setEntregaModalOpen] = useState(false);
+  const [pdfRemitoTarget, setPdfRemitoTarget] = useState(null);
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -106,7 +113,10 @@ export function Component() {
       return;
     }
     setEditId(null);
-    setForm(INITIAL_FORM);
+    setForm({
+      ...INITIAL_FORM,
+      numero: generarNumeroRemitoSugerido("TRA"),
+    });
     setShowForm(true);
   }
 
@@ -181,11 +191,21 @@ export function Component() {
       <PageHeader
         subdomain="Trazabilidad documental"
         title="Remitos patrimoniales"
-        description="Comprobantes formales que respaldan entregas, traslados, devoluciones, altas o bajas. Todo remito nace en estado PENDIENTE."
+        description="Comprobantes formales que respaldan entregas, devoluciones, traslados, altas o bajas de bienes patrimoniales."
         backTo="/panel"
         backLabel="Panel de dominio"
         actions={
           <>
+            {can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) && (
+              <button
+                type="button"
+                onClick={() => setEntregaModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+              >
+                <i className="bi bi-plus-lg" aria-hidden="true" />
+                <span>Nueva entrega con comprobante</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => remitos.setFilters({ estado: undefined })}
@@ -316,15 +336,29 @@ export function Component() {
       <SectionCard
         title="Listado de remitos"
         actions={
-          can(permiso(ACCIONES.CREAR, RECURSOS.REMITO)) ? (
-            <button
-              type="button"
-              onClick={handleNuevoRemito}
-              className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
-            >
-              {showForm && !editId ? "Cerrar formulario" : "+ Nuevo remito"}
-            </button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)) && (
+              <button
+                type="button"
+                onClick={() => setEntregaModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+              >
+                <i className="bi bi-box-arrow-up-right" aria-hidden="true" />
+                <span>Nueva entrega con comprobante</span>
+              </button>
+            )}
+            {can(permiso(ACCIONES.CREAR, RECURSOS.REMITO)) && (
+              <button
+                type="button"
+                onClick={handleNuevoRemito}
+                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container"
+              >
+                {showForm && !editId
+                  ? "Cerrar borrador manual"
+                  : "Remito manual / traslado"}
+              </button>
+            )}
+          </div>
         }
       >
         <DataTable
@@ -332,7 +366,11 @@ export function Component() {
             {
               key: "numero",
               label: "Número",
-              render: (r) => r.numero || "—",
+              render: (r) => (
+                <span className="font-medium tabular-nums">
+                  {r.numero || `#${getEntityId(r)}`}
+                </span>
+              ),
             },
             {
               key: "fecha",
@@ -342,33 +380,63 @@ export function Component() {
             {
               key: "estado",
               label: "Estado",
-              render: (r) => r.estado || "PENDIENTE",
+              render: (r) => {
+                const est = r.estado || "PENDIENTE";
+                const cls =
+                  est === "CONFIRMADO"
+                    ? "border-success/30 bg-success-container text-on-success-container"
+                    : est === "ANULADO"
+                      ? "border-error/30 bg-error-container text-on-error-container"
+                      : "border-warning/30 bg-warning-container text-on-warning-container";
+                return (
+                  <span
+                    className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-semibold ${cls}`}
+                  >
+                    {est}
+                  </span>
+                );
+              },
             },
             {
-              key: "partes",
-              label: "Emisor / Receptor",
+              key: "emisor",
+              label: "Emisor",
               render: (r) => {
                 const emisor =
                   r.empleadoEmisor ||
                   empleadoMap.get(String(r.empleadoEmisorId ?? ""));
+                return formatEmpleado(emisor, r.empleadoEmisorId);
+              },
+            },
+            {
+              key: "receptor",
+              label: "Receptor",
+              render: (r) => {
                 const receptor =
                   r.empleadoReceptor ||
                   empleadoMap.get(String(r.empleadoReceptorId ?? ""));
-                return `${formatEmpleado(emisor, r.empleadoEmisorId)} → ${formatEmpleado(receptor, r.empleadoReceptorId)}`;
+                return formatEmpleado(receptor, r.empleadoReceptorId);
               },
             },
           ]}
           rows={remitos.data}
           loading={remitos.loading}
-          actionsWidthClass="w-64"
+          actionsWidthClass="w-80"
           renderActions={(r) => {
             const rId = getEntityId(r);
             const esPendiente = (r.estado || "PENDIENTE") === "PENDIENTE";
             return (
-              <>
+              <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => setPdfRemitoTarget(r)}
+                  className="inline-flex items-center gap-1 rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                >
+                  <i className="bi bi-printer" aria-hidden="true" />
+                  <span>Imprimir / PDF</span>
+                </button>
                 <Link
                   to={`/trazabilidad/remitos/${rId}`}
-                  className="rounded border border-primary px-2 py-1 text-xs text-primary"
+                  className="rounded border border-outline bg-surface px-2 py-1 text-xs text-on-surface hover:bg-surface-container"
                 >
                   Ver detalle
                 </Link>
@@ -391,7 +459,7 @@ export function Component() {
                       },
                   ]}
                 />
-              </>
+              </div>
             );
           }}
         />
@@ -402,6 +470,29 @@ export function Component() {
           loading={remitos.loading}
         />
       </SectionCard>
+
+      <ModalEntregaPatrimonial
+        open={entregaModalOpen}
+        onClose={() => setEntregaModalOpen(false)}
+        onSuccess={() => {
+          remitos.refreshList();
+        }}
+      />
+
+      <ModalComprobantePdf
+        open={Boolean(pdfRemitoTarget)}
+        onClose={() => setPdfRemitoTarget(null)}
+        remito={pdfRemitoTarget}
+        remitoId={pdfRemitoTarget ? getEntityId(pdfRemitoTarget) : null}
+        tituloModal={
+          pdfRemitoTarget?.numero
+            ? `Comprobante ${pdfRemitoTarget.numero}`
+            : "Comprobante de remito patrimonial"
+        }
+        catalogos={{
+          empleados: empleadoMap,
+        }}
+      />
     </div>
   );
 }

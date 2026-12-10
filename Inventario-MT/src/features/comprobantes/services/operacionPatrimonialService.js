@@ -1,0 +1,1169 @@
+// Servicio unificado de operaciones patrimoniales (entrega/devolución) y resolución documental de comprobantes para impresión.
+import {
+  sonFechasCoherentes,
+  tieneUnicoDestinatario,
+} from "@/domain/patrimonioValidators";
+import { extractErrorMessage, getEntityId } from "@/lib/formatters";
+import { asignacionService } from "@/services/inventario/asignacionService";
+import { bienService } from "@/services/inventario/bienService";
+import { remitoService } from "@/services/inventario/remitoService";
+import { remitoDetalleService } from "@/services/inventario/remitoDetalleService";
+import { direccionService } from "@/services/organizacion/direccionService";
+import { empleadoService } from "@/services/organizacion/empleadoService";
+import { empresaService } from "@/services/organizacion/empresaService";
+import { responsabilidadOficinaService } from "@/services/organizacion/responsabilidadOficinaService";
+import { oficinaService } from "@/services/infraestructura/oficinaService";
+import { ubicacionService } from "@/services/infraestructura/ubicacionService";
+import {
+  buildActaPatrimonialData,
+  toEntityMap,
+} from "@/features/comprobantes/pdf/actaPatrimonialMapper";
+
+/**
+ * Extrae una lista de registros de cualquier envoltorio habitual del backend (array directo, data, rows o items).
+ * @param {unknown} response
+ * @returns {Array<object>}
+ */
+function extractCollectionItems(response) {
+  const payload = response?.payload ?? response;
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.rows)) return payload.rows;
+  if (Array.isArray(payload?.items)) return payload.items;
+  return [];
+}
+
+/**
+ * Desenvuelve una entidad individual devuelta por un endpoint REST.
+ * @param {unknown} response
+ * @returns {object|null}
+ */
+function extractEntity(response) {
+  if (!response || typeof response !== "object" || Array.isArray(response)) {
+    return null;
+  }
+  if (response.payload && typeof response.payload === "object" && !Array.isArray(response.payload)) {
+    return response.payload;
+  }
+  if (
+    response.data &&
+    typeof response.data === "object" &&
+    !Array.isArray(response.data) &&
+    (response.status !== undefined || response.success !== undefined)
+  ) {
+    return response.data;
+  }
+  return response;
+}
+
+function toNumericOrRawId(value) {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isNaN(num) ? String(value).trim() : num;
+}
+
+function getObservacionIndividual(sourceMap, key) {
+  if (!sourceMap || key === null || key === undefined) return "";
+  const strKey = String(key);
+  if (sourceMap instanceof Map) {
+    return String(sourceMap.get(strKey) ?? "").trim();
+  }
+  if (typeof sourceMap === "object") {
+    return String(sourceMap[strKey] ?? "").trim();
+  }
+  return "";
+}
+
+/**
+ * Genera un número de remito institucional sugerido, legible y resistente a colisiones (máximo 50 caracteres).
+ * Ejemplo: REM-ENT-20261209-143522-K8P4
+ *
+ * @param {string} [prefijo="ENT"] Prefijo operativo (ej. ENT, DEV, TRA, ALT, BAJ).
+ * @param {Date} [fechaBase=new Date()]
+ * @returns {string}
+ */
+export function generarNumeroRemitoSugerido(
+  prefijo = "ENT",
+  fechaBase = new Date(),
+) {
+  const cleanPrefix =
+    String(prefijo ?? "ENT")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 8) || "ENT";
+
+  const now = fechaBase instanceof Date && !Number.isNaN(fechaBase.getTime())
+    ? fechaBase
+    : new Date();
+
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const hh = String(now.getHours()).padStart(2, "0");
+  const min = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let suffix = "";
+  for (let i = 0; i < 4; i += 1) {
+    suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+
+  return `REM-${cleanPrefix}-${yyyy}${mm}${dd}-${hh}${min}${ss}-${suffix}`.slice(
+    0,
+    50,
+  );
+}
+
+/**
+ * Intenta limpiar sin lanzar errores un borrador de remito PENDIENTE que no pudo completarse ni confirmarse.
+ */
+async function limpiarBorradorRemitoIncompleto(remitoId, detallesCreados = []) {
+  if (!remitoId) return;
+  for (const det of detallesCreados) {
+    const detId = getEntityId(det);
+    if (detId) {
+      await remitoDetalleService.remove(detId).catch(() => {});
+    }
+  }
+  await remitoService.remove(remitoId).catch(() => {});
+}
+
+/**
+ * Crea un encabezado de remito reintentando una vez con nuevo número sugerido si ocurre colisión de unicidad.
+ */
+async function crearCabeceraRemitoConReintento({
+  numeroPreferido,
+  prefijoSugerido,
+  payloadBase,
+  options,
+}) {
+  const tieneNumeroManual = Boolean(String(numeroPreferido ?? "").trim());
+  const primerNumero = tieneNumeroManual
+    ? String(numeroPreferido).trim()
+    : generarNumeroRemitoSugerido(prefijoSugerido);
+
+  try {
+    return await remitoService.create(
+      { ...payloadBase, numero: primerNumero },
+      options,
+    );
+  } catch (error) {
+    const esColisionNumero =
+      !tieneNumeroManual &&
+      (error?.status === 409 || /numero|unique|duplicad/i.test(String(error?.message ?? "")));
+    if (!esColisionNumero) throw error;
+
+    const segundoNumero = generarNumeroRemitoSugerido(prefijoSugerido);
+    return remitoService.create(
+      { ...payloadBase, numero: segundoNumero },
+      options,
+    );
+  }
+}
+
+/**
+ * Consulta las designaciones vigentes de responsables para una oficina determinada.
+ * @param {string|number} oficinaId
+ * @param {{signal?: AbortSignal}} [options]
+ * @returns {Promise<Array<object>>}
+ */
+export async function obtenerResponsablesVigentesOficina(
+  oficinaId,
+  options = {},
+) {
+  if (!oficinaId) return [];
+  const raw = await responsabilidadOficinaService.getPorOficina(
+    oficinaId,
+    options,
+  );
+  const items = extractCollectionItems(raw);
+  return items.filter((r) => !r.fechaHasta && r.vigente !== false);
+}
+
+/**
+ * Registra la entrega patrimonial de uno o varios bienes (Asignacion) y, cuando corresponde,
+ * emite y confirma el Remito + RemitoDetalle respaldatorio.
+ *
+ * Regla de resiliencia: si la asignación de custodia tiene éxito pero la emisión o confirmación
+ * del remito falla (por ejemplo, falta de permiso RBAC sobre remitos), no revierte ni falla la
+ * operación principal; devuelve advertenciaRemito para permitir la impresión inmediata del Acta de Constancia.
+ *
+ * @param {object} params
+ * @returns {Promise<{
+ *   asignaciones: Array<object>,
+ *   asignacion: object|null,
+ *   remito: object|null,
+ *   remitoDetalles: Array<object>,
+ *   advertenciaRemito: string|null,
+ * }>}
+ */
+export async function registrarEntregaPatrimonial(params = {}) {
+  const {
+    bien = null,
+    bienId = null,
+    bienes = [],
+    empleadoId = null,
+    oficinaId = null,
+    direccionId = null,
+    oficina = null,
+    ubicacionNuevaId = null,
+    fechaDesde = "",
+    fechaHasta = "",
+    empleadoEmisorId = null,
+    empleadoReceptorId = null,
+    responsableOficinaEmpleadoId = null,
+    numeroRemito = "",
+    observaciones = "",
+    observacionesPorBien = null,
+    emitirRemito = true,
+    signal,
+  } = params;
+
+  const listaBienesInput =
+    Array.isArray(bienes) && bienes.length > 0
+      ? bienes
+      : bien
+        ? [bien]
+        : bienId
+          ? [{ id: bienId }]
+          : [];
+
+  if (listaBienesInput.length === 0) {
+    throw new Error("Debe seleccionar al menos un bien patrimonial para registrar la entrega.");
+  }
+
+  const destinatarios = {
+    empleadoId: toNumericOrRawId(empleadoId),
+    oficinaId: toNumericOrRawId(oficinaId),
+    direccionId: toNumericOrRawId(direccionId),
+  };
+
+  if (!tieneUnicoDestinatario(destinatarios)) {
+    throw new Error(
+      "Debe indicar exactamente un único destinatario (empleado, oficina o dirección).",
+    );
+  }
+
+  if (!sonFechasCoherentes(fechaDesde, fechaHasta)) {
+    throw new Error("Las fechas de vigencia indicadas para la asignación no son coherentes.");
+  }
+
+  const requestOptions = signal ? { signal } : {};
+  const obsGeneral = String(observaciones ?? "").trim();
+  const ubicDestinoGeneral = toNumericOrRawId(ubicacionNuevaId);
+
+  // 1. Ejecutar las asignaciones de tenencia
+  const asignacionesCreadas = [];
+  const contextoPorAsignacion = [];
+
+  for (const itemBien of listaBienesInput) {
+    const esObjeto = itemBien && typeof itemBien === "object";
+    const currentBienId = toNumericOrRawId(
+      esObjeto ? getEntityId(itemBien) || itemBien.bienId : itemBien,
+    );
+
+    if (!currentBienId) {
+      throw new Error("Uno de los bienes seleccionados carece de identificador válido.");
+    }
+
+    const obsIndividual = getObservacionIndividual(
+      observacionesPorBien,
+      currentBienId,
+    );
+    const obsAsignacion = obsIndividual || obsGeneral;
+
+    const payloadAsignacion = {
+      bienId: currentBienId,
+      ...(destinatarios.empleadoId ? { empleadoId: destinatarios.empleadoId } : {}),
+      ...(destinatarios.oficinaId ? { oficinaId: destinatarios.oficinaId } : {}),
+      ...(destinatarios.direccionId ? { direccionId: destinatarios.direccionId } : {}),
+      ...(ubicDestinoGeneral ? { ubicacionNuevaId: ubicDestinoGeneral } : {}),
+      ...(fechaDesde ? { fechaDesde } : {}),
+      ...(fechaHasta ? { fechaHasta } : {}),
+      ...(obsAsignacion ? { observaciones: obsAsignacion } : {}),
+    };
+
+    try {
+      const response = await asignacionService.create(
+        payloadAsignacion,
+        requestOptions,
+      );
+      const asigCreada = extractEntity(response) || response;
+      asignacionesCreadas.push(asigCreada);
+
+      const ubicOrigenId = toNumericOrRawId(
+        esObjeto
+          ? itemBien.ubicacionId ?? getEntityId(itemBien.ubicacion)
+          : null,
+      );
+      const ubicDestinoId = toNumericOrRawId(
+        ubicDestinoGeneral ??
+          asigCreada?.ubicacionNuevaId ??
+          asigCreada?.bien?.ubicacionId ??
+          oficina?.ubicacionId ??
+          asigCreada?.oficina?.ubicacionId ??
+          null,
+      );
+      const estadoAnterior =
+        (esObjeto && itemBien.estado) || "DISPONIBLE";
+
+      contextoPorAsignacion.push({
+        bienId: currentBienId,
+        asignacion: asigCreada,
+        ubicacionOrigenId: ubicOrigenId,
+        ubicacionDestinoId: ubicDestinoId,
+        estadoAnterior,
+        observaciones: obsIndividual || obsGeneral,
+      });
+    } catch (error) {
+      if (asignacionesCreadas.length > 0 && error && typeof error === "object") {
+        error.asignacionesCreadas = asignacionesCreadas;
+      }
+      throw error;
+    }
+  }
+
+  if (!emitirRemito) {
+    return {
+      asignaciones: asignacionesCreadas,
+      asignacion: asignacionesCreadas[0] ?? null,
+      remito: null,
+      remitoDetalles: [],
+      advertenciaRemito: null,
+    };
+  }
+
+  // 2. Emitir y confirmar el comprobante documental (Remito + RemitoDetalle) con degradación elegante
+  const resolvedEmisorId = toNumericOrRawId(empleadoEmisorId);
+  const resolvedReceptorId = toNumericOrRawId(
+    empleadoReceptorId ??
+      destinatarios.empleadoId ??
+      responsableOficinaEmpleadoId,
+  );
+
+  let remitoCreado = null;
+  const detallesCreados = [];
+
+  try {
+    const payloadRemito = {
+      ...(fechaDesde ? { fecha: String(fechaDesde).slice(0, 10) } : {}),
+      ...(resolvedEmisorId ? { empleadoEmisorId: resolvedEmisorId } : {}),
+      ...(resolvedReceptorId ? { empleadoReceptorId: resolvedReceptorId } : {}),
+      ...(obsGeneral ? { observaciones: obsGeneral } : {}),
+    };
+
+    const rawRemito = await crearCabeceraRemitoConReintento({
+      numeroPreferido: numeroRemito,
+      prefijoSugerido: "ENT",
+      payloadBase: payloadRemito,
+      options: requestOptions,
+    });
+    remitoCreado = extractEntity(rawRemito) || rawRemito;
+    const remitoId = toNumericOrRawId(getEntityId(remitoCreado));
+
+    if (!remitoId) {
+      throw new Error("El servidor no devolvió un identificador válido para el remito creado.");
+    }
+
+    for (const ctx of contextoPorAsignacion) {
+      const asigId = toNumericOrRawId(getEntityId(ctx.asignacion));
+      const payloadDetalle = {
+        remitoId,
+        bienId: ctx.bienId,
+        tipoOperacion: "ASIGNACION",
+        asignacionNuevaId: asigId,
+        ...(ctx.ubicacionOrigenId
+          ? { ubicacionOrigenId: ctx.ubicacionOrigenId }
+          : {}),
+        ...(ctx.ubicacionDestinoId
+          ? { ubicacionDestinoId: ctx.ubicacionDestinoId }
+          : {}),
+        estadoAnterior: ctx.estadoAnterior || "DISPONIBLE",
+        estadoNuevo: "ASIGNADO",
+        ...(ctx.observaciones ? { observaciones: ctx.observaciones } : {}),
+      };
+
+      const rawDetalle = await remitoDetalleService.create(
+        payloadDetalle,
+        requestOptions,
+      );
+      detallesCreados.push(extractEntity(rawDetalle) || rawDetalle);
+    }
+
+    const rawConfirmado = await remitoService.confirmar(
+      remitoId,
+      {},
+      requestOptions,
+    );
+    const remitoConfirmado =
+      extractEntity(rawConfirmado) || {
+        ...remitoCreado,
+        estado: "CONFIRMADO",
+      };
+
+    return {
+      asignaciones: asignacionesCreadas,
+      asignacion: asignacionesCreadas[0] ?? null,
+      remito: remitoConfirmado,
+      remitoDetalles: detallesCreados,
+      advertenciaRemito: null,
+    };
+  } catch (remitoError) {
+    const remitoIdParcial = getEntityId(remitoCreado);
+    if (remitoIdParcial) {
+      await limpiarBorradorRemitoIncompleto(remitoIdParcial, detallesCreados);
+    }
+
+    const detalleMensaje = extractErrorMessage(remitoError);
+    const advertenciaRemito = detalleMensaje
+      ? `La asignación se registró correctamente, pero no fue posible emitir el remito formal (${detalleMensaje}). Puede imprimir el Acta de Constancia.`
+      : "La asignación se registró correctamente, pero no fue posible emitir el remito formal. Puede imprimir el Acta de Constancia.";
+
+    return {
+      asignaciones: asignacionesCreadas,
+      asignacion: asignacionesCreadas[0] ?? null,
+      remito: null,
+      remitoDetalles: [],
+      advertenciaRemito,
+    };
+  }
+}
+
+/**
+ * Registra la devolución patrimonial (finalización de Asignacion) de uno o varios bienes y,
+ * cuando corresponde, emite y confirma el Remito + RemitoDetalle de DEVOLUCION.
+ *
+ * Aplica la misma regla de resiliencia documental que registrarEntregaPatrimonial.
+ *
+ * @param {object} params
+ * @returns {Promise<{
+ *   asignaciones: Array<object>,
+ *   asignacion: object|null,
+ *   remito: object|null,
+ *   remitoDetalles: Array<object>,
+ *   advertenciaRemito: string|null,
+ * }>}
+ */
+export async function registrarDevolucionPatrimonial(params = {}) {
+  const {
+    asignacion = null,
+    asignaciones = [],
+    bien = null,
+    bienes = [],
+    fechaHasta = "",
+    ubicacionNuevaId = null,
+    observaciones = "",
+    observacionesPorAsignacion = null,
+    observacionesPorBien = null,
+    empleadoEmisorId = null,
+    responsableOficinaEmpleadoId = null,
+    empleadoReceptorId = null,
+    numeroRemito = "",
+    emitirRemito = true,
+    signal,
+  } = params;
+
+  const listaAsignacionesInput =
+    Array.isArray(asignaciones) && asignaciones.length > 0
+      ? asignaciones
+      : asignacion
+        ? [asignacion]
+        : [];
+
+  if (listaAsignacionesInput.length === 0) {
+    throw new Error("Debe indicar al menos una asignación vigente para registrar la devolución.");
+  }
+
+  const bienesInputMap = toEntityMap(
+    Array.isArray(bienes) && bienes.length > 0 ? bienes : bien ? [bien] : [],
+  );
+
+  const requestOptions = signal ? { signal } : {};
+  const obsGeneral = String(observaciones ?? "").trim();
+  const ubicDestinoIdGeneral = toNumericOrRawId(ubicacionNuevaId);
+
+  // 1. Finalizar las asignaciones vigentes
+  const asignacionesFinalizadas = [];
+  const contextoPorDevolucion = [];
+
+  for (const itemAsig of listaAsignacionesInput) {
+    const asigId = toNumericOrRawId(getEntityId(itemAsig));
+    if (!asigId) {
+      throw new Error("La asignación seleccionada carece de identificador válido.");
+    }
+
+    const currentBienObj =
+      itemAsig.bien ||
+      bienesInputMap.get(String(itemAsig.bienId ?? "")) ||
+      bien ||
+      null;
+    const currentBienId = toNumericOrRawId(
+      itemAsig.bienId ?? getEntityId(currentBienObj),
+    );
+
+    const obsIndividual =
+      getObservacionIndividual(observacionesPorAsignacion, asigId) ||
+      getObservacionIndividual(observacionesPorBien, currentBienId);
+    const obsFinalizar = obsIndividual || obsGeneral;
+
+    const payloadFinalizar = {
+      ...(fechaHasta ? { fechaHasta } : {}),
+      ...(ubicDestinoIdGeneral ? { ubicacionNuevaId: ubicDestinoIdGeneral } : {}),
+      ...(obsFinalizar ? { observaciones: obsFinalizar } : {}),
+    };
+
+    try {
+      const response = await asignacionService.finalizar(
+        asigId,
+        payloadFinalizar,
+        requestOptions,
+      );
+      const asigFinalizada =
+        extractEntity(response) || {
+          ...itemAsig,
+          ...payloadFinalizar,
+          fechaHasta: fechaHasta || new Date().toISOString(),
+        };
+      asignacionesFinalizadas.push(asigFinalizada);
+
+      const ubicOrigenId = toNumericOrRawId(
+        currentBienObj?.ubicacionId ??
+          getEntityId(currentBienObj?.ubicacion) ??
+          itemAsig?.oficina?.ubicacionId ??
+          null,
+      );
+
+      contextoPorDevolucion.push({
+        asignacionId: asigId,
+        bienId: currentBienId,
+        ubicacionOrigenId: ubicOrigenId,
+        ubicacionDestinoId: ubicDestinoIdGeneral,
+        observaciones: obsIndividual || obsGeneral,
+      });
+    } catch (error) {
+      if (asignacionesFinalizadas.length > 0 && error && typeof error === "object") {
+        error.asignacionesFinalizadas = asignacionesFinalizadas;
+      }
+      throw error;
+    }
+  }
+
+  if (!emitirRemito) {
+    return {
+      asignaciones: asignacionesFinalizadas,
+      asignacion: asignacionesFinalizadas[0] ?? null,
+      remito: null,
+      remitoDetalles: [],
+      advertenciaRemito: null,
+    };
+  }
+
+  // 2. Emitir y confirmar Remito + RemitoDetalle de DEVOLUCION con resiliencia documental
+  const primeraAsig = listaAsignacionesInput[0];
+  const resolvedEmisorId = toNumericOrRawId(
+    empleadoEmisorId ??
+      primeraAsig?.empleadoId ??
+      getEntityId(primeraAsig?.empleado) ??
+      responsableOficinaEmpleadoId,
+  );
+  const resolvedReceptorId = toNumericOrRawId(empleadoReceptorId);
+
+  let remitoCreado = null;
+  const detallesCreados = [];
+
+  try {
+    if (contextoPorDevolucion.some((ctx) => !ctx.bienId)) {
+      throw new Error(
+        "No se pudo determinar el bien patrimonial asociado para generar el detalle del remito.",
+      );
+    }
+
+    const payloadRemito = {
+      ...(fechaHasta ? { fecha: String(fechaHasta).slice(0, 10) } : {}),
+      ...(resolvedEmisorId ? { empleadoEmisorId: resolvedEmisorId } : {}),
+      ...(resolvedReceptorId ? { empleadoReceptorId: resolvedReceptorId } : {}),
+      ...(obsGeneral ? { observaciones: obsGeneral } : {}),
+    };
+
+    const rawRemito = await crearCabeceraRemitoConReintento({
+      numeroPreferido: numeroRemito,
+      prefijoSugerido: "DEV",
+      payloadBase: payloadRemito,
+      options: requestOptions,
+    });
+    remitoCreado = extractEntity(rawRemito) || rawRemito;
+    const remitoId = toNumericOrRawId(getEntityId(remitoCreado));
+
+    if (!remitoId) {
+      throw new Error("El servidor no devolvió un identificador válido para el remito de devolución.");
+    }
+
+    for (const ctx of contextoPorDevolucion) {
+      const payloadDetalle = {
+        remitoId,
+        bienId: ctx.bienId,
+        tipoOperacion: "DEVOLUCION",
+        asignacionAnteriorId: ctx.asignacionId,
+        ...(ctx.ubicacionOrigenId
+          ? { ubicacionOrigenId: ctx.ubicacionOrigenId }
+          : {}),
+        ...(ctx.ubicacionDestinoId
+          ? { ubicacionDestinoId: ctx.ubicacionDestinoId }
+          : {}),
+        estadoAnterior: "ASIGNADO",
+        estadoNuevo: "DISPONIBLE",
+        ...(ctx.observaciones ? { observaciones: ctx.observaciones } : {}),
+      };
+
+      const rawDetalle = await remitoDetalleService.create(
+        payloadDetalle,
+        requestOptions,
+      );
+      detallesCreados.push(extractEntity(rawDetalle) || rawDetalle);
+    }
+
+    const rawConfirmado = await remitoService.confirmar(
+      remitoId,
+      {},
+      requestOptions,
+    );
+    const remitoConfirmado =
+      extractEntity(rawConfirmado) || {
+        ...remitoCreado,
+        estado: "CONFIRMADO",
+      };
+
+    return {
+      asignaciones: asignacionesFinalizadas,
+      asignacion: asignacionesFinalizadas[0] ?? null,
+      remito: remitoConfirmado,
+      remitoDetalles: detallesCreados,
+      advertenciaRemito: null,
+    };
+  } catch (remitoError) {
+    const remitoIdParcial = getEntityId(remitoCreado);
+    if (remitoIdParcial) {
+      await limpiarBorradorRemitoIncompleto(remitoIdParcial, detallesCreados);
+    }
+
+    const detalleMensaje = extractErrorMessage(remitoError);
+    const advertenciaRemito = detalleMensaje
+      ? `La devolución se registró correctamente, pero no fue posible emitir el remito formal (${detalleMensaje}). Puede imprimir el Acta de Constancia.`
+      : "La devolución se registró correctamente, pero no fue posible emitir el remito formal. Puede imprimir el Acta de Constancia.";
+
+    return {
+      asignaciones: asignacionesFinalizadas,
+      asignacion: asignacionesFinalizadas[0] ?? null,
+      remito: null,
+      remitoDetalles: [],
+      advertenciaRemito,
+    };
+  }
+}
+
+/**
+ * Busca en la lista de detalles de remito de un bien aquel renglón que respalda una asignación o movimiento puntual.
+ */
+function findMatchingRemitoDetalle({
+  detallesBien,
+  asignacionId,
+  tipoOperacion,
+  movimiento,
+}) {
+  if (!Array.isArray(detallesBien) || detallesBien.length === 0) return null;
+
+  const movDetalleId =
+    movimiento?.remitoDetalleId ??
+    movimiento?.remito_detalle_id ??
+    getEntityId(movimiento?.remitoDetalle);
+  if (movDetalleId) {
+    const byId = detallesBien.find(
+      (d) => String(getEntityId(d)) === String(movDetalleId),
+    );
+    if (byId) return byId;
+  }
+
+  const movRemitoId =
+    movimiento?.remitoId ??
+    movimiento?.remito_id ??
+    getEntityId(movimiento?.remito);
+  if (movRemitoId) {
+    const byRemito = detallesBien.find(
+      (d) => String(d?.remitoId ?? getEntityId(d?.remito)) === String(movRemitoId),
+    );
+    if (byRemito) return byRemito;
+  }
+
+  if (asignacionId) {
+    const candidates = detallesBien.filter((d) => {
+      if (tipoOperacion === "DEVOLUCION") {
+        const antId = d?.asignacionAnteriorId ?? getEntityId(d?.asignacionAnterior);
+        return (
+          d?.tipoOperacion === "DEVOLUCION" &&
+          String(antId ?? "") === String(asignacionId)
+        );
+      }
+      const nueId = d?.asignacionNuevaId ?? getEntityId(d?.asignacionNueva);
+      return (
+        d?.tipoOperacion === "ASIGNACION" &&
+        String(nueId ?? "") === String(asignacionId)
+      );
+    });
+
+    if (candidates.length > 0) {
+      // Prioriza comprobantes no anulados si existiera más de un intento histórico.
+      return (
+        candidates.find((c) => c?.remito?.estado !== "ANULADO") || candidates[0]
+      );
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resuelve e hidrata los datos necesarios para imprimir o previsualizar un comprobante patrimonial.
+ * Prioriza el Remito congelado si existe (directo o vinculado a la Asignacion/Movimiento) y,
+ * en su defecto, construye el modelo de respaldo (Acta de Constancia) enriqueciendo destinatarios y responsables.
+ *
+ * @param {object} params
+ * @returns {Promise<{
+ *   actaData: object,
+ *   remito: object|null,
+ *   remitoDetalles: Array<object>,
+ *   esFallback: boolean,
+ * }>}
+ */
+export async function resolverComprobanteParaImpresion(params = {}) {
+  const {
+    remito: inputRemito = null,
+    remitoId: inputRemitoId = null,
+    remitoDetalles: inputDetalles = null,
+    asignacion: inputAsignacion = null,
+    asignacionId: inputAsignacionId = null,
+    asignaciones = [],
+    movimiento = null,
+    bien = null,
+    bienes = [],
+    tipoOperacion: inputTipoOperacion = "",
+    operadorPatrimonio = null,
+    responsableOficina: inputResponsableOficina = null,
+    empresa: inputEmpresa = null,
+    ubicacionOrigen = null,
+    ubicacionDestino = null,
+    observaciones = "",
+    aclaracionAdicional = "",
+    incluirRenglonesManuscritos,
+    catalogos = {},
+    signal,
+  } = params;
+
+  const requestOptions = signal ? { signal } : {};
+
+  // Clonar mapas provistos por la UI para completar solo las entidades faltantes sin mutar estado externo.
+  const empleadosMap = toEntityMap(
+    params.empleadosMap ?? catalogos.empleados ?? params.empleados,
+  );
+  const oficinasMap = toEntityMap(
+    params.oficinasMap ?? catalogos.oficinas ?? params.oficinas,
+  );
+  const direccionesMap = toEntityMap(
+    params.direccionesMap ?? catalogos.direcciones ?? params.direcciones,
+  );
+  const ubicacionesMap = toEntityMap(
+    params.ubicacionesMap ?? catalogos.ubicaciones ?? params.ubicaciones,
+  );
+  const edificiosMap = toEntityMap(
+    params.edificiosMap ?? catalogos.edificios ?? params.edificios,
+  );
+  const bienesMap = toEntityMap(
+    params.bienesMap ??
+      catalogos.bienes ??
+      (Array.isArray(bienes) && bienes.length > 0 ? bienes : bien ? [bien] : []),
+  );
+  const categoriasMap = toEntityMap(
+    params.categoriasMap ?? catalogos.categorias ?? params.categorias,
+  );
+  const marcasMap = toEntityMap(
+    params.marcasMap ?? catalogos.marcas ?? params.marcas,
+  );
+  const modelosMap = toEntityMap(
+    params.modelosMap ?? catalogos.modelos ?? params.modelos,
+  );
+  const asignacionesMap = toEntityMap(
+    params.asignacionesMap ?? catalogos.asignaciones ?? asignaciones,
+  );
+
+  // 1. Resolver empresa institucional activa si no fue provista
+  let resolvedEmpresa =
+    inputEmpresa ||
+    catalogos.empresa ||
+    (Array.isArray(catalogos.empresas) ? catalogos.empresas[0] : null) ||
+    null;
+
+  if (!resolvedEmpresa) {
+    const rawEmpresas = await empresaService
+      .getActivas({ page: 1, limit: 1 }, requestOptions)
+      .catch(() => null);
+    const listEmpresas = extractCollectionItems(rawEmpresas);
+    resolvedEmpresa = listEmpresas[0] || null;
+  }
+
+  // 2. Resolver asignación si solo se indicó su ID
+  let resolvedAsignacion = inputAsignacion;
+  if (!resolvedAsignacion && inputAsignacionId) {
+    resolvedAsignacion =
+      asignacionesMap.get(String(inputAsignacionId)) ||
+      extractEntity(
+        await asignacionService
+          .getById(inputAsignacionId, requestOptions)
+          .catch(() => null),
+      );
+  }
+  if (resolvedAsignacion && getEntityId(resolvedAsignacion)) {
+    asignacionesMap.set(String(getEntityId(resolvedAsignacion)), resolvedAsignacion);
+  }
+
+  const inferredTipoOperacion =
+    inputTipoOperacion ||
+    (movimiento
+      ? movimiento.tipoMovimiento ??
+        movimiento.tipo_movimiento ??
+        movimiento.tipoOperacion ??
+        ""
+      : resolvedAsignacion?.fechaHasta
+        ? "DEVOLUCION"
+        : resolvedAsignacion
+          ? "ASIGNACION"
+          : "");
+
+  // 3. Localizar Remito y sus renglones (directo o vía consulta de detalles por bien)
+  let resolvedRemito = inputRemito;
+  let resolvedDetalles = Array.isArray(inputDetalles) ? inputDetalles : [];
+
+  const directRemitoId =
+    getEntityId(inputRemito) ||
+    inputRemitoId ||
+    movimiento?.remitoId ||
+    movimiento?.remito_id ||
+    getEntityId(movimiento?.remito) ||
+    null;
+
+  if (directRemitoId) {
+    if (!resolvedRemito) {
+      const rawRem = await remitoService
+        .getById(directRemitoId, requestOptions)
+        .catch(() => null);
+      resolvedRemito = extractEntity(rawRem);
+    }
+    if (resolvedRemito && resolvedDetalles.length === 0) {
+      const inlineDetalles =
+        resolvedRemito.detalles ?? resolvedRemito.remitoDetalles;
+      if (Array.isArray(inlineDetalles) && inlineDetalles.length > 0) {
+        resolvedDetalles = inlineDetalles;
+      } else {
+        const rawDet = await remitoDetalleService
+          .getPorRemito(directRemitoId, requestOptions)
+          .catch(() => null);
+        resolvedDetalles = extractCollectionItems(rawDet);
+      }
+    }
+  } else {
+    const targetBienId =
+      getEntityId(bien) ||
+      resolvedAsignacion?.bienId ||
+      getEntityId(resolvedAsignacion?.bien) ||
+      movimiento?.bienId ||
+      movimiento?.bien_id ||
+      getEntityId(movimiento?.bien) ||
+      null;
+
+    const targetAsigId = getEntityId(resolvedAsignacion) || null;
+
+    if (targetBienId && (targetAsigId || movimiento)) {
+      const rawDetallesBien = await remitoDetalleService
+        .getPorBien(targetBienId, requestOptions)
+        .catch(() => null);
+      const detallesBien = extractCollectionItems(rawDetallesBien);
+
+      const matchedDetalle = findMatchingRemitoDetalle({
+        detallesBien,
+        asignacionId: targetAsigId,
+        tipoOperacion: inferredTipoOperacion || "ASIGNACION",
+        movimiento,
+      });
+
+      const candidateRemitoId =
+        matchedDetalle?.remitoId ?? getEntityId(matchedDetalle?.remito) ?? null;
+
+      if (candidateRemitoId) {
+        const rawRem =
+          matchedDetalle.remito ||
+          extractEntity(
+            await remitoService
+              .getById(candidateRemitoId, requestOptions)
+              .catch(() => null),
+          );
+
+        if (rawRem && rawRem.estado !== "ANULADO") {
+          resolvedRemito = rawRem;
+          const rawAllDet = await remitoDetalleService
+            .getPorRemito(candidateRemitoId, requestOptions)
+            .catch(() => null);
+          const allDet = extractCollectionItems(rawAllDet);
+          resolvedDetalles = allDet.length > 0 ? allDet : [matchedDetalle];
+        }
+      }
+    }
+  }
+
+  // 4. Hidratación defensiva de entidades referenciadas que no estén en memoria
+  // 4a. Asignación vinculada desde los detalles del remito si no fue pasada directamente
+  if (!resolvedAsignacion && resolvedDetalles.length > 0) {
+    for (const det of resolvedDetalles) {
+      const refAsigObj = det.asignacionNueva || det.asignacionAnterior || null;
+      const refAsigId = det.asignacionNuevaId ?? det.asignacionAnteriorId ?? null;
+      if (refAsigObj) {
+        resolvedAsignacion = refAsigObj;
+        break;
+      }
+      if (refAsigId) {
+        resolvedAsignacion =
+          asignacionesMap.get(String(refAsigId)) ||
+          extractEntity(
+            await asignacionService
+              .getById(refAsigId, requestOptions)
+              .catch(() => null),
+          );
+        if (resolvedAsignacion) {
+          asignacionesMap.set(String(refAsigId), resolvedAsignacion);
+          break;
+        }
+      }
+    }
+  }
+
+  // 4b. Bienes involucrados
+  const bienIdsToEnsure = new Set();
+  if (resolvedDetalles.length > 0) {
+    for (const det of resolvedDetalles) {
+      if (det?.bien && getEntityId(det.bien)) {
+        bienesMap.set(String(getEntityId(det.bien)), det.bien);
+      } else if (det?.bienId && !bienesMap.has(String(det.bienId))) {
+        bienIdsToEnsure.add(String(det.bienId));
+      }
+    }
+  } else {
+    const singleBienId =
+      getEntityId(bien) ||
+      resolvedAsignacion?.bienId ||
+      movimiento?.bienId ||
+      movimiento?.bien_id ||
+      null;
+    if (bien && getEntityId(bien)) {
+      bienesMap.set(String(getEntityId(bien)), bien);
+    } else if (singleBienId && !bienesMap.has(String(singleBienId))) {
+      bienIdsToEnsure.add(String(singleBienId));
+    }
+  }
+
+  await Promise.all(
+    Array.from(bienIdsToEnsure).map(async (bId) => {
+      const fetched = extractEntity(
+        await bienService.getById(bId, requestOptions).catch(() => null),
+      );
+      if (fetched) bienesMap.set(String(bId), fetched);
+    }),
+  );
+
+  // 4c. Oficina, Dirección y ResponsabilidadOficina para destinatarios institucionales
+  let responsabilidadesOficina = Array.isArray(catalogos.responsabilidadesOficina)
+    ? [...catalogos.responsabilidadesOficina]
+    : [];
+
+  const targetOficinaId =
+    resolvedAsignacion?.oficinaId ?? getEntityId(resolvedAsignacion?.oficina) ?? null;
+
+  if (targetOficinaId) {
+    if (resolvedAsignacion?.oficina && typeof resolvedAsignacion.oficina === "object") {
+      oficinasMap.set(String(targetOficinaId), resolvedAsignacion.oficina);
+    } else if (!oficinasMap.has(String(targetOficinaId))) {
+      const fetchedOfi = extractEntity(
+        await oficinaService
+          .getById(targetOficinaId, requestOptions)
+          .catch(() => null),
+      );
+      if (fetchedOfi) oficinasMap.set(String(targetOficinaId), fetchedOfi);
+    }
+
+    const tieneRespEnCache = responsabilidadesOficina.some(
+      (r) => String(r?.oficinaId ?? getEntityId(r?.oficina)) === String(targetOficinaId),
+    );
+    if (!inputResponsableOficina && !tieneRespEnCache) {
+      const vigentes = await obtenerResponsablesVigentesOficina(
+        targetOficinaId,
+        requestOptions,
+      ).catch(() => []);
+      if (vigentes.length > 0) {
+        responsabilidadesOficina = [...responsabilidadesOficina, ...vigentes];
+      }
+    }
+  }
+
+  const ofiHydrated = targetOficinaId
+    ? oficinasMap.get(String(targetOficinaId))
+    : null;
+  const targetDireccionId =
+    resolvedAsignacion?.direccionId ??
+    getEntityId(resolvedAsignacion?.direccion) ??
+    ofiHydrated?.direccionId ??
+    getEntityId(ofiHydrated?.direccion) ??
+    null;
+
+  if (targetDireccionId && !direccionesMap.has(String(targetDireccionId))) {
+    if (resolvedAsignacion?.direccion && typeof resolvedAsignacion.direccion === "object") {
+      direccionesMap.set(String(targetDireccionId), resolvedAsignacion.direccion);
+    } else {
+      const fetchedDir = extractEntity(
+        await direccionService
+          .getById(targetDireccionId, requestOptions)
+          .catch(() => null),
+      );
+      if (fetchedDir) direccionesMap.set(String(targetDireccionId), fetchedDir);
+    }
+  }
+
+  // 4d. Empleados intervinientes (emisor, receptor, empleado asignado, responsable de oficina, operador)
+  const empleadoIdsToEnsure = new Set();
+  const registerOrQueueEmpleado = (empObj, empId) => {
+    const id = empId ?? getEntityId(empObj);
+    if (empObj && typeof empObj === "object" && (empObj.apellido || empObj.nombre)) {
+      if (id) empleadosMap.set(String(id), empObj);
+      return;
+    }
+    if (id && !empleadosMap.has(String(id))) {
+      empleadoIdsToEnsure.add(String(id));
+    }
+  };
+
+  registerOrQueueEmpleado(
+    resolvedRemito?.empleadoEmisor,
+    resolvedRemito?.empleadoEmisorId,
+  );
+  registerOrQueueEmpleado(
+    resolvedRemito?.empleadoReceptor,
+    resolvedRemito?.empleadoReceptorId,
+  );
+  registerOrQueueEmpleado(
+    resolvedAsignacion?.empleado,
+    resolvedAsignacion?.empleadoId,
+  );
+  registerOrQueueEmpleado(
+    movimiento?.empleado,
+    movimiento?.empleadoId ?? movimiento?.empleado_id,
+  );
+  registerOrQueueEmpleado(
+    operadorPatrimonio,
+    operadorPatrimonio?.empleadoId ?? getEntityId(operadorPatrimonio),
+  );
+  for (const resp of responsabilidadesOficina) {
+    registerOrQueueEmpleado(resp?.empleado, resp?.empleadoId);
+  }
+
+  await Promise.all(
+    Array.from(empleadoIdsToEnsure).map(async (eId) => {
+      const fetched = extractEntity(
+        await empleadoService.getById(eId, requestOptions).catch(() => null),
+      );
+      if (fetched) empleadosMap.set(String(eId), fetched);
+    }),
+  );
+
+  // 4e. Ubicaciones físicas referenciadas
+  const ubicacionIdsToEnsure = new Set();
+  const registerOrQueueUbicacion = (ubicObj, ubicId) => {
+    const id = ubicId ?? getEntityId(ubicObj);
+    if (ubicObj && typeof ubicObj === "object" && ubicObj.nombre) {
+      if (id) ubicacionesMap.set(String(id), ubicObj);
+      return;
+    }
+    if (id && !ubicacionesMap.has(String(id))) {
+      ubicacionIdsToEnsure.add(String(id));
+    }
+  };
+
+  for (const det of resolvedDetalles) {
+    registerOrQueueUbicacion(det?.ubicacionOrigen, det?.ubicacionOrigenId);
+    registerOrQueueUbicacion(det?.ubicacionDestino, det?.ubicacionDestinoId);
+  }
+  for (const bObj of bienesMap.values()) {
+    registerOrQueueUbicacion(bObj?.ubicacion, bObj?.ubicacionId);
+  }
+  registerOrQueueUbicacion(ofiHydrated?.ubicacion, ofiHydrated?.ubicacionId);
+  registerOrQueueUbicacion(
+    movimiento?.ubicacionAnterior,
+    movimiento?.ubicacionAnteriorId ?? movimiento?.ubicacion_anterior_id,
+  );
+  registerOrQueueUbicacion(
+    movimiento?.ubicacionNueva,
+    movimiento?.ubicacionNuevaId ?? movimiento?.ubicacion_nueva_id,
+  );
+
+  await Promise.all(
+    Array.from(ubicacionIdsToEnsure).map(async (uId) => {
+      const fetched = extractEntity(
+        await ubicacionService.getById(uId, requestOptions).catch(() => null),
+      );
+      if (fetched) ubicacionesMap.set(String(uId), fetched);
+    }),
+  );
+
+  // 5. Construir el modelo normalizado del comprobante
+  const actaData = buildActaPatrimonialData({
+    remito: resolvedRemito,
+    remitoDetalles: resolvedDetalles,
+    asignacion: resolvedAsignacion,
+    asignaciones,
+    movimiento,
+    bien,
+    bienes,
+    tipoOperacion: inferredTipoOperacion,
+    empresa: resolvedEmpresa,
+    operadorPatrimonio,
+    responsableOficina: inputResponsableOficina,
+    responsabilidadesOficina,
+    ubicacionOrigen,
+    ubicacionDestino,
+    observaciones,
+    aclaracionAdicional,
+    incluirRenglonesManuscritos,
+    empleadosMap,
+    oficinasMap,
+    direccionesMap,
+    ubicacionesMap,
+    edificiosMap,
+    bienesMap,
+    categoriasMap,
+    marcasMap,
+    modelosMap,
+    asignacionesMap,
+  });
+
+  return {
+    actaData,
+    remito: resolvedRemito,
+    remitoDetalles: resolvedDetalles,
+    esFallback: !resolvedRemito,
+  };
+}
+
+export const operacionPatrimonialService = Object.freeze({
+  generarNumeroRemitoSugerido,
+  obtenerResponsablesVigentesOficina,
+  registrarEntregaPatrimonial,
+  registrarDevolucionPatrimonial,
+  resolverComprobanteParaImpresion,
+});
