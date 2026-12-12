@@ -16,6 +16,7 @@ import {
   ModalComprobantePdf,
   ModalDevolucionPatrimonial,
   ModalEntregaPatrimonial,
+  ModalTraspasoResponsable,
 } from "@/features/comprobantes";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
@@ -78,6 +79,9 @@ export function Component() {
     permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
   );
   const canVerBienes = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
+  const canTraspasarResponsabilidad = can(
+    permiso(ACCIONES.EDITAR, RECURSOS.RESPONSABILIDAD_OFICINA),
+  );
 
   const ubicacionMap = useMemo(() => {
     const map = new Map();
@@ -100,6 +104,7 @@ export function Component() {
   const [entregaOficinaTarget, setEntregaOficinaTarget] = useState(null);
   const [devolucionOficinaTarget, setDevolucionOficinaTarget] = useState(null);
   const [pdfOficinaTarget, setPdfOficinaTarget] = useState(null);
+  const [traspasoOficinaTarget, setTraspasoOficinaTarget] = useState(null);
 
   // Carga bajo demanda: empleados y bienes solo al operar sobre una oficina o abrir formularios.
   const empleados = useEmpleado({
@@ -557,6 +562,18 @@ export function Component() {
     ? selectedOficina.direccion ||
       direccionMap.get(String(selectedOficina.direccionId ?? ""))
     : null;
+  const responsableVigenteOficina =
+    responsabilidades.data.find((r) => !r.fechaHasta && r.vigente !== false) ??
+    null;
+  const bienesOficinaVigentesCount = selectedOficina
+    ? asignacionesOficina.data.filter(
+        (a) =>
+          !a.fechaHasta &&
+          a.vigente !== false &&
+          String(a.oficinaId ?? getEntityId(a.oficina)) ===
+            String(getEntityId(selectedOficina)),
+      ).length
+    : null;
 
   return (
     <div className="space-y-6">
@@ -779,6 +796,20 @@ export function Component() {
                       <span>Entregar bien a oficina</span>
                     </button>
                   )}
+                  {canTraspasarResponsabilidad &&
+                    selectedOficina.activo !== false && (
+                      <button
+                        type="button"
+                        onClick={() => setTraspasoOficinaTarget(selectedOficina)}
+                        className="inline-flex items-center gap-1.5 rounded border border-primary bg-surface px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-container"
+                      >
+                        <i
+                          className="bi bi-person-lines-fill"
+                          aria-hidden="true"
+                        />
+                        <span>Traspasar responsabilidad</span>
+                      </button>
+                    )}
                   {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
                     <>
                       <button
@@ -1664,6 +1695,20 @@ export function Component() {
           ubicaciones: ubicacionMap,
           edificios: reg ? [reg] : [],
           responsabilidadesOficina: responsabilidades.data,
+        }}
+      />
+
+      <ModalTraspasoResponsable
+        open={Boolean(traspasoOficinaTarget)}
+        onClose={() => setTraspasoOficinaTarget(null)}
+        oficina={traspasoOficinaTarget}
+        responsableActual={responsableVigenteOficina}
+        bienesOficinaCount={bienesOficinaVigentesCount}
+        onSuccess={() => {
+          const oId = getEntityId(traspasoOficinaTarget || selectedOficina);
+          if (oId) {
+            responsabilidades.fetchPorOficina(oId).catch(() => {});
+          }
         }}
       />
     </div>

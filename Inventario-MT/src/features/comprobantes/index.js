@@ -9,6 +9,7 @@ export {
 
 export {
   buildActaPatrimonialData,
+  parseSnapshotDocumental,
   toEntityMap,
   ESTADOS_BIEN_LABELS,
   TITULOS_ACTA_POR_OPERACION,
@@ -22,9 +23,11 @@ export {
   obtenerResponsablesVigentesOficina,
   registrarEntregaPatrimonial,
   registrarDevolucionPatrimonial,
+  registrarTraspasoResponsableOficina,
   resolverComprobanteParaImpresion,
 } from "@/features/comprobantes/services/operacionPatrimonialService";
 
 export { default as ModalComprobantePdf } from "@/features/comprobantes/components/ModalComprobantePdf";
 export { default as ModalEntregaPatrimonial } from "@/features/comprobantes/components/ModalEntregaPatrimonial";
 export { default as ModalDevolucionPatrimonial } from "@/features/comprobantes/components/ModalDevolucionPatrimonial";
+export { default as ModalTraspasoResponsable } from "@/features/comprobantes/components/ModalTraspasoResponsable";

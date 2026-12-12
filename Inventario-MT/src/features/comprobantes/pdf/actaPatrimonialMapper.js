@@ -41,6 +41,10 @@ export const TITULOS_ACTA_POR_OPERACION = Object.freeze({
     remito: "COMPROBANTE DE CAMBIO DE ESTADO OPERATIVO DE BIENES",
     constancia: "ACTA DE CONSTANCIA DE CAMBIO DE ESTADO PATRIMONIAL",
   },
+  TRASPASO_RESPONSABILIDAD: {
+    remito: "REMITO / ACTA DE TRASPASO DE RESPONSABILIDAD",
+    constancia: "ACTA DE TRASPASO DE RESPONSABILIDAD DE OFICINA",
+  },
   OPERACION_MULTIPLE: {
     remito: "REMITO DE OPERACIONES PATRIMONIALES",
     constancia: "ACTA DE CONSTANCIA DE OPERACIONES PATRIMONIALES",
@@ -54,8 +58,35 @@ const PREFIJO_ACTA_POR_OPERACION = Object.freeze({
   ALTA: "ALTA",
   BAJA: "BAJA",
   CAMBIO_ESTADO: "EST",
+  TRASPASO_RESPONSABILIDAD: "TRASP",
   OPERACION_MULTIPLE: "OP",
 });
+
+/**
+ * Parsea de forma defensiva el campo snapshotDocumental inmutable de un remito confirmado.
+ * @param {unknown} raw
+ * @returns {object|null}
+ */
+export function parseSnapshotDocumental(raw) {
+  if (!raw) return null;
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const hasKnownShape =
+    Number(parsed.schemaVersion) >= 1 ||
+    Boolean(parsed.emisor) ||
+    Boolean(parsed.receptor) ||
+    Array.isArray(parsed.bienes);
+  return hasKnownShape ? parsed : null;
+}
 
 /**
  * Convierte un arreglo, Map u objeto indexado en un Map uniforme con claves en texto.
@@ -565,9 +596,474 @@ function buildClausulaConformidad(tipoOperacion, esAnulado) {
       return "Por medio de la presente se deja constancia del ingreso e incorporación física al inventario patrimonial de los bienes detallados en el cuadro precedente.";
     case "BAJA":
       return "Por medio de la presente se deja constancia formal de la baja patrimonial de los bienes detallados, conforme a las actuaciones y motivos registrados en el sistema de control patrimonial.";
+    case "TRASPASO_RESPONSABILIDAD":
+      return "Por medio de la presente se deja constancia formal del traspaso de responsabilidad y custodia institucional de la oficina detallada, haciendo entrega el responsable saliente al responsable entrante por herencia de cargo de los bienes patrimoniales inventariados en el cuadro precedente, quien los recibe y suscribe de conformidad conforme a la normativa patrimonial vigente.";
     default:
       return "Por medio de la presente las partes intervinientes dejan constancia de conformidad respecto de la operación patrimonial asentada sobre los bienes individualizados en el presente documento.";
   }
+}
+
+function formatSnapshotUbicacion(value) {
+  if (!value) return "";
+  if (typeof value === "string") return cleanText(value);
+  if (typeof value === "object") {
+    const parts = [
+      cleanText(value.nombre ?? value.ubicacionNombre),
+      cleanText(value.piso) ? `Piso ${cleanText(value.piso)}` : "",
+      cleanText(value.edificioNombre ?? value.edificio?.nombre),
+    ].filter(Boolean);
+    return parts.join(" · ");
+  }
+  return "";
+}
+
+function buildPersonaFromSnapshot(personSnap, cargoFallback = "") {
+  if (!personSnap || typeof personSnap !== "object") {
+    return buildPersonaSnapshot(null, null, cargoFallback);
+  }
+  const nombreCompleto =
+    cleanText(personSnap.nombreCompleto) ||
+    [cleanText(personSnap.apellido), cleanText(personSnap.nombre)]
+      .filter(Boolean)
+      .join(", ");
+  const dni = cleanText(
+    personSnap.dni ?? personSnap.documento ?? personSnap.cuil,
+  );
+  const legajo = cleanText(personSnap.legajo ?? personSnap.numeroLegajo);
+  const cargo = cleanText(
+    personSnap.cargoResponsabilidad ||
+      personSnap.cargo ||
+      personSnap.funcion ||
+      personSnap.puesto ||
+      cargoFallback,
+  );
+  const email = cleanText(personSnap.email);
+  const documentoLegajo = [
+    dni ? `DNI ${dni}` : "",
+    legajo ? `Leg. ${legajo}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return {
+    id: personSnap.empleadoId ?? personSnap.id ?? null,
+    nombreCompleto: nombreCompleto || "",
+    dni: dni || "",
+    legajo: legajo || "",
+    documentoLegajo,
+    cargo: cargo || "",
+    email: email || "",
+    datosCompletos: Boolean(nombreCompleto),
+  };
+}
+
+function buildBienRowFromSnapshot(item, index, tipoOperacionGlobal) {
+  const b = item && typeof item === "object" ? item : {};
+  const resolvedId = b.bienId ?? b.id ?? null;
+  const marcaNombre =
+    typeof b.marca === "object"
+      ? cleanText(b.marca?.nombre)
+      : cleanText(b.marca);
+  const modeloNombre =
+    typeof b.modelo === "object"
+      ? cleanText(b.modelo?.nombre)
+      : cleanText(b.modelo);
+  const categoriaNombre =
+    typeof b.categoria === "object"
+      ? cleanText(b.categoria?.nombre)
+      : cleanText(b.categoria);
+  const marcaModelo = [marcaNombre, modeloNombre].filter(Boolean).join(" · ");
+
+  const opLinea = cleanText(b.tipoOperacion) || tipoOperacionGlobal;
+  const estadoAnteriorCode = cleanText(b.estadoAnterior);
+  const estadoNuevoCode = cleanText(b.estadoNuevo);
+  const estadoDirecto = cleanText(b.estado);
+
+  let estadoDisplay = "—";
+  if (
+    estadoAnteriorCode &&
+    estadoNuevoCode &&
+    estadoAnteriorCode !== estadoNuevoCode
+  ) {
+    estadoDisplay = `${formatEstadoBien(estadoAnteriorCode)} -> ${formatEstadoBien(estadoNuevoCode)}`;
+  } else if (estadoNuevoCode) {
+    estadoDisplay = formatEstadoBien(estadoNuevoCode);
+  } else if (estadoDirecto) {
+    estadoDisplay = formatEstadoBien(estadoDirecto);
+  } else if (opLinea === "ASIGNACION") {
+    estadoDisplay = formatEstadoBien("ASIGNADO");
+  } else if (opLinea === "DEVOLUCION") {
+    estadoDisplay = formatEstadoBien("DISPONIBLE");
+  }
+
+  return {
+    index,
+    bienId: resolvedId,
+    numeroPatrimonio:
+      cleanText(b.numeroPatrimonio ?? b.numero_patrimonio) ||
+      (resolvedId ? `#${resolvedId}` : "S/N"),
+    mtEquipo: cleanText(b.mtEquipo ?? b.mt_equipo) || "—",
+    descripcion:
+      cleanText(b.descripcion || b.nombre) ||
+      (resolvedId ? `Bien patrimonial #${resolvedId}` : "Bien patrimonial"),
+    categoria: categoriaNombre,
+    marca: marcaNombre,
+    modelo: modeloNombre,
+    marcaModelo,
+    numeroSerie: cleanText(b.numeroSerie ?? b.numero_serie) || "—",
+    tipoOperacion: opLinea,
+    tipoOperacionLabel:
+      TIPOS_OPERACION_PATRIMONIAL_LABELS[opLinea] || opLinea || "—",
+    estado: estadoDisplay,
+    ubicacionOrigen: formatSnapshotUbicacion(b.ubicacionOrigen),
+    ubicacionDestino: formatSnapshotUbicacion(b.ubicacionDestino),
+    observaciones: cleanText(b.observaciones),
+  };
+}
+
+function buildActaFromImmutableSnapshot({
+  remito,
+  snapshot,
+  explicitTipoOperacion = "",
+  explicitObservaciones = "",
+  aclaracionAdicional = "",
+  incluirRenglonesManuscritos,
+  fechaEmision = new Date(),
+}) {
+  const empSnap =
+    snapshot.empresa && typeof snapshot.empresa === "object"
+      ? snapshot.empresa
+      : null;
+  const organismoNombre =
+    cleanText(empSnap?.nombre) ||
+    cleanText(empSnap?.razonSocial) ||
+    DEFAULT_ORGANISMO_NOMBRE;
+  const organismoRazonSocial =
+    cleanText(empSnap?.razonSocial) &&
+    cleanText(empSnap?.razonSocial) !== organismoNombre
+      ? cleanText(empSnap?.razonSocial)
+      : "";
+  const organismoCuit = cleanText(empSnap?.cuit);
+
+  const rawBienesSnap = Array.isArray(snapshot.bienes) ? snapshot.bienes : [];
+  const tiposEnBienes = Array.from(
+    new Set(
+      rawBienesSnap.map((b) => cleanText(b?.tipoOperacion)).filter(Boolean),
+    ),
+  );
+
+  let tipoOperacion =
+    cleanText(snapshot.tipoDocumento) ||
+    cleanText(snapshot.tipoOperacion) ||
+    cleanText(explicitTipoOperacion);
+  if (!tipoOperacion) {
+    if (tiposEnBienes.length === 1) {
+      tipoOperacion = tiposEnBienes[0];
+    } else if (tiposEnBienes.length > 1) {
+      tipoOperacion = "OPERACION_MULTIPLE";
+    } else {
+      tipoOperacion = "ASIGNACION";
+    }
+  }
+
+  const titulosOp =
+    TITULOS_ACTA_POR_OPERACION[tipoOperacion] ||
+    TITULOS_ACTA_POR_OPERACION.OPERACION_MULTIPLE;
+  const tituloDocumento = titulosOp.remito;
+
+  const tipoOperacionLabel =
+    tipoOperacion === "OPERACION_MULTIPLE"
+      ? tiposEnBienes
+          .map((t) => TIPOS_OPERACION_PATRIMONIAL_LABELS[t] || t)
+          .join(" / ") || "Operación múltiple"
+      : TIPOS_OPERACION_PATRIMONIAL_LABELS[tipoOperacion] || tipoOperacion;
+
+  const remId = getEntityId(remito);
+  const codigoReferencia =
+    cleanText(remito?.numero) ||
+    cleanText(snapshot.numeroRemito ?? snapshot.numero) ||
+    `REM-#${padIdentifier(remId)}`;
+  const estadoDocumento =
+    cleanText(remito?.estado) || cleanText(snapshot.estado) || "CONFIRMADO";
+
+  const fechaOperacionRaw =
+    remito?.fecha ||
+    snapshot.fecha ||
+    snapshot.confirmadoEn ||
+    remito?.createdAt ||
+    fechaEmision;
+  const fechaDocumento = formatDateOnly(fechaOperacionRaw);
+  const fechaHoraEmision = formatDateTimeEmision(fechaEmision);
+
+  const renglonesBienes = rawBienesSnap.map((b, idx) =>
+    buildBienRowFromSnapshot(b, idx + 1, tipoOperacion),
+  );
+
+  const ubicacionOrigenTexto = summarizeDistinctValues(
+    renglonesBienes.map((r) => r.ubicacionOrigen),
+    "—",
+  );
+  const ubicacionDestinoTexto = summarizeDistinctValues(
+    renglonesBienes.map((r) => r.ubicacionDestino),
+    "—",
+  );
+
+  const dest =
+    snapshot.destinatario && typeof snapshot.destinatario === "object"
+      ? snapshot.destinatario
+      : null;
+  const destTipo = cleanText(dest?.tipo).toUpperCase();
+  const destNombre = cleanText(dest?.nombre);
+  const destDireccion = cleanText(dest?.direccionNombre);
+  const destUbicacion = [
+    cleanText(dest?.ubicacionNombre),
+    cleanText(dest?.piso) ? `Piso ${cleanText(dest.piso)}` : "",
+    cleanText(dest?.edificioNombre),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  let datosEntrega;
+  let datosRecepcion;
+  let firmanteEntrega;
+  let firmanteRecibe;
+
+  if (tipoOperacion === "TRASPASO_RESPONSABILIDAD") {
+    const personaSaliente = buildPersonaFromSnapshot(
+      snapshot.emisor,
+      "Responsable saliente",
+    );
+    const personaEntrante = buildPersonaFromSnapshot(
+      snapshot.receptor,
+      "Responsable entrante",
+    );
+    const titularOficina = destNombre || "Oficina";
+    const unidadOficina = destDireccion || titularOficina;
+    const ubicacionOficina =
+      destUbicacion ||
+      (ubicacionOrigenTexto !== "—" ? ubicacionOrigenTexto : ubicacionDestinoTexto);
+
+    datosEntrega = {
+      tituloSeccion: "DATOS DEL RESPONSABLE SALIENTE",
+      tipoCustodiaLabel: "Oficina en traspaso",
+      titular: titularOficina,
+      unidadOrganizativa: unidadOficina,
+      responsableNombre: personaSaliente.nombreCompleto || "—",
+      responsableDocumento: personaSaliente.documentoLegajo || "—",
+      responsableCargo: personaSaliente.cargo || "Responsable saliente",
+      ubicacion: ubicacionOficina || "—",
+    };
+
+    datosRecepcion = {
+      tituloSeccion: "DATOS DEL RESPONSABLE ENTRANTE (HERENCIA DE CARGO)",
+      tipoCustodiaLabel: "Oficina en traspaso",
+      titular: titularOficina,
+      unidadOrganizativa: unidadOficina,
+      responsableNombre: personaEntrante.nombreCompleto || "—",
+      responsableDocumento: personaEntrante.documentoLegajo || "—",
+      responsableCargo: personaEntrante.cargo || "Responsable entrante",
+      ubicacion: ubicacionOficina || "—",
+    };
+
+    firmanteEntrega = {
+      etiquetaRol: "ENTREGUÉ CONFORME (RESPONSABLE SALIENTE)",
+      subtituloRol: `Responsable saliente — ${titularOficina}`,
+      ...personaSaliente,
+      fecha: fechaDocumento,
+    };
+
+    firmanteRecibe = {
+      etiquetaRol: "RECIBÍ CONFORME (RESPONSABLE ENTRANTE)",
+      subtituloRol: `Responsable entrante — ${titularOficina}`,
+      ...personaEntrante,
+      fecha: fechaDocumento,
+    };
+  } else if (tipoOperacion === "DEVOLUCION") {
+    const personaSaliente = buildPersonaFromSnapshot(
+      snapshot.emisor,
+      "Responsable saliente",
+    );
+    const personaReceptora = buildPersonaFromSnapshot(
+      snapshot.receptor,
+      "Control Patrimonial",
+    );
+    const esUnidad = destTipo === "OFICINA" || destTipo === "DIRECCION";
+    const unidadSaliente =
+      [destNombre, destDireccion].filter(Boolean).join(" · ") || "—";
+
+    datosEntrega = {
+      tituloSeccion: "DATOS DE DEVOLUCIÓN / CUSTODIA SALIENTE",
+      tipoCustodiaLabel:
+        destTipo === "OFICINA"
+          ? "Oficina saliente"
+          : destTipo === "DIRECCION"
+            ? "Dirección saliente"
+            : "Responsable que devuelve",
+      titular: destNombre || personaSaliente.nombreCompleto || "—",
+      unidadOrganizativa: unidadSaliente,
+      responsableNombre: personaSaliente.nombreCompleto || "—",
+      responsableDocumento: personaSaliente.documentoLegajo || "—",
+      responsableCargo: personaSaliente.cargo || "—",
+      ubicacion:
+        ubicacionOrigenTexto !== "—"
+          ? ubicacionOrigenTexto
+          : destUbicacion || "—",
+    };
+
+    datosRecepcion = {
+      tituloSeccion: "DATOS DE RECEPCIÓN / PATRIMONIO DESTINO",
+      tipoCustodiaLabel: "Área receptora",
+      titular: organismoNombre,
+      unidadOrganizativa: "Soporte, control de inventario",
+      responsableNombre: personaReceptora.nombreCompleto || "—",
+      responsableDocumento: personaReceptora.documentoLegajo || "—",
+      responsableCargo: personaReceptora.cargo || "Control Patrimonial",
+      ubicacion: ubicacionDestinoTexto,
+    };
+
+    firmanteEntrega = {
+      etiquetaRol: "ENTREGUÉ CONFORME (DEVOLUCIÓN)",
+      subtituloRol:
+        esUnidad && destNombre
+          ? `Responsable — ${destNombre}`
+          : "Titular / Responsable saliente",
+      ...personaSaliente,
+      fecha: fechaDocumento,
+    };
+
+    firmanteRecibe = {
+      etiquetaRol: "RECIBÍ CONFORME (PATRIMONIO)",
+      subtituloRol: "Operador / Receptor de Control Patrimonial",
+      ...personaReceptora,
+      fecha: fechaDocumento,
+    };
+  } else {
+    const personaEmisora = buildPersonaFromSnapshot(
+      snapshot.emisor,
+      "Control Patrimonial",
+    );
+    const personaReceptora = buildPersonaFromSnapshot(
+      snapshot.receptor,
+      "Destinatario / Responsable",
+    );
+    const esUnidad = destTipo === "OFICINA" || destTipo === "DIRECCION";
+    const unidadDestino =
+      [destNombre, destDireccion].filter(Boolean).join(" · ") || "—";
+
+    datosEntrega = {
+      tituloSeccion: "DATOS DE ENTREGA / ORIGEN",
+      tipoCustodiaLabel: "Área emisora",
+      titular: organismoNombre,
+      unidadOrganizativa: "Soporte, control de inventario",
+      responsableNombre: personaEmisora.nombreCompleto || "—",
+      responsableDocumento: personaEmisora.documentoLegajo || "—",
+      responsableCargo: personaEmisora.cargo || "Control Patrimonial",
+      ubicacion: ubicacionOrigenTexto,
+    };
+
+    datosRecepcion = {
+      tituloSeccion:
+        tipoOperacion === "ASIGNACION"
+          ? "DATOS DE RECEPCIÓN / CUSTODIA DESTINO"
+          : "DATOS DE RECEPCIÓN / DESTINO",
+      tipoCustodiaLabel:
+        destTipo === "OFICINA"
+          ? "Oficina destinataria"
+          : destTipo === "DIRECCION"
+            ? "Dirección destinataria"
+            : destTipo === "EMPLEADO"
+              ? "Empleado destinatario"
+              : "Destinatario / Receptor",
+      titular: destNombre || personaReceptora.nombreCompleto || "—",
+      unidadOrganizativa: unidadDestino,
+      responsableNombre: personaReceptora.nombreCompleto || "—",
+      responsableDocumento: personaReceptora.documentoLegajo || "—",
+      responsableCargo: personaReceptora.cargo || "—",
+      ubicacion:
+        ubicacionDestinoTexto !== "—"
+          ? ubicacionDestinoTexto
+          : destUbicacion || "—",
+    };
+
+    firmanteEntrega = {
+      etiquetaRol: "ENTREGUÉ CONFORME",
+      subtituloRol: "Emisor / Control Patrimonial",
+      ...personaEmisora,
+      fecha: fechaDocumento,
+    };
+
+    firmanteRecibe = {
+      etiquetaRol: "RECIBÍ CONFORME",
+      subtituloRol:
+        esUnidad && destNombre
+          ? `Responsable firmante — ${destNombre}`
+          : "Destinatario / Responsable receptor",
+      ...personaReceptora,
+      fecha: fechaDocumento,
+    };
+  }
+
+  const observacionesBase = cleanText(
+    explicitObservaciones || snapshot.observaciones || remito?.observaciones,
+  );
+  const motivoAnulacion = cleanText(remito?.motivoAnulacion);
+  const ordenCompraNumero = cleanText(
+    snapshot.ordenCompraNumero ||
+      remito?.ordenCompra?.numero ||
+      (remito?.ordenCompraId ? `OC #${remito.ordenCompraId}` : ""),
+  );
+  const remitoProveedor = cleanText(
+    snapshot.remitoProveedor || remito?.remitoProveedor,
+  );
+  const aclaracionTexto = cleanText(aclaracionAdicional);
+  const esAnulado = estadoDocumento === "ANULADO";
+  const esPendiente = estadoDocumento === "PENDIENTE";
+
+  const mostrarRenglonesManuscritos =
+    typeof incluirRenglonesManuscritos === "boolean"
+      ? incluirRenglonesManuscritos
+      : !observacionesBase && !aclaracionTexto;
+
+  const nombreArchivoSugerido = sanitizePdfFilename(
+    `${codigoReferencia.replace(/#/g, "")}`,
+    "acta-patrimonial",
+  );
+
+  return {
+    origenDatos: "REMITO",
+    esActaConstancia: false,
+    esSnapshotInmutable: true,
+    confirmadoEn: cleanText(snapshot.confirmadoEn) || null,
+    tipoDocumentoLabel: "Remito patrimonial",
+    tituloDocumento,
+    codigoReferencia,
+    remitoId: remId || null,
+    asignacionId: null,
+    tipoOperacion,
+    tipoOperacionLabel,
+    estadoDocumento,
+    esAnulado,
+    esPendiente,
+    motivoAnulacion,
+    fechaDocumento,
+    fechaHoraEmision,
+    organismoNombre,
+    organismoRazonSocial,
+    organismoCuit,
+    ordenCompraNumero,
+    remitoProveedor,
+    entrega: datosEntrega,
+    recepcion: datosRecepcion,
+    bienes: renglonesBienes,
+    totalBienes: renglonesBienes.length,
+    observaciones: observacionesBase,
+    aclaracionAdicional: aclaracionTexto,
+    incluirRenglonesManuscritos: mostrarRenglonesManuscritos,
+    clausulaConformidad: buildClausulaConformidad(tipoOperacion, esAnulado),
+    firmanteEntrega,
+    firmanteRecibe,
+    nombreArchivoSugerido,
+  };
 }
 
 function summarizeDistinctValues(values, fallback = "—") {
@@ -611,6 +1107,21 @@ export function buildActaPatrimonialData(input = {}) {
     fechaEmision = new Date(),
     catalogos = {},
   } = input;
+
+  const snapshot = parseSnapshotDocumental(
+    remito?.snapshotDocumental ?? remito?.snapshot_documental,
+  );
+  if (snapshot) {
+    return buildActaFromImmutableSnapshot({
+      remito,
+      snapshot,
+      explicitTipoOperacion,
+      explicitObservaciones,
+      aclaracionAdicional,
+      incluirRenglonesManuscritos,
+      fechaEmision,
+    });
+  }
 
   const empleadosMap = toEntityMap(
     input.empleadosMap ?? catalogos.empleados ?? input.empleados,
@@ -1130,6 +1641,8 @@ export function buildActaPatrimonialData(input = {}) {
         ? "MOVIMIENTO"
         : "ASIGNACION",
     esActaConstancia: !tieneRemito,
+    esSnapshotInmutable: false,
+    confirmadoEn: null,
     tipoDocumentoLabel: tieneRemito
       ? "Remito patrimonial"
       : "Acta de constancia patrimonial",

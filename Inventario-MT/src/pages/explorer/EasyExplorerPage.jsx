@@ -27,6 +27,7 @@ import {
   ModalComprobantePdf,
   ModalDevolucionPatrimonial,
   ModalEntregaPatrimonial,
+  ModalTraspasoResponsable,
 } from "@/features/comprobantes";
 import { normalizeCollection } from "@/features/ui-mode";
 import ErrorMessage from "@/components/ErrorMessage";
@@ -66,6 +67,7 @@ export function Component() {
   const [entregaModalState, setEntregaModalState] = useState(null);
   const [devolucionModalState, setDevolucionModalState] = useState(null);
   const [pdfModalState, setPdfModalState] = useState(null);
+  const [traspasoModalOpen, setTraspasoModalOpen] = useState(false);
   const [quickBienTarget, setQuickBienTarget] = useState(null);
   const [resolvingReturnBienId, setResolvingReturnBienId] = useState("");
 
@@ -74,6 +76,9 @@ export function Component() {
   const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
   const canVerResponsabilidad = can(
     permiso(ACCIONES.VER, RECURSOS.RESPONSABILIDAD_OFICINA),
+  );
+  const canTraspasarResponsabilidad = can(
+    permiso(ACCIONES.EDITAR, RECURSOS.RESPONSABILIDAD_OFICINA),
   );
   const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
   const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
@@ -563,6 +568,13 @@ export function Component() {
       ? `Oficina #${effectiveOficinaId}`
       : `Ubicación #${effectiveUbicacionId}`);
 
+  const effectiveOficina =
+    selectedOficina ||
+    (effectiveOficinaId
+      ? { id: effectiveOficinaId, nombre: tituloEspacioSeleccionado }
+      : null);
+  const responsableVigente = responsablesVigentes[0] ?? null;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -838,14 +850,29 @@ export function Component() {
             {effectiveOficinaId && (
               <div className="rounded border border-outline bg-surface-container-low p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-                    <i className="bi bi-person-workspace" aria-hidden="true" />
-                    <span>Responsable de la oficina (Jefatura / Firma)</span>
-                  </p>
-                  <span className="text-[11px] text-on-surface-variant">
-                    Autoridad firmante por la oficina (distinto de la custodia
-                    individual por empleado)
-                  </span>
+                  <div className="space-y-0.5">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+                      <i className="bi bi-person-workspace" aria-hidden="true" />
+                      <span>Responsable de la oficina (Jefatura / Firma)</span>
+                    </p>
+                    <p className="text-[11px] text-on-surface-variant">
+                      Autoridad firmante por la oficina (distinto de la custodia
+                      individual por empleado)
+                    </p>
+                  </div>
+                  {effectiveOficina && canTraspasarResponsabilidad && (
+                    <button
+                      type="button"
+                      onClick={() => setTraspasoModalOpen(true)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded border border-primary bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-primary-container focus-ring"
+                    >
+                      <i
+                        className="bi bi-person-lines-fill"
+                        aria-hidden="true"
+                      />
+                      <span>Traspasar responsabilidad</span>
+                    </button>
+                  )}
                 </div>
 
                 {!canVerResponsabilidad ? (
@@ -1175,6 +1202,14 @@ export function Component() {
         movimiento={pdfModalState?.movimiento ?? null}
         bien={pdfModalState?.bien ?? null}
         tipoOperacion={pdfModalState?.tipoOperacion ?? ""}
+      />
+
+      <ModalTraspasoResponsable
+        open={traspasoModalOpen && Boolean(effectiveOficina)}
+        onClose={() => setTraspasoModalOpen(false)}
+        oficina={effectiveOficina}
+        responsableActual={responsableVigente}
+        bienesOficinaCount={asignacionesOficinaVigentes.length}
       />
     </div>
   );

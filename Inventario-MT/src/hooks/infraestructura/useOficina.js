@@ -6,7 +6,7 @@ import { useCrud, useResourceExtras } from "@/hooks/useCrud";
 export function useOficina(options = {}) {
   const crud = useCrud(oficinaService, options);
   const extras = useResourceExtras(oficinaService, crud);
-  const { execute, fetchListWith } = crud;
+  const { execute, fetchListWith, invalidateCache } = crud;
 
   const fetchActivos = useCallback(
     (params = {}, reqOptions = {}) =>
@@ -40,6 +40,25 @@ export function useOficina(options = {}) {
     [execute],
   );
 
+  const traspasarResponsable = useCallback(
+    (id, data, reqOptions = {}) =>
+      execute(async (signal) => {
+        const result = await oficinaService.traspasarResponsable(id, data, {
+          ...reqOptions,
+          signal,
+        });
+        await invalidateCache([
+          "oficina",
+          "responsabilidadoficina",
+          "remito",
+          "remitodetalle",
+          "movimientobien",
+        ]);
+        return result;
+      }, reqOptions),
+    [execute, invalidateCache],
+  );
+
   const crearAsignacion = useCallback(
     (id, data, reqOptions = {}) =>
       execute(
@@ -57,6 +76,7 @@ export function useOficina(options = {}) {
     fetchActivas: fetchActivos,
     crearAdscripcion,
     crearResponsabilidad,
+    traspasarResponsable,
     crearAsignacion,
   };
 }

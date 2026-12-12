@@ -19,6 +19,8 @@ export const oficinaService = Object.freeze({
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/adscripciones`, data, options),
   crearResponsabilidad: (id, data, options = {}) =>
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/responsabilidades`, data, options),
+  traspasarResponsable: (id, data, options = {}) =>
+    api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/traspaso-responsable`, data, options),
   crearAsignacion: (id, data, options = {}) =>
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/asignaciones`, data, options),
   activar: (id, options = {}) =>

@@ -30,6 +30,7 @@ export const TIPOS_OPERACION_PATRIMONIAL = Object.freeze([
   "TRASLADO",
   "CAMBIO_ESTADO",
   "BAJA",
+  "TRASPASO_RESPONSABILIDAD",
 ]);
 
 export const TIPOS_OPERACION_PATRIMONIAL_LABELS = Object.freeze({
@@ -39,6 +40,7 @@ export const TIPOS_OPERACION_PATRIMONIAL_LABELS = Object.freeze({
   TRASLADO: "Traslado",
   CAMBIO_ESTADO: "Cambio de estado",
   BAJA: "Baja",
+  TRASPASO_RESPONSABILIDAD: "Traspaso de responsabilidad",
 });
 
 export const TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES = Object.freeze({
@@ -48,6 +50,8 @@ export const TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES = Object.freeze({
   TRASLADO: "border border-teal-600/30 bg-teal-500/10 text-teal-700 dark:text-teal-400",
   CAMBIO_ESTADO: "border border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
   BAJA: "border border-error/30 bg-error-container text-error",
+  TRASPASO_RESPONSABILIDAD:
+    "border border-primary/40 bg-primary-container text-on-primary-container",
 });
 
 export const ESTADOS_REPARACION = Object.freeze([

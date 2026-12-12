@@ -16,6 +16,7 @@ import { oficinaService } from "@/services/infraestructura/oficinaService";
 import { ubicacionService } from "@/services/infraestructura/ubicacionService";
 import {
   buildActaPatrimonialData,
+  parseSnapshotDocumental,
   toEntityMap,
 } from "@/features/comprobantes/pdf/actaPatrimonialMapper";
 
@@ -845,6 +846,64 @@ export async function resolverComprobanteParaImpresion(params = {}) {
 
   const requestOptions = signal ? { signal } : {};
 
+  // 0. Cortocircuito inmutable: si el remito ya viene provisto o se identifica por ID y posee snapshotDocumental congelado,
+  // evitar TODAS las consultas a entidades mutables (empresa, bienes, oficinas, empleados, ubicaciones, detalles).
+  let resolvedRemito = inputRemito;
+  let resolvedDetalles = Array.isArray(inputDetalles) ? inputDetalles : [];
+
+  const directRemitoId =
+    getEntityId(inputRemito) ||
+    inputRemitoId ||
+    movimiento?.remitoId ||
+    movimiento?.remito_id ||
+    getEntityId(movimiento?.remito) ||
+    null;
+
+  if (directRemitoId && !resolvedRemito) {
+    const rawRem = await remitoService
+      .getById(directRemitoId, requestOptions)
+      .catch(() => null);
+    resolvedRemito = extractEntity(rawRem, ["remito"]);
+  }
+
+  const directSnapshot = parseSnapshotDocumental(
+    resolvedRemito?.snapshotDocumental ?? resolvedRemito?.snapshot_documental,
+  );
+  if (resolvedRemito && directSnapshot) {
+    if (
+      resolvedDetalles.length === 0 &&
+      !Array.isArray(directSnapshot.bienes) &&
+      directRemitoId
+    ) {
+      const inlineDetalles =
+        resolvedRemito.detalles ?? resolvedRemito.remitoDetalles;
+      if (Array.isArray(inlineDetalles) && inlineDetalles.length > 0) {
+        resolvedDetalles = inlineDetalles;
+      } else {
+        const rawDet = await remitoDetalleService
+          .getPorRemito(directRemitoId, requestOptions)
+          .catch(() => null);
+        resolvedDetalles = extractCollectionItems(rawDet);
+      }
+    }
+
+    const actaData = buildActaPatrimonialData({
+      remito: resolvedRemito,
+      remitoDetalles: resolvedDetalles,
+      tipoOperacion: inputTipoOperacion,
+      observaciones,
+      aclaracionAdicional,
+      incluirRenglonesManuscritos,
+    });
+
+    return {
+      actaData,
+      remito: resolvedRemito,
+      remitoDetalles: resolvedDetalles,
+      esFallback: false,
+    };
+  }
+
   // Clonar mapas provistos por la UI para completar solo las entidades faltantes sin mutar estado externo.
   const empleadosMap = toEntityMap(
     params.empleadosMap ?? catalogos.empleados ?? params.empleados,
@@ -923,24 +982,7 @@ export async function resolverComprobanteParaImpresion(params = {}) {
           : "");
 
   // 3. Localizar Remito y sus renglones (directo o vía consulta de detalles por bien)
-  let resolvedRemito = inputRemito;
-  let resolvedDetalles = Array.isArray(inputDetalles) ? inputDetalles : [];
-
-  const directRemitoId =
-    getEntityId(inputRemito) ||
-    inputRemitoId ||
-    movimiento?.remitoId ||
-    movimiento?.remito_id ||
-    getEntityId(movimiento?.remito) ||
-    null;
-
   if (directRemitoId) {
-    if (!resolvedRemito) {
-      const rawRem = await remitoService
-        .getById(directRemitoId, requestOptions)
-        .catch(() => null);
-      resolvedRemito = extractEntity(rawRem);
-    }
     if (resolvedRemito && resolvedDetalles.length === 0) {
       const inlineDetalles =
         resolvedRemito.detalles ?? resolvedRemito.remitoDetalles;
@@ -988,10 +1030,32 @@ export async function resolverComprobanteParaImpresion(params = {}) {
             await remitoService
               .getById(candidateRemitoId, requestOptions)
               .catch(() => null),
+            ["remito"],
           );
 
         if (rawRem && rawRem.estado !== "ANULADO") {
           resolvedRemito = rawRem;
+          const discoveredSnapshot = parseSnapshotDocumental(
+            resolvedRemito?.snapshotDocumental ??
+              resolvedRemito?.snapshot_documental,
+          );
+          if (discoveredSnapshot) {
+            const actaData = buildActaPatrimonialData({
+              remito: resolvedRemito,
+              remitoDetalles: resolvedDetalles,
+              tipoOperacion: inferredTipoOperacion,
+              observaciones,
+              aclaracionAdicional,
+              incluirRenglonesManuscritos,
+            });
+            return {
+              actaData,
+              remito: resolvedRemito,
+              remitoDetalles: resolvedDetalles,
+              esFallback: false,
+            };
+          }
+
           const rawAllDet = await remitoDetalleService
             .getPorRemito(candidateRemitoId, requestOptions)
             .catch(() => null);
@@ -1252,10 +1316,87 @@ export async function resolverComprobanteParaImpresion(params = {}) {
   };
 }
 
+/**
+ * Registra el traspaso formal de responsabilidad de una oficina (cierre de jefatura saliente,
+ * alta de responsable entrante y emisión opcional de Remito/Acta de Traspaso).
+ *
+ * @param {object} params
+ * @returns {Promise<{
+ *   responsabilidadAnterior: object|null,
+ *   responsabilidadNueva: object|null,
+ *   remito: object|null,
+ *   remitoDetalles: Array<object>,
+ *   bienesCustodiaOficinaCount: number,
+ * }>}
+ */
+export async function registrarTraspasoResponsableOficina({
+  oficinaId,
+  nuevoResponsableEmpleadoId,
+  cargoResponsabilidad = "",
+  fechaTraspaso = "",
+  observaciones = "",
+  generarRemito = true,
+  signal,
+} = {}) {
+  const resolvedOficinaId = toNumericOrRawId(oficinaId);
+  const resolvedNuevoEmpId = toNumericOrRawId(nuevoResponsableEmpleadoId);
+
+  if (!resolvedOficinaId) {
+    throw new Error("Debe indicar la oficina sobre la cual se realiza el traspaso.");
+  }
+  if (!resolvedNuevoEmpId) {
+    throw new Error("Debe seleccionar el nuevo responsable entrante de la oficina.");
+  }
+
+  const payload = {
+    nuevoResponsableEmpleadoId: resolvedNuevoEmpId,
+    ...(String(cargoResponsabilidad ?? "").trim()
+      ? { cargoResponsabilidad: String(cargoResponsabilidad).trim() }
+      : {}),
+    ...(fechaTraspaso ? { fechaTraspaso: String(fechaTraspaso).slice(0, 10) } : {}),
+    ...(String(observaciones ?? "").trim()
+      ? { observaciones: String(observaciones).trim() }
+      : {}),
+    generarRemito: Boolean(generarRemito),
+  };
+
+  const requestOptions = signal ? { signal } : {};
+  const response = await oficinaService.traspasarResponsable(
+    resolvedOficinaId,
+    payload,
+    requestOptions,
+  );
+
+  const body = response?.payload ?? response?.data ?? response ?? {};
+  const remito =
+    body.remito && typeof body.remito === "object" ? body.remito : null;
+  const remitoDetalles = Array.isArray(body.remitoDetalles)
+    ? body.remitoDetalles
+    : Array.isArray(remito?.detalles)
+      ? remito.detalles
+      : Array.isArray(remito?.remitoDetalles)
+        ? remito.remitoDetalles
+        : [];
+
+  return {
+    responsabilidadAnterior: body.responsabilidadAnterior ?? null,
+    responsabilidadNueva: body.responsabilidadNueva ?? null,
+    remito,
+    remitoDetalles,
+    bienesCustodiaOficinaCount: Number(
+      body.bienesCustodiaOficinaCount ??
+        body.bienesCustodiaCount ??
+        remitoDetalles.length ??
+        0,
+    ),
+  };
+}
+
 export const operacionPatrimonialService = Object.freeze({
   generarNumeroRemitoSugerido,
   obtenerResponsablesVigentesOficina,
   registrarEntregaPatrimonial,
   registrarDevolucionPatrimonial,
+  registrarTraspasoResponsableOficina,
   resolverComprobanteParaImpresion,
 });

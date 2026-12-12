@@ -181,6 +181,19 @@ export default function ComprobanteResumenPanel({
             >
               {estadoTexto}
             </span>
+            {actaData.esSnapshotInmutable && (
+              <span
+                title={
+                  actaData.confirmadoEn
+                    ? `Documento histórico inmutable (${actaData.confirmadoEn})`
+                    : "Documento histórico inmutable"
+                }
+                className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant"
+              >
+                <i className="bi bi-lock-fill text-[10px]" aria-hidden="true" />
+                <span>Registro inmutable</span>
+              </span>
+            )}
             <span className="rounded border border-outline bg-surface px-2 py-0.5 text-[11px] font-medium tabular-nums text-on-surface">
               Fecha: {actaData.fechaDocumento}
             </span>
