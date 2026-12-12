@@ -1,7 +1,7 @@
 // Espacio operativo de Modo Fácil: remitos PDF, bienes disponibles y custodias vigentes bajo demanda.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
@@ -26,13 +26,17 @@ import {
 } from "@/features/comprobantes";
 import { normalizeCollection } from "@/features/ui-mode/easyCatalog";
 import ErrorMessage from "@/components/ErrorMessage";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import Pagination from "@/components/base/Pagination";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
+import {
+  CardListSkeleton,
+  FetchingBadge,
+  InlineTextSkeleton,
+} from "@/components/Explorer/ExplorerSkeletons";
 import {
   describeAsignacionCustodia,
   formatBienSummary,
@@ -105,10 +109,24 @@ function RemitoDetallesPanel({ remitoId, canVerBien, onQuickViewBien }) {
     return map;
   }, [missingBienIds, bienQueries]);
 
+  const loadingBienIds = useMemo(() => {
+    const set = new Set();
+    missingBienIds.forEach((bId, index) => {
+      if (bienQueries[index]?.isLoading) {
+        set.add(bId);
+      }
+    });
+    return set;
+  }, [missingBienIds, bienQueries]);
+
   if (detallesQuery.isLoading) {
     return (
       <div className="mt-2.5 border-t border-outline-variant pt-2.5">
-        <LoadingSpinner label="Cargando bienes incluidos en el remito..." />
+        <CardListSkeleton
+          count={2}
+          variant="compact"
+          label="Cargando bienes incluidos en el remito..."
+        />
       </div>
     );
   }
@@ -142,6 +160,9 @@ function RemitoDetallesPanel({ remitoId, canVerBien, onQuickViewBien }) {
             rawBienId !== "" && rawBienId != null ? String(rawBienId) : "";
           const bienObj =
             (bienIdStr && hydratedBienMap.get(bienIdStr)) || det.bien || null;
+          const isLoadingBien = Boolean(
+            bienIdStr && !bienObj && loadingBienIds.has(bienIdStr),
+          );
           const summary = bienObj ? formatBienSummary(bienObj) : null;
           const tipoOp = String(
             det.tipoOperacion ?? det.tipo_operacion ?? "",
@@ -166,11 +187,15 @@ function RemitoDetallesPanel({ remitoId, canVerBien, onQuickViewBien }) {
                     </span>
                   )}
                   <span className="font-semibold text-on-surface">
-                    {summary
-                      ? summary.descripcion
-                      : bienIdStr
-                        ? `Bien #${bienIdStr}`
-                        : "Bien sin identificar"}
+                    {isLoadingBien ? (
+                      <InlineTextSkeleton widthClass="w-36" />
+                    ) : summary ? (
+                      summary.descripcion
+                    ) : bienIdStr ? (
+                      `Bien #${bienIdStr}`
+                    ) : (
+                      "Bien sin identificar"
+                    )}
                   </span>
                 </div>
                 {summary && (
@@ -246,7 +271,7 @@ function RemitosTab({
   const remitosQuery = useQuery({
     queryKey: queryKeys.list("remito", queryParams),
     queryFn: ({ signal }) => remitoService.getAll(queryParams, { signal }),
-    placeholderData: (previousData) => previousData,
+    placeholderData: keepPreviousData,
   });
 
   const remitosResult = useMemo(
@@ -301,6 +326,16 @@ function RemitosTab({
       if (entity) map.set(empId, entity);
     });
     return map;
+  }, [missingEmpleadoIds, empleadoQueries]);
+
+  const loadingEmpleadoIds = useMemo(() => {
+    const set = new Set();
+    missingEmpleadoIds.forEach((empId, index) => {
+      if (empleadoQueries[index]?.isLoading) {
+        set.add(empId);
+      }
+    });
+    return set;
   }, [missingEmpleadoIds, empleadoQueries]);
 
   function handleEstadoChange(nextEstado) {
@@ -363,9 +398,11 @@ function RemitosTab({
         </div>
 
         {remitosQuery.isLoading && (
-          <div className="py-6">
-            <LoadingSpinner label="Cargando remitos..." />
-          </div>
+          <CardListSkeleton
+            count={4}
+            variant="compact"
+            label="Cargando remitos..."
+          />
         )}
 
         {remitosQuery.error && (
@@ -384,6 +421,16 @@ function RemitosTab({
           !remitosQuery.error &&
           remitosResult.items.length > 0 && (
             <div className="space-y-2.5">
+              {remitosQuery.isFetching && (
+                <div className="flex justify-end">
+                  <FetchingBadge />
+                </div>
+              )}
+              <div
+                className={`space-y-2.5 transition-opacity ${
+                  remitosQuery.isFetching ? "opacity-60" : ""
+                }`}
+              >
               {remitosResult.items.map((remito) => {
                 const remitoId = getEntityId(remito);
                 const remitoIdStr = String(remitoId ?? "");
@@ -415,6 +462,17 @@ function RemitosTab({
                     : receptorId != null
                       ? empleadoMap.get(String(receptorId))
                       : null;
+
+                const isLoadingEmisor = Boolean(
+                  emisorId != null &&
+                    !emisorObj &&
+                    loadingEmpleadoIds.has(String(emisorId)),
+                );
+                const isLoadingReceptor = Boolean(
+                  receptorId != null &&
+                    !receptorObj &&
+                    loadingEmpleadoIds.has(String(receptorId)),
+                );
 
                 const emisorDisplay =
                   emisorObj || emisorId
@@ -453,9 +511,21 @@ function RemitosTab({
                         </div>
 
                         <p className="text-xs text-on-surface">
-                          <span className="font-medium">{emisorDisplay}</span>
+                          <span className="font-medium">
+                            {isLoadingEmisor ? (
+                              <InlineTextSkeleton widthClass="w-36" />
+                            ) : (
+                              emisorDisplay
+                            )}
+                          </span>
                           <span className="mx-1.5 text-on-surface-variant">→</span>
-                          <span className="font-medium">{receptorDisplay}</span>
+                          <span className="font-medium">
+                            {isLoadingReceptor ? (
+                              <InlineTextSkeleton widthClass="w-36" />
+                            ) : (
+                              receptorDisplay
+                            )}
+                          </span>
                         </p>
 
                         {remito.observaciones && (
@@ -531,6 +601,7 @@ function RemitosTab({
                   </article>
                 );
               })}
+              </div>
 
               <Pagination
                 size="small"
@@ -581,7 +652,7 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
   const disponiblesQuery = useQuery({
     queryKey: queryKeys.list("bien", queryParams),
     queryFn: ({ signal }) => bienService.getAll(queryParams, { signal }),
-    placeholderData: (previousData) => previousData,
+    placeholderData: keepPreviousData,
   });
 
   const disponiblesResult = useMemo(
@@ -614,9 +685,11 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
         </div>
 
         {disponiblesQuery.isLoading && (
-          <div className="py-6">
-            <LoadingSpinner label="Consultando bienes disponibles..." />
-          </div>
+          <CardListSkeleton
+            count={4}
+            variant="bien"
+            label="Consultando bienes disponibles..."
+          />
         )}
 
         {disponiblesQuery.error && (
@@ -635,15 +708,26 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
           !disponiblesQuery.error &&
           disponiblesResult.items.length > 0 && (
             <div className="space-y-2.5">
-              {disponiblesResult.items.map((bien) => (
-                <BienResultCard
-                  key={getEntityId(bien)}
-                  bien={bien}
-                  canAssign={canCrearAsignacion}
-                  onAssign={onAssign}
-                  onQuickView={onQuickViewBien}
-                />
-              ))}
+              {disponiblesQuery.isFetching && (
+                <div className="flex justify-end">
+                  <FetchingBadge />
+                </div>
+              )}
+              <div
+                className={`space-y-2.5 transition-opacity ${
+                  disponiblesQuery.isFetching ? "opacity-60" : ""
+                }`}
+              >
+                {disponiblesResult.items.map((bien) => (
+                  <BienResultCard
+                    key={getEntityId(bien)}
+                    bien={bien}
+                    canAssign={canCrearAsignacion}
+                    onAssign={onAssign}
+                    onQuickView={onQuickViewBien}
+                  />
+                ))}
+              </div>
 
               <Pagination
                 size="small"
@@ -718,7 +802,7 @@ function AsignacionesVigentesTab({
     queryKey: queryKeys.custom("asignacion", "vigentes", queryParams),
     queryFn: ({ signal }) =>
       asignacionService.getVigentes(queryParams, { signal }),
-    placeholderData: (previousData) => previousData,
+    placeholderData: keepPreviousData,
   });
 
   const normalized = useMemo(
@@ -929,9 +1013,11 @@ function AsignacionesVigentesTab({
         )}
 
         {vigentesQuery.isLoading && (
-          <div className="py-6">
-            <LoadingSpinner label="Cargando custodias vigentes..." />
-          </div>
+          <CardListSkeleton
+            count={4}
+            variant="compact"
+            label="Cargando custodias vigentes..."
+          />
         )}
 
         {vigentesQuery.error && (
@@ -950,6 +1036,16 @@ function AsignacionesVigentesTab({
           !vigentesQuery.error &&
           visibleItems.length > 0 && (
             <div className="space-y-2.5">
+              {vigentesQuery.isFetching && (
+                <div className="flex justify-end">
+                  <FetchingBadge />
+                </div>
+              )}
+              <div
+                className={`space-y-2.5 transition-opacity ${
+                  vigentesQuery.isFetching ? "opacity-60" : ""
+                }`}
+              >
               {visibleItems.map((asig) => {
                 const asigId = getEntityId(asig);
                 const rawBienId =
@@ -1100,6 +1196,7 @@ function AsignacionesVigentesTab({
                   </article>
                 );
               })}
+              </div>
 
               <Pagination
                 size="small"

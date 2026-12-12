@@ -1,7 +1,12 @@
 // Pantalla principal de Modo Fácil: buscador patrimonial bajo demanda y accesos adaptados al perfil del usuario.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
@@ -21,14 +26,22 @@ import {
   ModalDevolucionPatrimonial,
   ModalEntregaPatrimonial,
 } from "@/features/comprobantes";
-import { normalizeCollection, unwrapPayload, useUiMode } from "@/features/ui-mode";
+import {
+  normalizeCollection,
+  unwrapPayload,
+  useUiMode,
+} from "@/features/ui-mode";
 import ErrorMessage from "@/components/ErrorMessage";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
 import EmpleadoQuickModal from "@/components/Explorer/EmpleadoQuickModal";
+import {
+  CardListSkeleton,
+  FetchingBadge,
+  InlineTextSkeleton,
+} from "@/components/Explorer/ExplorerSkeletons";
 import {
   formatBienSummary,
   formatEmpleadoDisplay,
@@ -113,7 +126,11 @@ function EmpleadoAsignacionesPanel({
   if (asignacionesQuery.isLoading) {
     return (
       <div className="mt-2 border-t border-outline-variant pt-2.5">
-        <LoadingSpinner label="Consultando bienes a cargo del empleado..." />
+        <CardListSkeleton
+          count={2}
+          variant="compact"
+          label="Consultando bienes a cargo del empleado..."
+        />
       </div>
     );
   }
@@ -171,17 +188,19 @@ function EmpleadoAsignacionesPanel({
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-on-surface">
-                    {isLoadingBien
-                      ? `Cargando bien #${bienIdStr}...`
-                      : [
-                          summary.mt ? `MT ${summary.mt}` : "",
-                          summary.patrimonio
-                            ? `Pat. ${summary.patrimonio}`
-                            : "",
-                          summary.descripcion,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                    {isLoadingBien ? (
+                      <InlineTextSkeleton widthClass="w-48" />
+                    ) : (
+                      [
+                        summary.mt ? `MT ${summary.mt}` : "",
+                        summary.patrimonio
+                          ? `Pat. ${summary.patrimonio}`
+                          : "",
+                        summary.descripcion,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    )}
                   </p>
                   <p className="text-[11px] text-on-surface-variant tabular-nums">
                     {[
@@ -263,6 +282,8 @@ export function Component() {
   const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
   const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
   const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
+  const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
+  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
   const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
   const canEditarAsignacion = can(
     permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
@@ -386,6 +407,7 @@ export function Component() {
     queryKey: queryKeys.list("bien", bienesParams, "getAll"),
     queryFn: ({ signal }) => bienService.getAll(bienesParams, { signal }),
     enabled: shouldFetchBienes,
+    placeholderData: keepPreviousData,
   });
 
   const empleadosQuery = useQuery({
@@ -393,12 +415,14 @@ export function Component() {
     queryFn: ({ signal }) =>
       empleadoService.getAll(empleadosParams, { signal }),
     enabled: shouldFetchEmpleados,
+    placeholderData: keepPreviousData,
   });
 
   const oficinasQuery = useQuery({
     queryKey: queryKeys.list("oficina", oficinasParams, "getAll"),
     queryFn: ({ signal }) => oficinaService.getAll(oficinasParams, { signal }),
     enabled: shouldFetchOficinas,
+    placeholderData: keepPreviousData,
   });
 
   const bienesResult = useMemo(
@@ -413,6 +437,49 @@ export function Component() {
     () => normalizeCollection(oficinasQuery.data),
     [oficinasQuery.data],
   );
+
+  // Hidrata estructura (edificio/piso/dirección) bajo demanda solo para las oficinas visibles (máx. 12).
+  const oficinasToHydrateIds = useMemo(() => {
+    if (!shouldFetchOficinas || !canVerOficina) return [];
+    return oficinasResult.items
+      .filter((ofi) => {
+        const hasEdificio = Boolean(
+          ofi.edificio?.nombre || ofi.ubicacion?.edificio?.nombre,
+        );
+        return !hasEdificio && Boolean(getEntityId(ofi));
+      })
+      .map((ofi) => String(getEntityId(ofi)));
+  }, [shouldFetchOficinas, canVerOficina, oficinasResult.items]);
+
+  const oficinasEstructuraQueries = useQueries({
+    queries: oficinasToHydrateIds.map((ofiId) => ({
+      queryKey: queryKeys.custom("oficina", "estructura", ofiId),
+      queryFn: ({ signal }) => oficinaService.getEstructura(ofiId, { signal }),
+      enabled: Boolean(
+        ofiId &&
+          shouldFetchOficinas &&
+          (canVerEdificio || canVerUbicacion || canVerOficina),
+      ),
+      staleTime: 1000 * 60 * 5,
+    })),
+  });
+
+  const oficinasEstructuraMap = useMemo(() => {
+    const map = new Map();
+    oficinasToHydrateIds.forEach((ofiId, idx) => {
+      const entity = unwrapBienEntity(oficinasEstructuraQueries[idx]?.data);
+      if (entity) map.set(ofiId, entity);
+    });
+    return map;
+  }, [oficinasToHydrateIds, oficinasEstructuraQueries]);
+
+  const loadingOficinaIds = useMemo(() => {
+    const set = new Set();
+    oficinasToHydrateIds.forEach((ofiId, idx) => {
+      if (oficinasEstructuraQueries[idx]?.isLoading) set.add(ofiId);
+    });
+    return set;
+  }, [oficinasToHydrateIds, oficinasEstructuraQueries]);
 
   const taskModules = useMemo(
     () => visibleModules.filter((mod) => mod.id !== "buscar"),
@@ -575,7 +642,7 @@ export function Component() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[240px] flex-1">
+              <div className="relative min-w-60 flex-1">
                 <span
                   aria-hidden="true"
                   className="bi bi-search pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-on-surface-variant"
@@ -648,9 +715,11 @@ export function Component() {
             {activeScope === "bienes" && shouldFetchBienes && (
               <div className="space-y-2.5 pt-1">
                 {bienesQuery.isLoading && (
-                  <div className="py-4">
-                    <LoadingSpinner label="Buscando bienes patrimoniales..." />
-                  </div>
+                  <CardListSkeleton
+                    count={4}
+                    variant="bien"
+                    label="Buscando bienes patrimoniales..."
+                  />
                 )}
 
                 {bienesQuery.error && (
@@ -669,7 +738,16 @@ export function Component() {
 
                 {!bienesQuery.isLoading && bienesResult.items.length > 0 && (
                   <>
-                    <div className="space-y-2">
+                    {bienesQuery.isFetching && (
+                      <div className="flex justify-end">
+                        <FetchingBadge />
+                      </div>
+                    )}
+                    <div
+                      className={`space-y-2 transition-opacity ${
+                        bienesQuery.isFetching ? "opacity-60" : ""
+                      }`}
+                    >
                       {bienesResult.items.map((bien) => {
                         const bId = String(getEntityId(bien));
                         return (
@@ -707,9 +785,11 @@ export function Component() {
             {activeScope === "empleados" && shouldFetchEmpleados && (
               <div className="space-y-2.5 pt-1">
                 {empleadosQuery.isLoading && (
-                  <div className="py-4">
-                    <LoadingSpinner label="Buscando empleados..." />
-                  </div>
+                  <CardListSkeleton
+                    count={3}
+                    variant="compact"
+                    label="Buscando empleados..."
+                  />
                 )}
 
                 {empleadosQuery.error && (
@@ -729,7 +809,16 @@ export function Component() {
                 {!empleadosQuery.isLoading &&
                   empleadosResult.items.length > 0 && (
                     <>
-                      <div className="space-y-2">
+                      {empleadosQuery.isFetching && (
+                        <div className="flex justify-end">
+                          <FetchingBadge />
+                        </div>
+                      )}
+                      <div
+                        className={`space-y-2 transition-opacity ${
+                          empleadosQuery.isFetching ? "opacity-60" : ""
+                        }`}
+                      >
                         {empleadosResult.items.map((emp) => {
                           const empId = String(getEntityId(emp));
                           const display = formatEmpleadoDisplay(emp, empId);
@@ -849,9 +938,11 @@ export function Component() {
             {activeScope === "oficinas" && shouldFetchOficinas && (
               <div className="space-y-2.5 pt-1">
                 {oficinasQuery.isLoading && (
-                  <div className="py-4">
-                    <LoadingSpinner label="Buscando oficinas..." />
-                  </div>
+                  <CardListSkeleton
+                    count={3}
+                    variant="compact"
+                    label="Buscando oficinas..."
+                  />
                 )}
 
                 {oficinasQuery.error && (
@@ -871,27 +962,52 @@ export function Component() {
                 {!oficinasQuery.isLoading &&
                   oficinasResult.items.length > 0 && (
                     <>
-                      <div className="space-y-2">
+                      {oficinasQuery.isFetching && (
+                        <div className="flex justify-end">
+                          <FetchingBadge />
+                        </div>
+                      )}
+                      <div
+                        className={`space-y-2 transition-opacity ${
+                          oficinasQuery.isFetching ? "opacity-60" : ""
+                        }`}
+                      >
                         {oficinasResult.items.map((ofi) => {
                           const ofiId = String(getEntityId(ofi));
-                          const meta = [
-                            ofi.codigo ? `Código ${ofi.codigo}` : "",
-                            ofi.ubicacion?.nombre
-                              ? `Ubicación: ${ofi.ubicacion.nombre}`
-                              : "",
+                          const est = oficinasEstructuraMap.get(ofiId);
+                          const isHydratingOfi = loadingOficinaIds.has(ofiId);
+
+                          const edificioNombre =
                             ofi.edificio?.nombre ||
-                            ofi.ubicacion?.edificio?.nombre
-                              ? `Sede: ${
-                                  ofi.edificio?.nombre ||
-                                  ofi.ubicacion?.edificio?.nombre
-                                }`
-                              : "",
-                            ofi.direccion?.nombre
-                              ? `Dirección: ${ofi.direccion.nombre}`
+                            ofi.ubicacion?.edificio?.nombre ||
+                            est?.edificio?.nombre ||
+                            est?.ubicacion?.edificio?.nombre ||
+                            "";
+                          const piso =
+                            ofi.ubicacion?.piso || est?.ubicacion?.piso || "";
+                          const direccionNombre =
+                            ofi.direccion?.nombre ||
+                            est?.direccion?.nombre ||
+                            "";
+
+                          const meta = [
+                            edificioNombre ? `Edificio: ${edificioNombre}` : "",
+                            piso ? `Piso ${piso}` : "",
+                            direccionNombre
+                              ? `Dirección: ${direccionNombre}`
                               : "",
                           ]
                             .filter(Boolean)
                             .join(" · ");
+
+                          const ofiEnriquecida = est
+                            ? {
+                                ...ofi,
+                                edificio: ofi.edificio || est.edificio,
+                                ubicacion: ofi.ubicacion || est.ubicacion,
+                                direccion: ofi.direccion || est.direccion,
+                              }
+                            : ofi;
 
                           return (
                             <article
@@ -902,9 +1018,19 @@ export function Component() {
                                 <p className="text-sm font-semibold text-on-surface">
                                   {ofi.nombre || `Oficina #${ofiId}`}
                                 </p>
-                                <p className="text-xs text-on-surface-variant">
-                                  {meta || `Oficina registrada (#${ofiId})`}
-                                </p>
+                                {isHydratingOfi && !meta ? (
+                                  <p className="mt-1">
+                                    <InlineTextSkeleton widthClass="w-44" />
+                                  </p>
+                                ) : meta ? (
+                                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                                    <i
+                                      className="bi bi-building mr-1 text-primary"
+                                      aria-hidden="true"
+                                    />
+                                    {meta}
+                                  </p>
+                                ) : null}
                               </div>
 
                               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -913,7 +1039,7 @@ export function Component() {
                                     type="button"
                                     onClick={() =>
                                       setEntregaModalState({
-                                        oficinaPreseleccionada: ofi,
+                                        oficinaPreseleccionada: ofiEnriquecida,
                                       })
                                     }
                                     className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
@@ -927,7 +1053,7 @@ export function Component() {
                                 )}
 
                                 <Link
-                                  to={buildExploreOfficeUrl(ofi)}
+                                  to={buildExploreOfficeUrl(ofiEnriquecida)}
                                   className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
                                 >
                                   <i

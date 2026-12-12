@@ -1072,9 +1072,10 @@ export function buildActaPatrimonialData(input = {}) {
       responsableDocumento: personaReceptora.documentoLegajo || "—",
       responsableCargo: personaReceptora.cargo || "—",
       ubicacion:
-        ubicacionDestinoTexto !== "—"
+        ubicacionDestinoExplicita ||
+        (detallesArray.length > 0 && ubicacionDestinoTexto !== "—"
           ? ubicacionDestinoTexto
-          : custodiaInfo?.ubicacionReferencia || "—",
+          : custodiaInfo?.ubicacionReferencia || ubicacionDestinoTexto || "—"),
     };
 
     firmanteEntrega = {

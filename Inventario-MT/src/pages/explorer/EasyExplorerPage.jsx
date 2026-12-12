@@ -1,7 +1,12 @@
 // Explorador guiado en cascada bajo demanda: Edificio -> Oficinas y ubicaciones -> Responsable y bienes.
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
@@ -25,12 +30,16 @@ import {
 } from "@/features/comprobantes";
 import { normalizeCollection } from "@/features/ui-mode";
 import ErrorMessage from "@/components/ErrorMessage";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
+import {
+  CardListSkeleton,
+  FetchingBadge,
+  GridCardsSkeleton,
+} from "@/components/Explorer/ExplorerSkeletons";
 import {
   formatEmpleadoDisplay,
   isVigenteRecord,
@@ -400,6 +409,7 @@ export function Component() {
     queryFn: ({ signal }) =>
       bienService.getAll(bienesFisicosParams, { signal }),
     enabled: Boolean(effectiveUbicacionId && canVerBien),
+    placeholderData: keepPreviousData,
   });
 
   const bienesFisicosResult = useMemo(
@@ -586,9 +596,10 @@ export function Component() {
                 )}
 
                 {edificiosQuery.isLoading && (
-                  <div className="py-3">
-                    <LoadingSpinner label="Cargando edificios activos..." />
-                  </div>
+                  <GridCardsSkeleton
+                    count={6}
+                    label="Cargando sedes y edificios..."
+                  />
                 )}
 
                 {edificiosQuery.error && (
@@ -706,9 +717,11 @@ export function Component() {
                 </div>
 
                 {loadingInterior && (
-                  <div className="py-4">
-                    <LoadingSpinner label="Cargando oficinas y ubicaciones de la sede..." />
-                  </div>
+                  <CardListSkeleton
+                    count={4}
+                    variant="compact"
+                    label="Cargando oficinas y ubicaciones..."
+                  />
                 )}
 
                 {(ubicacionesEdificioQuery.error ||
@@ -827,8 +840,13 @@ export function Component() {
                     responsabilidad de oficina.
                   </p>
                 ) : responsabilidadesQuery.isLoading ? (
-                  <div className="mt-2">
-                    <LoadingSpinner label="Verificando responsable vigente de la oficina..." />
+                  <div
+                    role="status"
+                    aria-label="Verificando responsable vigente de la oficina..."
+                    className="mt-2 space-y-1.5 animate-pulse"
+                  >
+                    <div className="h-4 w-44 rounded bg-surface-container-highest" />
+                    <div className="h-3 w-28 rounded bg-surface-container-high" />
                   </div>
                 ) : responsabilidadesQuery.error ? (
                   <div className="mt-2">
@@ -900,6 +918,8 @@ export function Component() {
                     espacio.
                   </p>
                 </div>
+                {bienesFisicosQuery.isFetching &&
+                  !bienesFisicosQuery.isLoading && <FetchingBadge />}
               </div>
 
               {!effectiveUbicacionId ? (
@@ -911,9 +931,11 @@ export function Component() {
                   No tenés permiso para listar bienes patrimoniales.
                 </p>
               ) : bienesFisicosQuery.isLoading ? (
-                <div className="py-3">
-                  <LoadingSpinner label="Consultando bienes radicados en esta ubicación..." />
-                </div>
+                <CardListSkeleton
+                  count={3}
+                  variant="bien"
+                  label="Consultando bienes radicados en esta ubicación..."
+                />
               ) : bienesFisicosQuery.error ? (
                 <ErrorMessage
                   message={extractErrorMessage(bienesFisicosQuery.error)}
@@ -924,7 +946,11 @@ export function Component() {
                 </p>
               ) : (
                 <>
-                  <div className="space-y-2">
+                  <div
+                    className={`space-y-2 transition-opacity ${
+                      bienesFisicosQuery.isFetching ? "opacity-60" : ""
+                    }`}
+                  >
                     {bienesFisicosResult.items.map((bien) => {
                       const bId = String(getEntityId(bien));
                       return (
@@ -985,9 +1011,11 @@ export function Component() {
                 </div>
 
                 {asignacionesOficinaQuery.isLoading ? (
-                  <div className="py-3">
-                    <LoadingSpinner label="Consultando asignaciones vigentes de la oficina..." />
-                  </div>
+                  <CardListSkeleton
+                    count={3}
+                    variant="bien"
+                    label="Consultando asignaciones vigentes de la oficina..."
+                  />
                 ) : asignacionesOficinaQuery.error ? (
                   <ErrorMessage
                     message={extractErrorMessage(

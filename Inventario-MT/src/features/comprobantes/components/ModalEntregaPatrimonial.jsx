@@ -1,11 +1,7 @@
 // Flujo modal unificado para entregar uno o varios bienes patrimoniales y emitir su comprobante PDF al instante.
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  useDireccion,
-  useEmpleado,
-  useOficina,
-} from "@/hooks";
+import { useDireccion, useEmpleado, useOficina } from "@/hooks";
 import { bienService } from "@/services/inventario/bienService";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
@@ -59,7 +55,9 @@ function getAuthenticatedEmpleadoId(user) {
 }
 
 function formatAuthenticatedOperatorLabel(user, empleadoMap, empleadoId) {
-  const emp = user?.empleado || (empleadoId ? empleadoMap?.get(String(empleadoId)) : null);
+  const emp =
+    user?.empleado ||
+    (empleadoId ? empleadoMap?.get(String(empleadoId)) : null);
   const nombreEmpleado = emp
     ? [emp.apellido, emp.nombre].filter(Boolean).join(", ")
     : "";
@@ -180,8 +178,8 @@ function ModalEntregaPatrimonialBody({
   const hasBusquedaBien = debouncedBusquedaBien.length >= 2;
   const shouldFetchBienesDisponibles = Boolean(
     mostrarSelectorAdicional &&
-      puedeVerBienes &&
-      (hasBusquedaBien || mostrarPrimerosDisponibles),
+    puedeVerBienes &&
+    (hasBusquedaBien || mostrarPrimerosDisponibles),
   );
 
   const bienesDisponiblesParams = useMemo(
@@ -500,6 +498,14 @@ function ModalEntregaPatrimonialBody({
         bienes: selectedBienesObjects,
         tipoOperacion: "ASIGNACION",
         operadorPatrimonio: user,
+        ubicacionOrigen: resultado.ubicacionOrigenId ?? null,
+        ubicacionDestino:
+          ubicacionNuevaObj ||
+          ubicacionNuevaId ||
+          resultado.ubicacionDestinoId ||
+          selectedOficinaObj?.ubicacion ||
+          selectedOficinaObj?.ubicacionId ||
+          null,
         observaciones,
         catalogos: {
           empleados: empleadoMap,
@@ -819,8 +825,8 @@ function ModalEntregaPatrimonialBody({
                 </div>
               ) : (
                 <p className="text-on-surface-variant">
-                  Se detectó responsable vigente para la oficina. Puede
-                  confirmar o cambiar quién firma el acta de recepción:
+                  Se detectó responsable (Director/a) vigente para la oficina.
+                  Puede confirmar o cambiar quién firma el acta de recepción:
                 </p>
               )}
 

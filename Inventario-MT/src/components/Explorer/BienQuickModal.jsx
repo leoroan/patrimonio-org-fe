@@ -24,9 +24,12 @@ import {
   ubicacionService,
 } from "@/services";
 import ErrorMessage from "@/components/ErrorMessage";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import ModalBase from "@/features/comprobantes/components/ModalBase";
 import { normalizeCollection } from "@/features/ui-mode/easyCatalog";
+import {
+  InlineTextSkeleton,
+  QuickModalBodySkeleton,
+} from "@/components/Explorer/ExplorerSkeletons";
 import {
   describeAdscripcion,
   describeAsignacionCustodia,
@@ -460,9 +463,7 @@ function BienQuickModalBody({
     >
       <div className="space-y-4">
         {bienQuery.isLoading && !bienEfectivo && (
-          <div className="py-6">
-            <LoadingSpinner label="Cargando información del bien..." />
-          </div>
+          <QuickModalBodySkeleton label="Cargando información del bien..." />
         )}
 
         {errorMsg && <ErrorMessage message={errorMsg} />}
@@ -495,17 +496,21 @@ function BienQuickModalBody({
                 <div>
                   <dt className="text-on-surface-variant">Marca / Modelo</dt>
                   <dd className="font-medium text-on-surface">
-                    {marcaQuery.isLoading || modeloQuery.isLoading
-                      ? "Cargando..."
-                      : summary.marcaModelo || "—"}
+                    {marcaQuery.isLoading || modeloQuery.isLoading ? (
+                      <InlineTextSkeleton widthClass="w-28" />
+                    ) : (
+                      summary.marcaModelo || "—"
+                    )}
                   </dd>
                 </div>
                 <div className="col-span-2 sm:col-span-2">
                   <dt className="text-on-surface-variant">Categoría</dt>
                   <dd className="font-medium text-on-surface">
-                    {categoriaQuery.isLoading
-                      ? "Cargando..."
-                      : summary.categoria || "—"}
+                    {categoriaQuery.isLoading ? (
+                      <InlineTextSkeleton widthClass="w-32" />
+                    ) : (
+                      summary.categoria || "—"
+                    )}
                   </dd>
                 </div>
               </dl>
@@ -522,8 +527,19 @@ function BienQuickModalBody({
                 </div>
 
                 {ubicacionQuery.isLoading && !ubicacionInfo.title ? (
-                  <div className="mt-2">
-                    <LoadingSpinner label="Resolviendo ubicación..." />
+                  <div
+                    role="status"
+                    aria-label="Resolviendo ubicación..."
+                    className="mt-2 space-y-1.5"
+                  >
+                    <InlineTextSkeleton
+                      widthClass="w-40"
+                      className="block h-4"
+                    />
+                    <InlineTextSkeleton
+                      widthClass="w-52"
+                      className="block h-3 bg-surface-container-high"
+                    />
                   </div>
                 ) : (
                   <>
@@ -571,8 +587,23 @@ function BienQuickModalBody({
                 (Boolean(custodiaDirIdStr) &&
                   direccionCustodiaQuery.isLoading &&
                   !asignacionVigente?.direccion) ? (
-                  <div className="mt-2">
-                    <LoadingSpinner label="Verificando custodia..." />
+                  <div
+                    role="status"
+                    aria-label="Verificando custodia..."
+                    className="mt-2 space-y-1.5"
+                  >
+                    <InlineTextSkeleton
+                      widthClass="w-44"
+                      className="block h-4"
+                    />
+                    <InlineTextSkeleton
+                      widthClass="w-36"
+                      className="block h-3 bg-surface-container-high"
+                    />
+                    <InlineTextSkeleton
+                      widthClass="w-28"
+                      className="block h-3 bg-surface-container-high"
+                    />
                   </div>
                 ) : custodiaInfo ? (
                   <div className="mt-2 space-y-2.5">

@@ -20,9 +20,13 @@ import {
   responsabilidadOficinaService,
 } from "@/services";
 import ErrorMessage from "@/components/ErrorMessage";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import ModalBase from "@/features/comprobantes/components/ModalBase";
 import { normalizeCollection } from "@/features/ui-mode/easyCatalog";
+import {
+  CardListSkeleton,
+  InlineTextSkeleton,
+  QuickModalBodySkeleton,
+} from "@/components/Explorer/ExplorerSkeletons";
 import {
   describeAdscripcion,
   formatBienSummary,
@@ -357,9 +361,10 @@ function EmpleadoQuickModalBody({
     >
       <div className="space-y-4">
         {empleadoQuery.isLoading && !empleadoEfectivo && (
-          <div className="py-6">
-            <LoadingSpinner label="Cargando información del empleado..." />
-          </div>
+          <QuickModalBodySkeleton
+            showList
+            label="Cargando información del empleado..."
+          />
         )}
 
         {errorMsg && <ErrorMessage message={errorMsg} />}
@@ -376,7 +381,7 @@ function EmpleadoQuickModalBody({
                     <div key={field.label}>
                       <dt className="text-on-surface-variant">{field.label}</dt>
                       <dd
-                        className={`font-semibold text-on-surface break-words ${
+                        className={`font-semibold text-on-surface wrap-break-words ${
                           field.tabular ? "tabular-nums" : ""
                         }`}
                       >
@@ -405,8 +410,19 @@ function EmpleadoQuickModalBody({
                 ) : adscripcionesQuery.isLoading ||
                   adscripcionOfiQuery.isLoading ||
                   adscripcionDirQuery.isLoading ? (
-                  <div className="mt-2">
-                    <LoadingSpinner label="Consultando adscripción..." />
+                  <div
+                    role="status"
+                    aria-label="Consultando adscripción..."
+                    className="mt-2 space-y-1.5"
+                  >
+                    <InlineTextSkeleton
+                      widthClass="w-40"
+                      className="block h-4"
+                    />
+                    <InlineTextSkeleton
+                      widthClass="w-32"
+                      className="block h-3 bg-surface-container-high"
+                    />
                   </div>
                 ) : adscripcionInfo ? (
                   <div className="mt-1.5 space-y-0.5">
@@ -449,8 +465,19 @@ function EmpleadoQuickModalBody({
                     Sin permisos para consultar responsabilidades de oficina.
                   </p>
                 ) : responsabilidadesQuery.isLoading ? (
-                  <div className="mt-2">
-                    <LoadingSpinner label="Consultando jefaturas..." />
+                  <div
+                    role="status"
+                    aria-label="Consultando jefaturas..."
+                    className="mt-2 space-y-1.5"
+                  >
+                    <InlineTextSkeleton
+                      widthClass="w-40"
+                      className="block h-4"
+                    />
+                    <InlineTextSkeleton
+                      widthClass="w-32"
+                      className="block h-3 bg-surface-container-high"
+                    />
                   </div>
                 ) : responsabilidadesVigentes.length > 0 ? (
                   <ul className="mt-1.5 space-y-2">
@@ -533,7 +560,11 @@ function EmpleadoQuickModalBody({
                 </div>
 
                 {asignacionesQuery.isLoading ? (
-                  <LoadingSpinner label="Consultando bienes bajo custodia..." />
+                  <CardListSkeleton
+                    count={2}
+                    variant="compact"
+                    label="Consultando bienes bajo custodia..."
+                  />
                 ) : asignacionesQuery.error ? (
                   <ErrorMessage
                     message={extractErrorMessage(asignacionesQuery.error)}
@@ -576,17 +607,19 @@ function EmpleadoQuickModalBody({
                         >
                           <div className="min-w-0">
                             <p className="font-semibold text-on-surface">
-                              {isLoadingBien
-                                ? `Cargando bien #${bienIdStr}...`
-                                : [
-                                    summary.mt ? `MT ${summary.mt}` : "",
-                                    summary.patrimonio
-                                      ? `Pat. ${summary.patrimonio}`
-                                      : "",
-                                    summary.descripcion,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                              {isLoadingBien ? (
+                                <InlineTextSkeleton widthClass="w-48" />
+                              ) : (
+                                [
+                                  summary.mt ? `MT ${summary.mt}` : "",
+                                  summary.patrimonio
+                                    ? `Pat. ${summary.patrimonio}`
+                                    : "",
+                                  summary.descripcion,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")
+                              )}
                             </p>
                             <p className="text-[11px] text-on-surface-variant tabular-nums">
                               {[

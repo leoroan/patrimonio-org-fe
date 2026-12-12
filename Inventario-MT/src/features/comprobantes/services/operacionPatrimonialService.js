@@ -33,27 +33,75 @@ function extractCollectionItems(response) {
   return [];
 }
 
+const ENTITY_WRAPPER_KEYS = Object.freeze([
+  "payload",
+  "data",
+  "result",
+  "item",
+  "remito",
+  "remitoDetalle",
+  "remito_detalle",
+  "detalle",
+  "asignacion",
+  "bien",
+  "empleado",
+  "oficina",
+  "direccion",
+  "ubicacion",
+  "edificio",
+  "empresa",
+  "movimiento",
+]);
+
 /**
- * Desenvuelve una entidad individual devuelta por un endpoint REST.
+ * Desenvuelve una entidad individual devuelta por un endpoint REST,
+ * tolerando sobres como { payload }, { data }, { remito }, { asignacion }, etc.
  * @param {unknown} response
+ * @param {string[]} [preferredKeys]
  * @returns {object|null}
  */
-function extractEntity(response) {
-  if (!response || typeof response !== "object" || Array.isArray(response)) {
-    return null;
+function extractEntity(response, preferredKeys = []) {
+  let current = response;
+  const keysToCheck = [
+    ...preferredKeys,
+    ...ENTITY_WRAPPER_KEYS.filter((k) => !preferredKeys.includes(k)),
+  ];
+
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (!current || typeof current !== "object" || Array.isArray(current)) {
+      return null;
+    }
+
+    const directId = getEntityId(current);
+    const hasPreferredChild = preferredKeys.some(
+      (k) =>
+        current[k] &&
+        typeof current[k] === "object" &&
+        !Array.isArray(current[k]),
+    );
+
+    if (directId !== "" && directId !== null && directId !== undefined && !hasPreferredChild) {
+      return current;
+    }
+
+    let unwrapped = null;
+    for (const key of keysToCheck) {
+      const candidate = current[key];
+      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+        unwrapped = candidate;
+        break;
+      }
+    }
+
+    if (!unwrapped) {
+      return current;
+    }
+    current = unwrapped;
   }
-  if (response.payload && typeof response.payload === "object" && !Array.isArray(response.payload)) {
-    return response.payload;
-  }
-  if (
-    response.data &&
-    typeof response.data === "object" &&
-    !Array.isArray(response.data) &&
-    (response.status !== undefined || response.success !== undefined)
-  ) {
-    return response.data;
-  }
-  return response;
+
+  return current && typeof current === "object" && !Array.isArray(current)
+    ? current
+    : null;
 }
 
 function toNumericOrRawId(value) {
@@ -291,7 +339,27 @@ export async function registrarEntregaPatrimonial(params = {}) {
         payloadAsignacion,
         requestOptions,
       );
-      const asigCreada = extractEntity(response) || response;
+      const rawAsigEntity = extractEntity(response, ["asignacion"]) || response;
+      const asigCreada = {
+        ...(rawAsigEntity && typeof rawAsigEntity === "object"
+          ? rawAsigEntity
+          : {}),
+        bienId: rawAsigEntity?.bienId ?? currentBienId,
+        ...(destinatarios.empleadoId && !rawAsigEntity?.empleadoId
+          ? { empleadoId: destinatarios.empleadoId }
+          : {}),
+        ...(destinatarios.oficinaId && !rawAsigEntity?.oficinaId
+          ? { oficinaId: destinatarios.oficinaId }
+          : {}),
+        ...(destinatarios.direccionId && !rawAsigEntity?.direccionId
+          ? { direccionId: destinatarios.direccionId }
+          : {}),
+        ...(oficina && !rawAsigEntity?.oficina ? { oficina } : {}),
+        ...(fechaDesde && !rawAsigEntity?.fechaDesde ? { fechaDesde } : {}),
+        ...(obsAsignacion && !rawAsigEntity?.observaciones
+          ? { observaciones: obsAsignacion }
+          : {}),
+      };
       asignacionesCreadas.push(asigCreada);
 
       const ubicOrigenId = toNumericOrRawId(
@@ -302,9 +370,11 @@ export async function registrarEntregaPatrimonial(params = {}) {
       const ubicDestinoId = toNumericOrRawId(
         ubicDestinoGeneral ??
           asigCreada?.ubicacionNuevaId ??
-          asigCreada?.bien?.ubicacionId ??
           oficina?.ubicacionId ??
+          getEntityId(oficina?.ubicacion) ??
           asigCreada?.oficina?.ubicacionId ??
+          getEntityId(asigCreada?.oficina?.ubicacion) ??
+          asigCreada?.bien?.ubicacionId ??
           null,
       );
       const estadoAnterior =
@@ -361,11 +431,17 @@ export async function registrarEntregaPatrimonial(params = {}) {
       payloadBase: payloadRemito,
       options: requestOptions,
     });
-    remitoCreado = extractEntity(rawRemito) || rawRemito;
-    const remitoId = toNumericOrRawId(getEntityId(remitoCreado));
+    remitoCreado = extractEntity(rawRemito, ["remito"]) || rawRemito;
+    const remitoId = toNumericOrRawId(
+      getEntityId(remitoCreado) ||
+        remitoCreado?.remitoId ||
+        remitoCreado?.remito_id,
+    );
 
     if (!remitoId) {
-      throw new Error("El servidor no devolvió un identificador válido para el remito creado.");
+      throw new Error(
+        "El servidor no devolvió un identificador válido para el remito creado.",
+      );
     }
 
     for (const ctx of contextoPorAsignacion) {
@@ -390,7 +466,9 @@ export async function registrarEntregaPatrimonial(params = {}) {
         payloadDetalle,
         requestOptions,
       );
-      detallesCreados.push(extractEntity(rawDetalle) || rawDetalle);
+      detallesCreados.push(
+        extractEntity(rawDetalle, ["remitoDetalle", "detalle"]) || rawDetalle,
+      );
     }
 
     const rawConfirmado = await remitoService.confirmar(
@@ -399,7 +477,7 @@ export async function registrarEntregaPatrimonial(params = {}) {
       requestOptions,
     );
     const remitoConfirmado =
-      extractEntity(rawConfirmado) || {
+      extractEntity(rawConfirmado, ["remito"]) || {
         ...remitoCreado,
         estado: "CONFIRMADO",
       };
@@ -409,6 +487,8 @@ export async function registrarEntregaPatrimonial(params = {}) {
       asignacion: asignacionesCreadas[0] ?? null,
       remito: remitoConfirmado,
       remitoDetalles: detallesCreados,
+      ubicacionOrigenId: contextoPorAsignacion[0]?.ubicacionOrigenId ?? null,
+      ubicacionDestinoId: contextoPorAsignacion[0]?.ubicacionDestinoId ?? null,
       advertenciaRemito: null,
     };
   } catch (remitoError) {
@@ -427,6 +507,8 @@ export async function registrarEntregaPatrimonial(params = {}) {
       asignacion: asignacionesCreadas[0] ?? null,
       remito: null,
       remitoDetalles: [],
+      ubicacionOrigenId: contextoPorAsignacion[0]?.ubicacionOrigenId ?? null,
+      ubicacionDestinoId: contextoPorAsignacion[0]?.ubicacionDestinoId ?? null,
       advertenciaRemito,
     };
   }
@@ -1103,6 +1185,16 @@ export async function resolverComprobanteParaImpresion(params = {}) {
     registerOrQueueUbicacion(bObj?.ubicacion, bObj?.ubicacionId);
   }
   registerOrQueueUbicacion(ofiHydrated?.ubicacion, ofiHydrated?.ubicacionId);
+  if (ubicacionOrigen && typeof ubicacionOrigen === "object") {
+    registerOrQueueUbicacion(ubicacionOrigen, getEntityId(ubicacionOrigen));
+  } else if (ubicacionOrigen) {
+    registerOrQueueUbicacion(null, ubicacionOrigen);
+  }
+  if (ubicacionDestino && typeof ubicacionDestino === "object") {
+    registerOrQueueUbicacion(ubicacionDestino, getEntityId(ubicacionDestino));
+  } else if (ubicacionDestino) {
+    registerOrQueueUbicacion(null, ubicacionDestino);
+  }
   registerOrQueueUbicacion(
     movimiento?.ubicacionAnterior,
     movimiento?.ubicacionAnteriorId ?? movimiento?.ubicacion_anterior_id,

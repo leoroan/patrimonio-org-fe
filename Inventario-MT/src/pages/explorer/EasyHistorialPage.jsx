@@ -1,7 +1,7 @@
 // Historia de Modo Fácil: línea de tiempo unificada bajo demanda para Bien, Empleado, Oficina o Dirección.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
@@ -30,10 +30,14 @@ import {
 } from "@/features/comprobantes";
 import { normalizeCollection } from "@/features/ui-mode/easyCatalog";
 import ErrorMessage from "@/components/ErrorMessage";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
+import {
+  CardListSkeleton,
+  FetchingBadge,
+  QuickModalBodySkeleton,
+} from "@/components/Explorer/ExplorerSkeletons";
 import {
   describeAsignacionCustodia,
   formatBienSummary,
@@ -192,9 +196,11 @@ function TimelineList({
         </div>
 
         {loading && (
-          <div className="py-6">
-            <LoadingSpinner label="Construyendo línea de tiempo..." />
-          </div>
+          <CardListSkeleton
+            count={4}
+            variant="timeline"
+            label="Construyendo línea de tiempo..."
+          />
         )}
 
         {errorMessage && <ErrorMessage message={errorMessage} />}
@@ -218,7 +224,7 @@ function TimelineList({
                 >
                   <span
                     aria-hidden="true"
-                    className="absolute -left-[22px] top-4 h-2.5 w-2.5 rounded-full border-2 border-surface bg-primary"
+                    className="absolute -left-5.5 top-4 h-2.5 w-2.5 rounded-full border-2 border-surface bg-primary"
                   />
 
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
@@ -485,7 +491,7 @@ function BienHistorialPanel({
         }
       >
         {bienQuery.isLoading ? (
-          <LoadingSpinner label="Cargando ficha del bien..." />
+          <QuickModalBodySkeleton label="Cargando ficha del bien..." />
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -713,7 +719,7 @@ function EmpleadoHistorialPanel({
         }
       >
         {empQuery.isLoading ? (
-          <LoadingSpinner label="Cargando perfil del empleado..." />
+          <QuickModalBodySkeleton label="Cargando perfil del empleado..." />
         ) : (
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
@@ -917,7 +923,7 @@ function OficinaHistorialPanel({
         }
       >
         {ofiQuery.isLoading ? (
-          <LoadingSpinner label="Cargando datos de la oficina..." />
+          <QuickModalBodySkeleton label="Cargando datos de la oficina..." />
         ) : (
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
@@ -1067,7 +1073,7 @@ function DireccionHistorialPanel({
         }
       >
         {dirQuery.isLoading ? (
-          <LoadingSpinner label="Cargando datos de la dirección..." />
+          <QuickModalBodySkeleton label="Cargando datos de la dirección..." />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
@@ -1254,6 +1260,7 @@ export function Component() {
       return direccionService.getAll(searchQueryParams, { signal });
     },
     enabled: shouldSearch,
+    placeholderData: keepPreviousData,
   });
 
   const selectorItems = useMemo(
@@ -1392,7 +1399,11 @@ export function Component() {
               {shouldSearch && (
                 <div className="space-y-2">
                   {selectorQuery.isLoading && (
-                    <LoadingSpinner label="Buscando coincidencias..." />
+                    <CardListSkeleton
+                      count={3}
+                      variant="compact"
+                      label="Buscando coincidencias..."
+                    />
                   )}
 
                   {selectorQuery.error && (
@@ -1412,7 +1423,17 @@ export function Component() {
                   {!selectorQuery.isLoading &&
                     !selectorQuery.error &&
                     selectorItems.length > 0 && (
-                      <ul className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface-container-low">
+                      <>
+                        {selectorQuery.isFetching && (
+                          <div className="flex justify-end">
+                            <FetchingBadge />
+                          </div>
+                        )}
+                        <ul
+                          className={`divide-y divide-outline-variant rounded border border-outline-variant bg-surface-container-low transition-opacity ${
+                            selectorQuery.isFetching ? "opacity-60" : ""
+                          }`}
+                        >
                         {selectorItems.map((item) => {
                           const itemId = String(getEntityId(item) ?? "");
                           const isSelected = itemId === selectedId;
@@ -1482,7 +1503,8 @@ export function Component() {
                             </li>
                           );
                         })}
-                      </ul>
+                        </ul>
+                      </>
                     )}
                 </div>
               )}
