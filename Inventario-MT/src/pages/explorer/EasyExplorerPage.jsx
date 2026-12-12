@@ -116,13 +116,27 @@ export function Component() {
 
   const edificiosList = useMemo(() => {
     const { items } = normalizeCollection(edificiosQuery.data);
-    const q = edificioFilter.trim().toLowerCase();
+    const normalizeSearch = (val) =>
+      String(val ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+    const q = normalizeSearch(edificioFilter.trim());
     if (!q) return items;
     return items.filter((ed) => {
-      const text = [ed.nombre, ed.codigo, ed.direccion, ed.calle, ed.localidad]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
+      const text = normalizeSearch(
+        [
+          ed.nombre,
+          ed.codigo,
+          ed.domicilio,
+          ed.direccion,
+          ed.calle,
+          ed.localidad,
+          ed.provincia,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
       return text.includes(q);
     });
   }, [edificiosQuery.data, edificioFilter]);
@@ -589,7 +603,7 @@ export function Component() {
                     type="search"
                     value={edificioFilter}
                     onChange={(e) => setEdificioFilter(e.target.value)}
-                    placeholder="Filtrar sede por nombre o dirección..."
+                    placeholder="Filtrar sede por nombre, domicilio o localidad..."
                     aria-label="Filtrar edificios"
                     className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs text-on-surface focus-ring"
                   />
@@ -622,7 +636,7 @@ export function Component() {
                       const edId = String(getEntityId(ed));
                       const isSelected = edId === String(effectiveEdificioId);
                       const direccionText = [
-                        ed.direccion || ed.calle,
+                        ed.domicilio || ed.direccion || ed.calle,
                         ed.localidad,
                       ]
                         .filter(Boolean)

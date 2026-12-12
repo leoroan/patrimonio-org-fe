@@ -126,14 +126,14 @@ const router = createBrowserRouter([
                 permiso(ACCIONES.EDITAR, RECURSOS.BIEN),
               ],
             },
-            lazy: () => import("@/pages/explorer/EasyPendingModulePage"),
+            lazy: () => import("@/pages/explorer/EasyAltasBajasPage"),
           },
           {
             path: "facil/mantenimiento",
             handle: {
               permiso: permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
             },
-            lazy: () => import("@/pages/explorer/EasyPendingModulePage"),
+            lazy: () => import("@/pages/explorer/EasyMantenimientoPage"),
           },
           {
             path: "facil/historial",

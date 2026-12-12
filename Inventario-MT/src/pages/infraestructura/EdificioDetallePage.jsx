@@ -20,11 +20,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_UBICACION } from "@/domain";
-import {
-  confirmAction,
-  showError,
-  showSuccess,
-} from "@/utils/alerts";
+import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -78,7 +74,9 @@ export function Component() {
   const asignacionesOficina = useAsignacion();
   const canVerAsignaciones = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
   const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
-  const canEditarAsignacion = can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION));
+  const canEditarAsignacion = can(
+    permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
+  );
   const canVerBienes = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
 
   const ubicacionMap = useMemo(() => {
@@ -158,6 +156,9 @@ export function Component() {
   // Formulario de edición y asignación de responsable en el panel de oficina seleccionada
   const [editOfiForm, setEditOfiForm] = useState({
     nombre: "",
+    numero: "",
+    piso: "",
+    internoTelefonico: "",
     ubicacionId: "",
     direccionId: "",
   });
@@ -206,7 +207,8 @@ export function Component() {
   const oficinasEdificio = useMemo(
     () =>
       oficinas.data.filter((item) => {
-        if (item.edificioId != null) return String(item.edificioId) === String(id);
+        if (item.edificioId != null)
+          return String(item.edificioId) === String(id);
         if (ubicacionIdsEdificio.size > 0 && item.ubicacionId != null) {
           return ubicacionIdsEdificio.has(String(item.ubicacionId));
         }
@@ -218,7 +220,8 @@ export function Component() {
   const depositosEdificio = useMemo(
     () =>
       depositos.data.filter((item) => {
-        if (item.edificioId != null) return String(item.edificioId) === String(id);
+        if (item.edificioId != null)
+          return String(item.edificioId) === String(id);
         if (ubicacionIdsEdificio.size > 0 && item.ubicacionId != null) {
           return ubicacionIdsEdificio.has(String(item.ubicacionId));
         }
@@ -310,7 +313,10 @@ export function Component() {
     return sortItems(filtered, ofiSort);
   }, [oficinasEdificio, ofiSearch, ofiSort, ubicacionMap, direccionMap]);
 
-  const ofiTotalPages = Math.max(1, Math.ceil(filteredOficinas.length / ofiLimit));
+  const ofiTotalPages = Math.max(
+    1,
+    Math.ceil(filteredOficinas.length / ofiLimit),
+  );
   const safeOfiPage = Math.min(ofiPage, ofiTotalPages);
   const paginatedOficinas = useMemo(() => {
     const start = (safeOfiPage - 1) * ofiLimit;
@@ -332,7 +338,10 @@ export function Component() {
     return sortItems(filtered, depSort);
   }, [depositosEdificio, depSearch, depSort, ubicacionMap]);
 
-  const depTotalPages = Math.max(1, Math.ceil(filteredDepositos.length / depLimit));
+  const depTotalPages = Math.max(
+    1,
+    Math.ceil(filteredDepositos.length / depLimit),
+  );
   const safeDepPage = Math.min(depPage, depTotalPages);
   const paginatedDepositos = useMemo(() => {
     const start = (safeDepPage - 1) * depLimit;
@@ -402,6 +411,9 @@ export function Component() {
     setSelectedOficina(oficinaRow);
     setEditOfiForm({
       nombre: oficinaRow.nombre || "",
+      numero: oficinaRow.numero ?? "",
+      piso: oficinaRow.piso ?? "",
+      internoTelefonico: oficinaRow.internoTelefonico ?? "",
       ubicacionId:
         oficinaRow.ubicacionId != null ? String(oficinaRow.ubicacionId) : "",
       direccionId:
@@ -420,6 +432,9 @@ export function Component() {
     try {
       const payload = {
         nombre: editOfiForm.nombre.trim(),
+        numero: editOfiForm.numero.trim() || null,
+        piso: editOfiForm.piso.trim() || null,
+        internoTelefonico: editOfiForm.internoTelefonico.trim() || null,
         ...(editOfiForm.ubicacionId
           ? {
               ubicacionId:
@@ -439,6 +454,40 @@ export function Component() {
       await oficinas.fetchAll({ edificioId: id, noPagination: true });
     } catch (err) {
       showError("Error al actualizar oficina", extractErrorMessage(err));
+    }
+  }
+
+  async function handleToggleEstadoOficina() {
+    if (!selectedOficina) return;
+    const oId = getEntityId(selectedOficina);
+    const isActive = selectedOficina.activo !== false;
+    const ok = await confirmAction({
+      title: isActive ? "¿Desactivar oficina?" : "¿Activar oficina?",
+      text: isActive
+        ? "La oficina quedará marcada como inactiva."
+        : "La oficina volverá a estar activa para operaciones.",
+      confirmText: isActive ? "Sí, desactivar" : "Sí, activar",
+      icon: isActive ? "warning" : "question",
+      danger: isActive,
+    });
+    if (!ok) return;
+    try {
+      if (isActive) {
+        await oficinas.desactivar(oId);
+        showSuccess("Oficina desactivada");
+      } else {
+        await oficinas.activar(oId);
+        showSuccess("Oficina activada");
+      }
+      setSelectedOficina((prev) =>
+        prev ? { ...prev, activo: !isActive } : prev,
+      );
+      await oficinas.fetchAll({ edificioId: id, noPagination: true });
+    } catch (err) {
+      showError(
+        isActive ? "Error al desactivar oficina" : "Error al activar oficina",
+        extractErrorMessage(err),
+      );
     }
   }
 
@@ -488,7 +537,7 @@ export function Component() {
     { key: "depositos", label: "Depósitos", count: depositosEdificio.length },
     {
       key: "ubicaciones",
-      label: "Ubicaciones físicas",
+      label: "Tipos de ubicaciones",
       count: ubicacionesEdificio.length,
     },
     { key: "estructura", label: "Estructura y dependencias" },
@@ -610,7 +659,6 @@ export function Component() {
               ) : null
             }
           >
-
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="search"
@@ -639,6 +687,7 @@ export function Component() {
             </div>
 
             <DataTable
+              actionsWidthClass="w-52"
               columns={[
                 { key: "nombre", label: "Nombre" },
                 {
@@ -667,123 +716,14 @@ export function Component() {
                     );
                   },
                 },
-                { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
               rows={paginatedOficinas}
               loading={oficinas.loading}
               renderActions={(r) => {
-                const oId = getEntityId(r);
                 const isDeleted = Boolean(r.deletedAt || r.eliminado);
-                const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA));
-                const canDelete = can(
-                  permiso(ACCIONES.ELIMINAR, RECURSOS.OFICINA),
-                );
-
-                const menuItems = [
-                  canEdit && {
-                    label: "Editar oficina",
-                    onClick: () => {
-                      handleGestionarOficina(r);
-                      setShowEditOfiForm(true);
-                    },
-                  },
-                  {
-                    label: "Responsables",
-                    onClick: () => handleGestionarOficina(r),
-                  },
-                  canEdit &&
-                    (r.activo !== false
-                      ? {
-                          label: "Desactivar",
-                          danger: true,
-                          onClick: async () => {
-                            const ok = await confirmAction({
-                              title: "¿Desactivar oficina?",
-                              confirmText: "Sí, desactivar",
-                              icon: "warning",
-                              danger: true,
-                            });
-                            if (!ok) return;
-                            try {
-                              await oficinas.desactivar(oId);
-                              showSuccess("Oficina desactivada");
-                            } catch (err) {
-                              showError(
-                                "Error al desactivar",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          },
-                        }
-                      : {
-                          label: "Activar",
-                          onClick: async () => {
-                            const ok = await confirmAction({
-                              title: "¿Activar oficina?",
-                              confirmText: "Sí, activar",
-                            });
-                            if (!ok) return;
-                            try {
-                              await oficinas.activar(oId);
-                              showSuccess("Oficina activada");
-                            } catch (err) {
-                              showError(
-                                "Error al activar",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          },
-                        }),
-                  canDelete &&
-                    (!isDeleted
-                      ? {
-                          label: "Eliminar",
-                          danger: true,
-                          onClick: async () => {
-                            const ok = await confirmAction({
-                              title: "¿Eliminar oficina?",
-                              text: "La oficina quedará marcada como eliminada.",
-                              confirmText: "Sí, eliminar",
-                              icon: "warning",
-                              danger: true,
-                            });
-                            if (!ok) return;
-                            try {
-                              await oficinas.remove(oId);
-                              if (
-                                selectedOficina &&
-                                String(getEntityId(selectedOficina)) ===
-                                  String(oId)
-                              ) {
-                                setSelectedOficina(null);
-                              }
-                              showSuccess("Oficina eliminada");
-                            } catch (err) {
-                              showError(
-                                "Error al eliminar",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          },
-                        }
-                      : {
-                          label: "Restaurar",
-                          onClick: async () => {
-                            try {
-                              await oficinas.restaurar(oId);
-                              showSuccess("Oficina restaurada");
-                            } catch (err) {
-                              showError(
-                                "Error al restaurar",
-                                extractErrorMessage(err),
-                              );
-                            }
-                          },
-                        }),
-                ].filter(Boolean);
 
                 return (
-                  <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {canCrearAsignacion && !isDeleted && r.activo !== false && (
                       <button
                         type="button"
@@ -801,7 +741,6 @@ export function Component() {
                     >
                       Gestionar
                     </button>
-                    <RowActionMenu items={menuItems} />
                   </div>
                 );
               }}
@@ -841,13 +780,38 @@ export function Component() {
                     </button>
                   )}
                   {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
-                    <button
-                      type="button"
-                      onClick={() => setShowEditOfiForm((prev) => !prev)}
-                      className="rounded border border-primary px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-container"
-                    >
-                      {showEditOfiForm ? "Cancelar edición" : "Editar"}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowEditOfiForm((prev) => !prev)}
+                        className="rounded border border-primary px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-container"
+                      >
+                        {showEditOfiForm ? "Cancelar edición" : "Editar"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleEstadoOficina}
+                        className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          selectedOficina.activo !== false
+                            ? "border-error/40 bg-error-container text-on-error-container hover:opacity-90"
+                            : "border-success/40 bg-success-container text-on-success-container hover:opacity-90"
+                        }`}
+                      >
+                        <i
+                          className={`bi ${
+                            selectedOficina.activo !== false
+                              ? "bi-slash-circle"
+                              : "bi-check-circle"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {selectedOficina.activo !== false
+                            ? "Desactivar"
+                            : "Activar"}
+                        </span>
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -864,7 +828,9 @@ export function Component() {
             >
               <div className="grid gap-3 md:grid-cols-4">
                 <div className="rounded border border-outline-variant bg-surface-container-low p-3">
-                  <p className="text-[11px] text-on-surface-variant">Edificio</p>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Edificio
+                  </p>
                   <p className="text-xs font-semibold text-on-surface">
                     {reg?.nombre || `Edificio #${id}`}
                   </p>
@@ -926,6 +892,54 @@ export function Component() {
                         }
                         className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs"
                         required
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span className="font-medium text-on-surface-variant">
+                        Número de oficina
+                      </span>
+                      <input
+                        placeholder="Ej: 104 / A-2"
+                        value={editOfiForm.numero}
+                        onChange={(e) =>
+                          setEditOfiForm({
+                            ...editOfiForm,
+                            numero: e.target.value,
+                          })
+                        }
+                        className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs"
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span className="font-medium text-on-surface-variant">
+                        Piso
+                      </span>
+                      <input
+                        placeholder="Ej: 2 / PB"
+                        value={editOfiForm.piso}
+                        onChange={(e) =>
+                          setEditOfiForm({
+                            ...editOfiForm,
+                            piso: e.target.value,
+                          })
+                        }
+                        className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs"
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs md:col-span-2">
+                      <span className="font-medium text-on-surface-variant">
+                        Interno telefónico
+                      </span>
+                      <input
+                        placeholder="Ej: 4120"
+                        value={editOfiForm.internoTelefonico}
+                        onChange={(e) =>
+                          setEditOfiForm({
+                            ...editOfiForm,
+                            internoTelefonico: e.target.value,
+                          })
+                        }
+                        className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs"
                       />
                     </label>
                     <div className="space-y-1 text-xs">
@@ -1182,8 +1196,7 @@ export function Component() {
                                 asignacion: asigConOficina,
                                 bien: bObj,
                                 tipoOperacion: "ASIGNACION",
-                                tituloModal:
-                                  "Comprobante de entrega a oficina",
+                                tituloModal: "Comprobante de entrega a oficina",
                               })
                             }
                             className="inline-flex items-center gap-1 rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
@@ -1318,206 +1331,208 @@ export function Component() {
               ) : null
             }
           >
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={depSearch}
+                onChange={(e) => {
+                  setDepSearch(e.target.value);
+                  setDepPage(1);
+                }}
+                placeholder="Buscar por nombre, ubicación o descripción..."
+                className="h-9 min-w-[220px] flex-1 rounded border border-outline bg-surface px-2.5 text-xs"
+              />
+              <select
+                value={depSort}
+                onChange={(e) => {
+                  setDepSort(e.target.value);
+                  setDepPage(1);
+                }}
+                aria-label="Ordenar depósitos"
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              >
+                <option value="nombre_asc">Nombre (A–Z)</option>
+                <option value="nombre_desc">Nombre (Z–A)</option>
+                <option value="estado_asc">Activos primero</option>
+                <option value="estado_desc">Inactivos primero</option>
+              </select>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              value={depSearch}
-              onChange={(e) => {
-                setDepSearch(e.target.value);
-                setDepPage(1);
-              }}
-              placeholder="Buscar por nombre, ubicación o descripción..."
-              className="h-9 min-w-[220px] flex-1 rounded border border-outline bg-surface px-2.5 text-xs"
-            />
-            <select
-              value={depSort}
-              onChange={(e) => {
-                setDepSort(e.target.value);
-                setDepPage(1);
-              }}
-              aria-label="Ordenar depósitos"
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            >
-              <option value="nombre_asc">Nombre (A–Z)</option>
-              <option value="nombre_desc">Nombre (Z–A)</option>
-              <option value="estado_asc">Activos primero</option>
-              <option value="estado_desc">Inactivos primero</option>
-            </select>
-          </div>
-
-          <DataTable
-            columns={[
-              { key: "nombre", label: "Nombre" },
-              {
-                key: "ubicacion",
-                label: "Ubicación",
-                render: (r) => {
-                  const ub =
-                    r.ubicacion ||
-                    ubicacionMap.get(String(r.ubicacionId ?? ""));
-                  return (
-                    ub?.nombre ||
-                    (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
-                  );
+            <DataTable
+              actionsWidthClass="w-60"
+              columns={[
+                { key: "nombre", label: "Nombre" },
+                {
+                  key: "ubicacion",
+                  label: "Ubicación",
+                  render: (r) => {
+                    const ub =
+                      r.ubicacion ||
+                      ubicacionMap.get(String(r.ubicacionId ?? ""));
+                    return (
+                      ub?.nombre ||
+                      (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
+                    );
+                  },
                 },
-              },
-              { key: "estado", label: "Estado", render: formatEstadoActivo },
-            ]}
-            rows={paginatedDepositos}
-            loading={depositos.loading}
-            renderActions={(r) => {
-              const dId = getEntityId(r);
-              const isDeleted = Boolean(r.deletedAt || r.eliminado);
-              const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO));
-              const canDelete = can(
-                permiso(ACCIONES.ELIMINAR, RECURSOS.DEPOSITO),
-              );
+                { key: "estado", label: "Estado", render: formatEstadoActivo },
+              ]}
+              rows={paginatedDepositos}
+              loading={depositos.loading}
+              renderActions={(r) => {
+                const dId = getEntityId(r);
+                const isDeleted = Boolean(r.deletedAt || r.eliminado);
+                const canEdit = can(
+                  permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO),
+                );
+                const canDelete = can(
+                  permiso(ACCIONES.ELIMINAR, RECURSOS.DEPOSITO),
+                );
 
-              const menuItems = [
-                canEdit &&
-                  (r.activo !== false
-                    ? {
-                        label: "Desactivar",
-                        danger: true,
-                        onClick: async () => {
-                          const ok = await confirmAction({
-                            title: "¿Desactivar depósito?",
-                            confirmText: "Sí, desactivar",
-                            icon: "warning",
-                            danger: true,
-                          });
-                          if (!ok) return;
-                          try {
-                            await depositos.desactivar(dId);
-                            showSuccess("Depósito desactivado");
-                          } catch (err) {
-                            showError(
-                              "Error al desactivar",
-                              extractErrorMessage(err),
-                            );
-                          }
-                        },
-                      }
-                    : {
-                        label: "Activar",
-                        onClick: async () => {
-                          const ok = await confirmAction({
-                            title: "¿Activar depósito?",
-                            confirmText: "Sí, activar",
-                          });
-                          if (!ok) return;
-                          try {
-                            await depositos.activar(dId);
-                            showSuccess("Depósito activado");
-                          } catch (err) {
-                            showError(
-                              "Error al activar",
-                              extractErrorMessage(err),
-                            );
-                          }
-                        },
-                      }),
-                canDelete &&
-                  (!isDeleted
-                    ? {
-                        label: "Eliminar",
-                        danger: true,
-                        onClick: async () => {
-                          const ok = await confirmAction({
-                            title: "¿Eliminar depósito?",
-                            text: "El depósito quedará marcado como eliminado.",
-                            confirmText: "Sí, eliminar",
-                            icon: "warning",
-                            danger: true,
-                          });
-                          if (!ok) return;
-                          try {
-                            await depositos.remove(dId);
-                            if (
-                              selectedDeposito &&
-                              String(getEntityId(selectedDeposito)) ===
-                                String(dId)
-                            ) {
-                              setSelectedDeposito(null);
+                const menuItems = [
+                  canEdit &&
+                    (r.activo !== false
+                      ? {
+                          label: "Desactivar",
+                          danger: true,
+                          onClick: async () => {
+                            const ok = await confirmAction({
+                              title: "¿Desactivar depósito?",
+                              confirmText: "Sí, desactivar",
+                              icon: "warning",
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await depositos.desactivar(dId);
+                              showSuccess("Depósito desactivado");
+                            } catch (err) {
+                              showError(
+                                "Error al desactivar",
+                                extractErrorMessage(err),
+                              );
                             }
-                            showSuccess("Depósito eliminado");
-                          } catch (err) {
-                            showError(
-                              "Error al eliminar",
-                              extractErrorMessage(err),
-                            );
-                          }
-                        },
-                      }
-                    : {
-                        label: "Restaurar",
-                        onClick: async () => {
-                          try {
-                            await depositos.restaurar(dId);
-                            showSuccess("Depósito restaurado");
-                          } catch (err) {
-                            showError(
-                              "Error al restaurar",
-                              extractErrorMessage(err),
-                            );
-                          }
-                        },
-                      }),
-              ].filter(Boolean);
+                          },
+                        }
+                      : {
+                          label: "Activar",
+                          onClick: async () => {
+                            const ok = await confirmAction({
+                              title: "¿Activar depósito?",
+                              confirmText: "Sí, activar",
+                            });
+                            if (!ok) return;
+                            try {
+                              await depositos.activar(dId);
+                              showSuccess("Depósito activado");
+                            } catch (err) {
+                              showError(
+                                "Error al activar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }),
+                  canDelete &&
+                    (!isDeleted
+                      ? {
+                          label: "Eliminar",
+                          danger: true,
+                          onClick: async () => {
+                            const ok = await confirmAction({
+                              title: "¿Eliminar depósito?",
+                              text: "El depósito quedará marcado como eliminado.",
+                              confirmText: "Sí, eliminar",
+                              icon: "warning",
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await depositos.remove(dId);
+                              if (
+                                selectedDeposito &&
+                                String(getEntityId(selectedDeposito)) ===
+                                  String(dId)
+                              ) {
+                                setSelectedDeposito(null);
+                              }
+                              showSuccess("Depósito eliminado");
+                            } catch (err) {
+                              showError(
+                                "Error al eliminar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }
+                      : {
+                          label: "Restaurar",
+                          onClick: async () => {
+                            try {
+                              await depositos.restaurar(dId);
+                              showSuccess("Depósito restaurado");
+                            } catch (err) {
+                              showError(
+                                "Error al restaurar",
+                                extractErrorMessage(err),
+                              );
+                            }
+                          },
+                        }),
+                ].filter(Boolean);
 
-              return (
-                <div className="flex items-center gap-1.5 whitespace-nowrap">
-                  <button
-                    type="button"
-                    title="Ver stock y dependencias"
-                    onClick={() => {
-                      setSelectedDeposito(r);
-                      depositos.fetchDependencias(dId).catch(() => {});
-                    }}
-                    className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
-                  >
-                    Ver stock
-                  </button>
-                  <RowActionMenu items={menuItems} />
-                </div>
-              );
-            }}
-          />
-
-          <Pagination
-            pagination={{
-              total: filteredDepositos.length,
-              pages: depTotalPages,
-              current: safeDepPage,
-              limit: depLimit,
-            }}
-            onPageChange={setDepPage}
-            onLimitChange={(nextLimit) => {
-              setDepLimit(nextLimit);
-              setDepPage(1);
-            }}
-            loading={depositos.loading}
-          />
-
-          {depositos.dependencias && (
-            <ResumenRelacionalCard
-              title={
-                selectedDeposito
-                  ? `Stock y dependencias: ${selectedDeposito.nombre}`
-                  : "Stock y dependencias del depósito"
-              }
-              data={depositos.dependencias}
+                return (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      title="Ver stock y dependencias"
+                      onClick={() => {
+                        setSelectedDeposito(r);
+                        depositos.fetchDependencias(dId).catch(() => {});
+                      }}
+                      className="rounded border border-primary px-2 py-1 text-xs text-primary hover:bg-primary-container"
+                    >
+                      Ver stock
+                    </button>
+                    <RowActionMenu items={menuItems} />
+                  </div>
+                );
+              }}
             />
-          )}
-        </SectionCard>
+
+            <Pagination
+              pagination={{
+                total: filteredDepositos.length,
+                pages: depTotalPages,
+                current: safeDepPage,
+                limit: depLimit,
+              }}
+              onPageChange={setDepPage}
+              onLimitChange={(nextLimit) => {
+                setDepLimit(nextLimit);
+                setDepPage(1);
+              }}
+              loading={depositos.loading}
+            />
+
+            {depositos.dependencias && (
+              <ResumenRelacionalCard
+                title={
+                  selectedDeposito
+                    ? `Stock y dependencias: ${selectedDeposito.nombre}`
+                    : "Stock y dependencias del depósito"
+                }
+                data={depositos.dependencias}
+              />
+            )}
+          </SectionCard>
         </div>
       )}
 
       {activeTab === "ubicaciones" && (
         <SectionCard
-          title="Ubicaciones físicas del edificio"
-          subtitle="POST /edificio/:id/ubicaciones · Tipos admitidos: EDIFICIO, OFICINA, DEPOSITO"
+          title="Tipos de ubicaciones físicas del edificio"
+          subtitle="Tipos posibles, admitidos: EDIFICIO, OFICINA, DEPOSITO"
         >
           {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
             <form

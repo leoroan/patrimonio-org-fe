@@ -257,10 +257,9 @@ function BienQuickModalBody({
     return items.find((item) => isVigenteRecord(item)) ?? null;
   }, [adscripcionesCustodioQuery.data]);
 
-  const adscripcionOfiId =
-    !adscripcionVigente?.oficina
-      ? (adscripcionVigente?.oficinaId ?? adscripcionVigente?.oficina_id ?? null)
-      : null;
+  const adscripcionOfiId = !adscripcionVigente?.oficina
+    ? (adscripcionVigente?.oficinaId ?? adscripcionVigente?.oficina_id ?? null)
+    : null;
   const adscripcionOfiIdStr =
     adscripcionOfiId !== "" && adscripcionOfiId != null
       ? String(adscripcionOfiId)
@@ -304,11 +303,7 @@ function BienQuickModalBody({
         ? { direccion: hydratedDir }
         : {}),
     };
-  }, [
-    adscripcionVigente,
-    adscripcionOfiQuery.data,
-    adscripcionDirQuery.data,
-  ]);
+  }, [adscripcionVigente, adscripcionOfiQuery.data, adscripcionDirQuery.data]);
 
   const adscripcionInfo = useMemo(
     () => describeAdscripcion(adscripcionHidratada),
@@ -382,7 +377,7 @@ function BienQuickModalBody({
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline focus-ring"
               >
                 <i className="bi bi-clock-history" aria-hidden="true" />
-                <span>Ver Historia 360°</span>
+                <span>Ver Historia</span>
               </Link>
             )}
 

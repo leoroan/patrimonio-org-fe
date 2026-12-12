@@ -193,9 +193,7 @@ function EmpleadoAsignacionesPanel({
                     ) : (
                       [
                         summary.mt ? `MT ${summary.mt}` : "",
-                        summary.patrimonio
-                          ? `Pat. ${summary.patrimonio}`
-                          : "",
+                        summary.patrimonio ? `Pat. ${summary.patrimonio}` : "",
                         summary.descripcion,
                       ]
                         .filter(Boolean)
@@ -457,8 +455,8 @@ export function Component() {
       queryFn: ({ signal }) => oficinaService.getEstructura(ofiId, { signal }),
       enabled: Boolean(
         ofiId &&
-          shouldFetchOficinas &&
-          (canVerEdificio || canVerUbicacion || canVerOficina),
+        shouldFetchOficinas &&
+        (canVerEdificio || canVerUbicacion || canVerOficina),
       ),
       staleTime: 1000 * 60 * 5,
     })),
@@ -697,17 +695,29 @@ export function Component() {
 
             {/* Estado vacío inicial (cero llamadas de red) */}
             {activeScope === "bienes" && !shouldFetchBienes && (
-              <div className="rounded border border-dashed border-outline bg-surface-container-low px-4 py-6 text-center text-xs text-on-surface-variant">
-                Ingresá al menos 2 caracteres (N.º MT, patrimonio, serie o
-                descripción) o seleccioná un filtro de estado para consultar
-                bienes.
+              <div className="flex items-center justify-center gap-2 rounded border border-dashed border-primary/30 bg-primary-container px-4 py-6 text-center text-xs text-on-primary-container">
+                <i
+                  className="bi bi-info-circle shrink-0 text-sm text-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  Ingresá al menos 2 caracteres (N.º MT, patrimonio, serie o
+                  descripción) o seleccioná un filtro de estado para consultar
+                  bienes.
+                </span>
               </div>
             )}
 
             {activeScope !== "bienes" && !hasQuery && (
-              <div className="rounded border border-dashed border-outline bg-surface-container-low px-4 py-6 text-center text-xs text-on-surface-variant">
-                Ingresá al menos 2 caracteres para buscar{" "}
-                {activeScope === "empleados" ? "empleados" : "oficinas"}.
+              <div className="flex items-center justify-center gap-2 rounded border border-dashed border-primary/30 bg-primary-container px-4 py-6 text-center text-xs text-on-primary-container">
+                <i
+                  className="bi bi-info-circle shrink-0 text-sm text-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  Ingresá al menos 2 caracteres para buscar{" "}
+                  {activeScope === "empleados" ? "empleados" : "oficinas"}.
+                </span>
               </div>
             )}
 

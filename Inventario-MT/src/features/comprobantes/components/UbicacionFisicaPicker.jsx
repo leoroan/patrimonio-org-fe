@@ -25,9 +25,7 @@ function resolveUbicacionId(entity, spaceType) {
     return uId !== "" && uId != null ? String(uId) : "";
   }
   const uId =
-    entity.ubicacionId ??
-    entity.ubicacion_id ??
-    getEntityId(entity.ubicacion);
+    entity.ubicacionId ?? entity.ubicacion_id ?? getEntityId(entity.ubicacion);
   return uId !== "" && uId != null ? String(uId) : "";
 }
 
@@ -105,7 +103,11 @@ export default function UbicacionFisicaPicker({
       tabs.push({ id: "DEPOSITO", label: "Depósito", icon: "bi-archive" });
     }
     if (canVerUbicacion && (!canVerOficina || !canVerDeposito)) {
-      tabs.push({ id: "UBICACION", label: "Otra ubicación", icon: "bi-geo-alt" });
+      tabs.push({
+        id: "UBICACION",
+        label: "Otra ubicación",
+        icon: "bi-geo-alt",
+      });
     }
     return tabs;
   }, [canVerOficina, canVerDeposito, canVerUbicacion]);
