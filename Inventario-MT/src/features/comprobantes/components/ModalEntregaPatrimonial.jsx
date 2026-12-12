@@ -1,13 +1,12 @@
 // Flujo modal unificado para entregar uno o varios bienes patrimoniales y emitir su comprobante PDF al instante.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  useBien,
   useDireccion,
   useEmpleado,
   useOficina,
-  useUbicacion,
 } from "@/hooks";
+import { bienService } from "@/services/inventario/bienService";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_DESTINATARIO_ASIGNACION } from "@/domain/patrimonioConstants";
@@ -23,6 +22,7 @@ import SearchableSelect from "@/components/base/SearchableSelect";
 import { showSuccess } from "@/utils/alerts";
 import ModalBase from "@/features/comprobantes/components/ModalBase";
 import ComprobanteResumenPanel from "@/features/comprobantes/components/ComprobanteResumenPanel";
+import UbicacionFisicaPicker from "@/features/comprobantes/components/UbicacionFisicaPicker";
 import {
   obtenerResponsablesVigentesOficina,
   registrarEntregaPatrimonial,
@@ -34,6 +34,15 @@ const DESTINATARIO_LABELS = Object.freeze({
   OFICINA: "Oficina",
   DIRECCION: "Dirección",
 });
+
+function extractBienesList(raw) {
+  const payload = raw?.payload ?? raw;
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.rows)) return payload.rows;
+  return [];
+}
 
 function getTodayLocalIsoDate() {
   const now = new Date();
@@ -47,6 +56,21 @@ function getAuthenticatedEmpleadoId(user) {
   const id =
     user?.empleadoId ?? user?.empleado_id ?? getEntityId(user?.empleado);
   return id !== "" && id !== null && id !== undefined ? String(id) : "";
+}
+
+function formatAuthenticatedOperatorLabel(user, empleadoMap, empleadoId) {
+  const emp = user?.empleado || (empleadoId ? empleadoMap?.get(String(empleadoId)) : null);
+  const nombreEmpleado = emp
+    ? [emp.apellido, emp.nombre].filter(Boolean).join(", ")
+    : "";
+  if (nombreEmpleado) {
+    const legajo = emp?.legajo ? ` · Leg. ${emp.legajo}` : "";
+    return `${nombreEmpleado}${legajo}`;
+  }
+  const fallbackName = user?.nombre || user?.username || "Usuario actual";
+  return empleadoId
+    ? `${fallbackName} (Empleado #${empleadoId})`
+    : `${fallbackName} (sin legajo de empleado vinculado)`;
 }
 
 function invalidateEntregaCaches(queryClient) {
@@ -96,8 +120,8 @@ function ModalEntregaPatrimonialBody({
 
   const destinatarioBloqueado = Boolean(
     empleadoPreseleccionado ||
-      oficinaPreseleccionada ||
-      direccionPreseleccionada,
+    oficinaPreseleccionada ||
+    direccionPreseleccionada,
   );
 
   const preselectedBienId = bienPreseleccionado
@@ -107,20 +131,34 @@ function ModalEntregaPatrimonialBody({
   const [selectedBienIds, setSelectedBienIds] = useState(() =>
     preselectedBienId ? [preselectedBienId] : [],
   );
+  const [selectedBienesCache, setSelectedBienesCache] = useState(() =>
+    bienPreseleccionado && preselectedBienId
+      ? { [preselectedBienId]: bienPreseleccionado }
+      : {},
+  );
   const [mostrarSelectorAdicional, setMostrarSelectorAdicional] = useState(
     () => !preselectedBienId,
   );
   const [busquedaBien, setBusquedaBien] = useState("");
+  const [debouncedBusquedaBien, setDebouncedBusquedaBien] = useState("");
+  const [mostrarPrimerosDisponibles, setMostrarPrimerosDisponibles] =
+    useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedBusquedaBien(busquedaBien.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [busquedaBien]);
 
   const [tipoDestinatario, setTipoDestinatario] = useState(
     initialTipoDestinatario,
   );
   const [destinatarioId, setDestinatarioId] = useState(initialDestinatarioId);
-  const [empleadoEmisorId, setEmpleadoEmisorId] = useState(() =>
-    getAuthenticatedEmpleadoId(user),
-  );
+  const empleadoEmisorId = getAuthenticatedEmpleadoId(user);
   const [manualReceptorId, setManualReceptorId] = useState("");
   const [ubicacionNuevaId, setUbicacionNuevaId] = useState("");
+  const [ubicacionNuevaObj, setUbicacionNuevaObj] = useState(null);
   const [requiereUbicacionManual, setRequiereUbicacionManual] = useState(false);
   const [fechaDesde, setFechaDesde] = useState(() => getTodayLocalIsoDate());
   const [observaciones, setObservaciones] = useState("");
@@ -129,21 +167,51 @@ function ModalEntregaPatrimonialBody({
   const [formError, setFormError] = useState("");
   const [comprobanteListo, setComprobanteListo] = useState(null);
 
+  const puedeVerBienes = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
   const puedeVerEmpleados = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
   const puedeVerOficinas = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
   const puedeVerDirecciones = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
-  const puedeVerUbicaciones = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
 
   const puedeEmitirRemito =
     can(permiso(ACCIONES.CREAR, RECURSOS.REMITO)) &&
     can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_DETALLE)) &&
     can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO));
 
-  const bienesDisponibles = useBien({
-    autoFetch: mostrarSelectorAdicional,
-    fetchMethod: "getDisponibles",
-    initialParams: { noPagination: true },
+  const hasBusquedaBien = debouncedBusquedaBien.length >= 2;
+  const shouldFetchBienesDisponibles = Boolean(
+    mostrarSelectorAdicional &&
+      puedeVerBienes &&
+      (hasBusquedaBien || mostrarPrimerosDisponibles),
+  );
+
+  const bienesDisponiblesParams = useMemo(
+    () => ({
+      estado: "DISPONIBLE",
+      page: 1,
+      limit: 15,
+      ...(hasBusquedaBien
+        ? {
+            numeroPatrimonio__contains: debouncedBusquedaBien,
+            mtEquipo__contains: debouncedBusquedaBien,
+            numeroSerie__contains: debouncedBusquedaBien,
+            descripcion__contains: debouncedBusquedaBien,
+          }
+        : {}),
+    }),
+    [hasBusquedaBien, debouncedBusquedaBien],
+  );
+
+  const bienesDisponiblesQuery = useQuery({
+    queryKey: queryKeys.list("bien", bienesDisponiblesParams, "getAll"),
+    queryFn: ({ signal }) =>
+      bienService.getAll(bienesDisponiblesParams, { signal }),
+    enabled: shouldFetchBienesDisponibles,
   });
+
+  const bienesDisponiblesList = useMemo(
+    () => extractBienesList(bienesDisponiblesQuery.data),
+    [bienesDisponiblesQuery.data],
+  );
 
   const empleados = useEmpleado({
     autoFetch: puedeVerEmpleados,
@@ -155,10 +223,6 @@ function ModalEntregaPatrimonialBody({
   });
   const direcciones = useDireccion({
     autoFetch: puedeVerDirecciones && !destinatarioBloqueado,
-    initialParams: { activo: true, noPagination: true },
-  });
-  const ubicaciones = useUbicacion({
-    autoFetch: puedeVerUbicaciones,
     initialParams: { activo: true, noPagination: true },
   });
 
@@ -198,36 +262,31 @@ function ModalEntregaPatrimonialBody({
 
   const bienesDisponiblesMap = useMemo(() => {
     const map = new Map();
+    for (const [k, val] of Object.entries(selectedBienesCache)) {
+      if (val) map.set(k, val);
+    }
     if (bienPreseleccionado && preselectedBienId) {
       map.set(preselectedBienId, bienPreseleccionado);
     }
-    for (const b of bienesDisponibles.data) {
+    for (const b of bienesDisponiblesList) {
       const bId = String(getEntityId(b));
       if (bId) map.set(bId, b);
     }
     return map;
-  }, [bienPreseleccionado, preselectedBienId, bienesDisponibles.data]);
+  }, [
+    selectedBienesCache,
+    bienPreseleccionado,
+    preselectedBienId,
+    bienesDisponiblesList,
+  ]);
 
-  const bienesFiltrados = useMemo(() => {
-    const query = busquedaBien.trim().toLowerCase();
-    const source = bienesDisponibles.data.filter(
-      (b) => !b.estado || b.estado === "DISPONIBLE",
-    );
-    if (!query) return source;
-    return source.filter((b) =>
-      [
-        b.numeroPatrimonio,
-        b.mtEquipo,
-        b.numeroSerie,
-        b.descripcion,
-        b.nombre,
-        b.marca?.nombre,
-        b.modelo?.nombre,
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(query)),
-    );
-  }, [bienesDisponibles.data, busquedaBien]);
+  const bienesFiltrados = useMemo(
+    () =>
+      bienesDisponiblesList.filter(
+        (b) => !b.estado || b.estado === "DISPONIBLE",
+      ),
+    [bienesDisponiblesList],
+  );
 
   const empleadoMap = useMemo(() => {
     const map = new Map();
@@ -273,11 +332,15 @@ function ModalEntregaPatrimonialBody({
 
   const ubicacionMap = useMemo(() => {
     const map = new Map();
-    for (const u of ubicaciones.data) {
-      map.set(String(getEntityId(u)), u);
+    if (ubicacionNuevaObj && ubicacionNuevaId) {
+      map.set(String(ubicacionNuevaId), ubicacionNuevaObj);
+    }
+    if (oficinaPreseleccionada?.ubicacion) {
+      const uId = String(getEntityId(oficinaPreseleccionada.ubicacion));
+      if (uId) map.set(uId, oficinaPreseleccionada.ubicacion);
     }
     return map;
-  }, [ubicaciones.data]);
+  }, [ubicacionNuevaObj, ubicacionNuevaId, oficinaPreseleccionada]);
 
   const empleadosOptions = useMemo(
     () =>
@@ -327,25 +390,6 @@ function ModalEntregaPatrimonialBody({
     [direcciones.data],
   );
 
-  const ubicacionesOptions = useMemo(
-    () =>
-      ubicaciones.data.map((u) => {
-        const uId = getEntityId(u);
-        return {
-          value: String(uId),
-          label: u.nombre || `Ubicación #${uId}`,
-          sublabel: [
-            u.tipo,
-            u.piso ? `Piso ${u.piso}` : "",
-            u.edificio?.nombre,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        };
-      }),
-    [ubicaciones.data],
-  );
-
   const responsablesOficinaOptions = useMemo(() => {
     const seen = new Set();
     const priority = [];
@@ -368,9 +412,16 @@ function ModalEntregaPatrimonialBody({
     return [...priority, ...others];
   }, [responsablesVigentes, empleadoMap, empleadosOptions]);
 
-  function toggleBienSeleccionado(bienIdStr) {
-    if (preselectedBienId && bienIdStr === preselectedBienId && selectedBienIds.length === 1) {
+  function toggleBienSeleccionado(bienIdStr, bienObj = null) {
+    if (
+      preselectedBienId &&
+      bienIdStr === preselectedBienId &&
+      selectedBienIds.length === 1
+    ) {
       return;
+    }
+    if (bienObj) {
+      setSelectedBienesCache((prev) => ({ ...prev, [bienIdStr]: bienObj }));
     }
     setSelectedBienIds((prev) =>
       prev.includes(bienIdStr)
@@ -416,7 +467,9 @@ function ModalEntregaPatrimonialBody({
 
     const selectedOficinaObj =
       tipoDestinatario === "OFICINA"
-        ? oficinaPreseleccionada || oficinaMap.get(String(destinatarioId)) || null
+        ? oficinaPreseleccionada ||
+          oficinaMap.get(String(destinatarioId)) ||
+          null
         : null;
 
     setSubmitting(true);
@@ -521,7 +574,7 @@ function ModalEntregaPatrimonialBody({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold text-on-surface">
-                1. Bienes patrimoniales a entregar ({selectedBienIds.length})
+                1. Bienes a entregar ({selectedBienIds.length})
               </h3>
               <p className="text-[11px] text-on-surface-variant">
                 Solo pueden entregarse bienes en estado Disponible. Puede
@@ -583,56 +636,89 @@ function ModalEntregaPatrimonialBody({
 
           {mostrarSelectorAdicional && (
             <div className="space-y-2 pt-1">
-              <input
-                type="search"
-                value={busquedaBien}
-                onChange={(e) => setBusquedaBien(e.target.value)}
-                placeholder="Buscar bien disponible por Nº patrimonio, MT equipo, Nº serie o descripción..."
-                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs text-on-surface placeholder:text-on-surface-variant/80"
-              />
-              <div className="max-h-44 overflow-y-auto rounded border border-outline bg-surface">
-                {bienesDisponibles.loading ? (
-                  <p className="px-3 py-3 text-xs text-on-surface-variant">
-                    Consultando bienes disponibles...
-                  </p>
-                ) : bienesFiltrados.length === 0 ? (
-                  <p className="px-3 py-3 text-xs text-on-surface-variant">
-                    {busquedaBien.trim()
-                      ? "No hay bienes disponibles que coincidan con la búsqueda."
-                      : "No hay bienes en estado Disponible para asignar."}
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-outline-variant text-xs">
-                    {bienesFiltrados.slice(0, 60).map((b) => {
-                      const bId = String(getEntityId(b));
-                      const checked = selectedBienIds.includes(bId);
-                      const opt = formatBienOption(b);
-                      return (
-                        <li key={bId}>
-                          <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-surface-container-low">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleBienSeleccionado(bId)}
-                              className="mt-0.5 h-4 w-4 rounded border-outline accent-primary"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="font-medium text-on-surface">
-                                {opt.label}
-                              </div>
-                              {opt.sublabel && (
-                                <div className="text-[11px] text-on-surface-variant">
-                                  {opt.sublabel}
-                                </div>
-                              )}
-                            </div>
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  value={busquedaBien}
+                  onChange={(e) => {
+                    setBusquedaBien(e.target.value);
+                    if (mostrarPrimerosDisponibles) {
+                      setMostrarPrimerosDisponibles(false);
+                    }
+                  }}
+                  placeholder="Escribí al menos 2 caracteres (Nº patrimonio, MT equipo, Nº serie o descripción)..."
+                  className="h-9 min-w-0 flex-1 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface placeholder:text-on-surface-variant/80"
+                />
+                {!hasBusquedaBien && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMostrarPrimerosDisponibles((prev) => !prev)
+                    }
+                    className="h-9 shrink-0 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container"
+                  >
+                    {mostrarPrimerosDisponibles
+                      ? "Ocultar lista"
+                      : "Ver primeros 15"}
+                  </button>
                 )}
               </div>
+
+              {!shouldFetchBienesDisponibles ? (
+                <p className="rounded border border-dashed border-outline bg-surface px-3 py-2.5 text-xs text-on-surface-variant">
+                  Ingresá al menos 2 caracteres para buscar bienes disponibles o
+                  usá &ldquo;Ver primeros 15&rdquo; para explorar sin filtro.
+                </p>
+              ) : (
+                <div className="max-h-44 overflow-y-auto rounded border border-outline bg-surface">
+                  {bienesDisponiblesQuery.isLoading ||
+                  bienesDisponiblesQuery.isFetching ? (
+                    <p className="px-3 py-3 text-xs text-on-surface-variant">
+                      Consultando bienes disponibles...
+                    </p>
+                  ) : bienesDisponiblesQuery.error ? (
+                    <p className="px-3 py-3 text-xs text-error">
+                      {extractErrorMessage(bienesDisponiblesQuery.error)}
+                    </p>
+                  ) : bienesFiltrados.length === 0 ? (
+                    <p className="px-3 py-3 text-xs text-on-surface-variant">
+                      {hasBusquedaBien
+                        ? "No hay bienes disponibles que coincidan con la búsqueda."
+                        : "No hay bienes en estado Disponible para asignar."}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-outline-variant text-xs">
+                      {bienesFiltrados.map((b) => {
+                        const bId = String(getEntityId(b));
+                        const checked = selectedBienIds.includes(bId);
+                        const opt = formatBienOption(b);
+                        return (
+                          <li key={bId}>
+                            <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-surface-container-low">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleBienSeleccionado(bId, b)}
+                                className="mt-0.5 h-4 w-4 rounded border-outline accent-primary"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-on-surface">
+                                  {opt.label}
+                                </div>
+                                {opt.sublabel && (
+                                  <div className="text-[11px] text-on-surface-variant">
+                                    {opt.sublabel}
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -693,7 +779,8 @@ function ModalEntregaPatrimonialBody({
 
               <div className="space-y-1 text-xs md:col-span-2">
                 <span className="font-medium text-on-surface-variant">
-                  {DESTINATARIO_LABELS[tipoDestinatario]} que recibe la custodia *
+                  {DESTINATARIO_LABELS[tipoDestinatario]} que recibe la custodia
+                  *
                 </span>
                 <SearchableSelect
                   value={destinatarioId}
@@ -732,8 +819,8 @@ function ModalEntregaPatrimonialBody({
                 </div>
               ) : (
                 <p className="text-on-surface-variant">
-                  Se detectó responsable vigente para la oficina. Puede confirmar
-                  o cambiar quién firma el acta de recepción:
+                  Se detectó responsable vigente para la oficina. Puede
+                  confirmar o cambiar quién firma el acta de recepción:
                 </p>
               )}
 
@@ -773,15 +860,21 @@ function ModalEntregaPatrimonialBody({
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1 text-xs">
             <span className="font-medium text-on-surface-variant">
-              Operador / Empleado que entrega (Patrimonio)
+              Operador / Empleado que entrega (sesión actual)
             </span>
-            <SearchableSelect
-              value={empleadoEmisorId}
-              onChange={(val) => setEmpleadoEmisorId(val)}
-              options={empleadosOptions}
-              placeholder="Seleccionar emisor (opcional)"
-              emptyMessage="Sin empleados coincidentes"
-            />
+            <div className="flex h-9 items-center gap-2 rounded border border-outline bg-surface-container px-2.5 text-xs text-on-surface">
+              <i
+                className="bi bi-person-badge text-primary"
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium">
+                {formatAuthenticatedOperatorLabel(
+                  user,
+                  empleadoMap,
+                  empleadoEmisorId,
+                )}
+              </span>
+            </div>
           </div>
 
           <label className="space-y-1 text-xs">
@@ -797,33 +890,24 @@ function ModalEntregaPatrimonialBody({
             />
           </label>
 
-          <div
-            className={`space-y-1 text-xs md:col-span-2 ${
-              requiereUbicacionManual
-                ? "rounded border border-warning bg-warning-container/60 p-2.5"
-                : ""
-            }`}
-          >
-            <span className="font-medium text-on-surface-variant">
-              Ubicación física destino{" "}
-              {tipoDestinatario === "DIRECCION" || requiereUbicacionManual
-                ? "*"
-                : "(opcional — se toma de la oficina o adscripción vigente)"}
-            </span>
-            {requiereUbicacionManual && (
-              <p className="text-[11px] font-medium text-on-warning-container">
-                El destinatario seleccionado requiere indicar explícitamente la
-                ubicación física donde quedará el bien.
-              </p>
-            )}
-            <SearchableSelect
+          <div className="md:col-span-2">
+            <UbicacionFisicaPicker
               value={ubicacionNuevaId}
-              onChange={(val) => setUbicacionNuevaId(val)}
-              options={ubicacionesOptions}
-              placeholder="Seleccionar ubicación física destino..."
-              emptyMessage="Sin ubicaciones activas"
+              onChange={(nextId, nextObj) => {
+                setUbicacionNuevaId(nextId);
+                setUbicacionNuevaObj(nextObj);
+              }}
               required={
                 tipoDestinatario === "DIRECCION" || requiereUbicacionManual
+              }
+              defaultTipo="OFICINA"
+              label="Ubicación física destino"
+              optionalSummary="Se toma automáticamente de la oficina o adscripción vigente"
+              toggleOpenLabel="Elegir otra oficina o depósito"
+              warningMessage={
+                requiereUbicacionManual
+                  ? "El destinatario seleccionado no tiene adscripción física vigente; elegí la oficina o depósito donde quedará el bien."
+                  : ""
               }
             />
           </div>

@@ -1,7 +1,7 @@
 // Flujo modal unificado para registrar la devolución o retiro de un bien patrimonial y emitir su acta PDF.
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEmpleado, useUbicacion } from "@/hooks";
+import { useEmpleado } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
@@ -17,6 +17,7 @@ import SearchableSelect from "@/components/base/SearchableSelect";
 import { showSuccess } from "@/utils/alerts";
 import ModalBase from "@/features/comprobantes/components/ModalBase";
 import ComprobanteResumenPanel from "@/features/comprobantes/components/ComprobanteResumenPanel";
+import UbicacionFisicaPicker from "@/features/comprobantes/components/UbicacionFisicaPicker";
 import {
   obtenerResponsablesVigentesOficina,
   registrarDevolucionPatrimonial,
@@ -35,6 +36,23 @@ function getAuthenticatedEmpleadoId(user) {
   const id =
     user?.empleadoId ?? user?.empleado_id ?? getEntityId(user?.empleado);
   return id !== "" && id !== null && id !== undefined ? String(id) : "";
+}
+
+function formatAuthenticatedOperatorLabel(user, empleadoMap, empleadoId) {
+  const emp =
+    user?.empleado ||
+    (empleadoId ? empleadoMap?.get(String(empleadoId)) : null);
+  const nombreEmpleado = emp
+    ? [emp.apellido, emp.nombre].filter(Boolean).join(", ")
+    : "";
+  if (nombreEmpleado) {
+    const legajo = emp?.legajo ? ` · Leg. ${emp.legajo}` : "";
+    return `${nombreEmpleado}${legajo}`;
+  }
+  const fallbackName = user?.nombre || user?.username || "Usuario actual";
+  return empleadoId
+    ? `${fallbackName} (Empleado #${empleadoId})`
+    : `${fallbackName} (sin legajo de empleado vinculado)`;
 }
 
 function invalidateDevolucionCaches(queryClient) {
@@ -73,10 +91,9 @@ function ModalDevolucionPatrimonialBody({
   const [manualEmisorId, setManualEmisorId] = useState(() =>
     asigEmpleadoId ? String(asigEmpleadoId) : "",
   );
-  const [empleadoReceptorId, setEmpleadoReceptorId] = useState(() =>
-    getAuthenticatedEmpleadoId(user),
-  );
+  const empleadoReceptorId = getAuthenticatedEmpleadoId(user);
   const [ubicacionNuevaId, setUbicacionNuevaId] = useState("");
+  const [ubicacionNuevaObj, setUbicacionNuevaObj] = useState(null);
   const [fechaHasta, setFechaHasta] = useState(() => getTodayLocalIsoDate());
   const [observaciones, setObservaciones] = useState("");
 
@@ -85,7 +102,6 @@ function ModalDevolucionPatrimonialBody({
   const [comprobanteListo, setComprobanteListo] = useState(null);
 
   const puedeVerEmpleados = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const puedeVerUbicaciones = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
 
   const puedeEmitirRemito =
     can(permiso(ACCIONES.CREAR, RECURSOS.REMITO)) &&
@@ -94,10 +110,6 @@ function ModalDevolucionPatrimonialBody({
 
   const empleados = useEmpleado({
     autoFetch: puedeVerEmpleados,
-    initialParams: { activo: true, noPagination: true },
-  });
-  const ubicaciones = useUbicacion({
-    autoFetch: puedeVerUbicaciones,
     initialParams: { activo: true, noPagination: true },
   });
 
@@ -140,11 +152,11 @@ function ModalDevolucionPatrimonialBody({
 
   const ubicacionMap = useMemo(() => {
     const map = new Map();
-    for (const u of ubicaciones.data) {
-      map.set(String(getEntityId(u)), u);
+    if (ubicacionNuevaObj && ubicacionNuevaId) {
+      map.set(String(ubicacionNuevaId), ubicacionNuevaObj);
     }
     return map;
-  }, [ubicaciones.data]);
+  }, [ubicacionNuevaObj, ubicacionNuevaId]);
 
   const empleadosOptions = useMemo(
     () =>
@@ -165,25 +177,6 @@ function ModalDevolucionPatrimonialBody({
         };
       }),
     [empleados.data],
-  );
-
-  const ubicacionesOptions = useMemo(
-    () =>
-      ubicaciones.data.map((u) => {
-        const uId = getEntityId(u);
-        return {
-          value: String(uId),
-          label: u.nombre || `Ubicación #${uId}`,
-          sublabel: [
-            u.tipo,
-            u.piso ? `Piso ${u.piso}` : "",
-            u.edificio?.nombre,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        };
-      }),
-    [ubicaciones.data],
   );
 
   const custodioActualLabel = useMemo(() => {
@@ -344,15 +337,21 @@ function ModalDevolucionPatrimonialBody({
 
           <div className="space-y-1 text-xs">
             <span className="font-medium text-on-surface-variant">
-              Operador que recepciona (Patrimonio)
+              Operador que recepciona (sesión actual)
             </span>
-            <SearchableSelect
-              value={empleadoReceptorId}
-              onChange={(val) => setEmpleadoReceptorId(val)}
-              options={empleadosOptions}
-              placeholder="Seleccionar receptor de Patrimonio (opcional)"
-              emptyMessage="Sin empleados coincidentes"
-            />
+            <div className="flex h-9 items-center gap-2 rounded border border-outline bg-surface-container px-2.5 text-xs text-on-surface">
+              <i
+                className="bi bi-person-badge text-primary"
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium">
+                {formatAuthenticatedOperatorLabel(
+                  user,
+                  empleadoMap,
+                  empleadoReceptorId,
+                )}
+              </span>
+            </div>
           </div>
 
           <label className="space-y-1 text-xs">
@@ -368,16 +367,18 @@ function ModalDevolucionPatrimonialBody({
             />
           </label>
 
-          <div className="space-y-1 text-xs">
-            <span className="font-medium text-on-surface-variant">
-              Ubicación física de guarda / depósito (opcional)
-            </span>
-            <SearchableSelect
+          <div className="md:col-span-2">
+            <UbicacionFisicaPicker
               value={ubicacionNuevaId}
-              onChange={(val) => setUbicacionNuevaId(val)}
-              options={ubicacionesOptions}
-              placeholder="Mantener ubicación actual"
-              emptyMessage="Sin ubicaciones activas"
+              onChange={(nextId, nextObj) => {
+                setUbicacionNuevaId(nextId);
+                setUbicacionNuevaObj(nextObj);
+              }}
+              required={false}
+              defaultTipo="DEPOSITO"
+              label="Ubicación física de guarda / depósito (opcional)"
+              optionalSummary="Mantener ubicación física actual del bien"
+              toggleOpenLabel="Trasladar a depósito u oficina"
             />
           </div>
 

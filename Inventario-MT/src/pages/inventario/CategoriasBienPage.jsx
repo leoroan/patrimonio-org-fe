@@ -501,8 +501,10 @@ export function Component() {
       : [];
 
     const byId = new Map();
-    for (const item of [...fromList, ...fromApi]) {
-      const key = String(getEntityId(item) ?? item?.nombre ?? Math.random());
+    const combined = [...fromList, ...fromApi];
+    for (let idx = 0; idx < combined.length; idx += 1) {
+      const item = combined[idx];
+      const key = String(getEntityId(item) ?? item?.nombre ?? `idx-${idx}`);
       const existing = byId.get(key);
       byId.set(key, existing ? { ...existing, ...item } : item);
     }

@@ -2,6 +2,7 @@
 import { Form, NavLink } from "react-router";
 import { env } from "@/lib/env";
 import { useAuth } from "@/hooks/useAuth";
+import { ModeSelector } from "@/features/ui-mode";
 import AccessibilityMenu from "@/components/AccessibilityMenu";
 
 export default function Navbar({ onOpenMenu }) {
@@ -35,7 +36,8 @@ export default function Navbar({ onOpenMenu }) {
           </NavLink>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAuthenticated && <ModeSelector />}
           <AccessibilityMenu />
           {isAuthenticated ? (
             <Form method="post" action="/logout">

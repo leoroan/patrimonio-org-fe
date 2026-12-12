@@ -1,7 +1,8 @@
 // Página inicial: muestra bienvenida y atajos frecuentes si hay sesión, o acceso al sistema si es visitante.
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { useUiMode } from "@/features/ui-mode";
 import SectionCard from "@/components/base/SectionCard";
 
 const ATAJOS = Object.freeze([
@@ -72,6 +73,12 @@ const ATAJOS = Object.freeze([
 
 export function Component() {
   const { isAuthenticated, user, can } = useAuth();
+  const { isEasyMode } = useUiMode();
+
+  if (isAuthenticated && isEasyMode) {
+    return <Navigate to="/facil" replace />;
+  }
+
   const nombre = user?.empleado?.nombre ?? user?.nombre ?? user?.username;
   const atajosVisibles = ATAJOS.filter(
     (item) => !item.permiso || can(item.permiso),

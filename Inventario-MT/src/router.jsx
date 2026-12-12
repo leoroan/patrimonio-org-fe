@@ -90,6 +90,63 @@ const router = createBrowserRouter([
           { path: "perfil", lazy: () => import("@/pages/Perfil") },
           { path: "panel", lazy: () => import("@/pages/PanelDominio") },
 
+          // Modo Fácil: vistas guiadas por tareas y exploración en cascada
+          {
+            path: "facil",
+            lazy: () => import("@/pages/explorer/EasyHomePage"),
+          },
+          {
+            path: "facil/explorar",
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
+                permiso(ACCIONES.VER, RECURSOS.UBICACION),
+                permiso(ACCIONES.VER, RECURSOS.OFICINA),
+              ],
+            },
+            lazy: () => import("@/pages/explorer/EasyExplorerPage"),
+          },
+          {
+            path: "facil/movimientos",
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
+                permiso(ACCIONES.VER, RECURSOS.REMITO),
+                permiso(ACCIONES.VER, RECURSOS.BIEN),
+              ],
+            },
+            lazy: () => import("@/pages/explorer/EasyMovimientosPage"),
+          },
+          {
+            path: "facil/altas-bajas",
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.BIEN),
+                permiso(ACCIONES.CREAR, RECURSOS.BIEN),
+                permiso(ACCIONES.EDITAR, RECURSOS.BIEN),
+              ],
+            },
+            lazy: () => import("@/pages/explorer/EasyPendingModulePage"),
+          },
+          {
+            path: "facil/mantenimiento",
+            handle: {
+              permiso: permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
+            },
+            lazy: () => import("@/pages/explorer/EasyPendingModulePage"),
+          },
+          {
+            path: "facil/historial",
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
+                permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
+                permiso(ACCIONES.VER, RECURSOS.AUDITORIA),
+              ],
+            },
+            lazy: () => import("@/pages/explorer/EasyHistorialPage"),
+          },
+
           // Subdominio 1: Organización
           {
             path: "organizacion/empresas",

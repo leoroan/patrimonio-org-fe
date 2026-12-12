@@ -1,5 +1,5 @@
 // Administración de roles y matriz N:N de permisos por rol (RolPermiso).
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { usePermiso, useRol, useRolPermiso } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
@@ -107,7 +107,7 @@ export function Component() {
   const [matrizTab, setMatrizTab] = useState("asignados"); // "asignados" | "disponibles" | "todos"
   const [matrizRecurso, setMatrizRecurso] = useState("");
   const [matrizSearch, setMatrizSearch] = useState("");
-  const [matrizPage, setMatrizPage] = useState(1);
+  const [matrizPageState, setMatrizPageState] = useState({ key: "", page: 1 });
   const [matrizLimit, setMatrizLimit] = useState(10);
 
   // Edición inline de descripción de permiso
@@ -115,11 +115,15 @@ export function Component() {
   const [editingDescripcion, setEditingDescripcion] = useState("");
 
   const selRolId = getEntityId(selectedRol);
+  const matrizFilterKey = `${selRolId}|${matrizTab}|${matrizRecurso}|${matrizSearch}|${matrizLimit}`;
+  const matrizPage =
+    matrizPageState.key === matrizFilterKey ? matrizPageState.page : 1;
 
-  // Resetear paginación al cambiar de rol, pestaña o filtros
-  useEffect(() => {
-    setMatrizPage(1);
-  }, [selRolId, matrizTab, matrizRecurso, matrizSearch, matrizLimit]);
+  function setMatrizPage(nextPage) {
+    const resolved =
+      typeof nextPage === "function" ? nextPage(matrizPage) : nextPage;
+    setMatrizPageState({ key: matrizFilterKey, page: resolved });
+  }
 
   // Vínculos RolPermiso del rol seleccionado (mapa permisoId -> registro RolPermiso)
   const rolPermisoByPermisoId = useMemo(() => {

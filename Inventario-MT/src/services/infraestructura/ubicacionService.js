@@ -4,10 +4,13 @@ import { createCrudService, serializeParams } from "@/services/createCrudService
 
 const RESOURCE_PATH = "/ubicacion";
 
+const getActivosFn = (params = {}, options = {}) =>
+  api.get(`${RESOURCE_PATH}/activos${serializeParams(params)}`, options);
+
 export const ubicacionService = Object.freeze({
   ...createCrudService(RESOURCE_PATH, { paranoid: true }),
-  getActivas: (params = {}, options = {}) =>
-    api.get(`${RESOURCE_PATH}/activas${serializeParams(params)}`, options),
+  getActivos: getActivosFn,
+  getActivas: getActivosFn,
   getEstructura: (id, options = {}) =>
     api.get(`${RESOURCE_PATH}/${encodeURIComponent(id)}/estructura`, options),
   getDependencias: (id, options = {}) =>

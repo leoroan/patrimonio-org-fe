@@ -124,12 +124,15 @@ export function Component() {
       ? [user.rol]
       : [];
 
+  const userPermisos = user?.permisos;
+  const sessionPermissions = session?.permissions;
+
   const permisos = useMemo(
     () =>
-      Array.isArray(user?.permisos)
-        ? user.permisos
-        : (session?.permissions ?? []).map((accion) => ({ accion })),
-    [user?.permisos, session?.permissions],
+      Array.isArray(userPermisos)
+        ? userPermisos
+        : (sessionPermissions ?? []).map((accion) => ({ accion })),
+    [userPermisos, sessionPermissions],
   );
 
   const filteredPermisos = useMemo(() => {

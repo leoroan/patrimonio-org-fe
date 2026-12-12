@@ -11,7 +11,6 @@ export function useAutoFocusSection(trigger, options = {}) {
 
   useEffect(() => {
     if (!trigger) {
-      setIsHighlighted(false);
       return undefined;
     }
 
@@ -37,7 +36,7 @@ export function useAutoFocusSection(trigger, options = {}) {
     };
   }, [trigger, block, highlightMs, focus]);
 
-  return { ref, isHighlighted };
+  return { ref, isHighlighted: Boolean(trigger) && isHighlighted };
 }
 
 export default useAutoFocusSection;

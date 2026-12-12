@@ -157,7 +157,15 @@ export function Component() {
   }, [id, fetchDetalle, fetchOne, fetchPorRemito]);
 
   useEffect(() => {
-    cargarRemito();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        cargarRemito();
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [cargarRemito]);
 
   const insumosById = useMemo(() => {

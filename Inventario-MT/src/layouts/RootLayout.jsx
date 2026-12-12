@@ -8,14 +8,16 @@ import {
   useRouteLoaderData,
 } from "react-router";
 import { env } from "@/lib/env";
+import { UiModeProvider } from "@/features/ui-mode";
 import Navbar from "@/components/Navbar";
 import Sidebar from "@/components/Sidebar";
 import Footer from "@/components/Footer";
 
 // Renderiza la estructura compartida y mantiene visible la navegación durante cambios de ruta.
 export default function RootLayout() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
+  const [mobileMenuOpenPath, setMobileMenuOpenPath] = useState(null);
+  const mobileMenuOpen = mobileMenuOpenPath === location.pathname;
   const navigation = useNavigation();
   const isNavigating = navigation.state !== "idle";
   const session = useRouteLoaderData("root");
@@ -25,19 +27,15 @@ export default function RootLayout() {
     document.title = env.appName;
   }, []);
 
-  // Cierra el cajón lateral automáticamente cuando cambia la ruta activa.
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
-
   return (
-    <div className="flex min-h-screen bg-background text-on-surface">
-      <Sidebar
-        mobileOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-      />
-      <div className="flex flex-1 flex-col lg:ml-64">
-        <Navbar onOpenMenu={() => setMobileMenuOpen(true)} />
+    <UiModeProvider>
+      <div className="flex min-h-screen bg-background text-on-surface">
+        <Sidebar
+          mobileOpen={mobileMenuOpen}
+          onClose={() => setMobileMenuOpenPath(null)}
+        />
+        <div className="flex flex-1 flex-col lg:ml-64">
+          <Navbar onOpenMenu={() => setMobileMenuOpenPath(location.pathname)} />
         <div
           className="relative h-0.5 w-full overflow-hidden bg-transparent"
           aria-hidden={!isNavigating}
@@ -104,5 +102,6 @@ export default function RootLayout() {
         <Footer />
       </div>
     </div>
+    </UiModeProvider>
   );
 }
