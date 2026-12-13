@@ -255,7 +255,7 @@ function RemitosTab({
     () => ({
       page,
       limit: PAGE_LIMIT,
-      order: "fecha",
+      order: "createdAt",
       direction: "DESC",
       ...(estadoFilter ? { estado: estadoFilter } : {}),
       ...(debouncedSearch

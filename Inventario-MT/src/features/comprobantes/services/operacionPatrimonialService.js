@@ -39,6 +39,10 @@ const ENTITY_WRAPPER_KEYS = Object.freeze([
   "data",
   "result",
   "item",
+  "creado",
+  "created",
+  "registro",
+  "entity",
   "remito",
   "remitoDetalle",
   "remito_detalle",
@@ -182,6 +186,8 @@ async function limpiarBorradorRemitoIncompleto(remitoId, detallesCreados = []) {
 
 /**
  * Crea un encabezado de remito reintentando una vez con nuevo número sugerido si ocurre colisión de unicidad.
+ * Si el backend no devuelve el identificador del remito creado en el cuerpo de respuesta, lo recupera
+ * inmediatamente consultando por el número único recién generado.
  */
 async function crearCabeceraRemitoConReintento({
   numeroPreferido,
@@ -190,27 +196,56 @@ async function crearCabeceraRemitoConReintento({
   options,
 }) {
   const tieneNumeroManual = Boolean(String(numeroPreferido ?? "").trim());
-  const primerNumero = tieneNumeroManual
+  let numeroUsado = tieneNumeroManual
     ? String(numeroPreferido).trim()
     : generarNumeroRemitoSugerido(prefijoSugerido);
 
+  let rawResponse;
   try {
-    return await remitoService.create(
-      { ...payloadBase, numero: primerNumero },
+    rawResponse = await remitoService.create(
+      { ...payloadBase, numero: numeroUsado },
       options,
     );
   } catch (error) {
     const esColisionNumero =
       !tieneNumeroManual &&
-      (error?.status === 409 || /numero|unique|duplicad/i.test(String(error?.message ?? "")));
+      (error?.status === 409 ||
+        /numero|unique|duplicad/i.test(String(error?.message ?? "")));
     if (!esColisionNumero) throw error;
 
-    const segundoNumero = generarNumeroRemitoSugerido(prefijoSugerido);
-    return remitoService.create(
-      { ...payloadBase, numero: segundoNumero },
+    numeroUsado = generarNumeroRemitoSugerido(prefijoSugerido);
+    rawResponse = await remitoService.create(
+      { ...payloadBase, numero: numeroUsado },
       options,
     );
   }
+
+  let remitoEntity = extractEntity(rawResponse, ["remito"]) || rawResponse;
+  let remitoId = toNumericOrRawId(
+    getEntityId(remitoEntity) ||
+      remitoEntity?.remitoId ||
+      remitoEntity?.remito_id,
+  );
+
+  // Fallback defensivo: si POST /remito/nuevo no retornó id en el body, recuperarlo por su número único.
+  if (!remitoId && numeroUsado) {
+    const rawLookup = await remitoService
+      .getAll({ numero: numeroUsado, page: 1, limit: 5 }, options)
+      .catch(() => null);
+    const itemsLookup = extractCollectionItems(rawLookup);
+    const exactMatch =
+      itemsLookup.find(
+        (r) => String(r?.numero ?? "").trim() === numeroUsado,
+      ) ||
+      itemsLookup[0] ||
+      null;
+    if (exactMatch) {
+      remitoEntity = exactMatch;
+      remitoId = toNumericOrRawId(getEntityId(exactMatch));
+    }
+  }
+
+  return { remito: remitoEntity, remitoId, numero: numeroUsado };
 }
 
 /**
@@ -426,18 +461,14 @@ export async function registrarEntregaPatrimonial(params = {}) {
       ...(obsGeneral ? { observaciones: obsGeneral } : {}),
     };
 
-    const rawRemito = await crearCabeceraRemitoConReintento({
-      numeroPreferido: numeroRemito,
-      prefijoSugerido: "ENT",
-      payloadBase: payloadRemito,
-      options: requestOptions,
-    });
-    remitoCreado = extractEntity(rawRemito, ["remito"]) || rawRemito;
-    const remitoId = toNumericOrRawId(
-      getEntityId(remitoCreado) ||
-        remitoCreado?.remitoId ||
-        remitoCreado?.remito_id,
-    );
+    const { remito: remitoInicial, remitoId } =
+      await crearCabeceraRemitoConReintento({
+        numeroPreferido: numeroRemito,
+        prefijoSugerido: "ENT",
+        payloadBase: payloadRemito,
+        options: requestOptions,
+      });
+    remitoCreado = remitoInicial;
 
     if (!remitoId) {
       throw new Error(
@@ -446,12 +477,24 @@ export async function registrarEntregaPatrimonial(params = {}) {
     }
 
     for (const ctx of contextoPorAsignacion) {
-      const asigId = toNumericOrRawId(getEntityId(ctx.asignacion));
+      let asigId = toNumericOrRawId(getEntityId(ctx.asignacion));
+      if (!asigId && ctx.bienId) {
+        const rawAsigsBien = await asignacionService
+          .getPorBien(ctx.bienId, requestOptions)
+          .catch(() => null);
+        const vigentesBien = extractCollectionItems(rawAsigsBien).filter(
+          (a) => !a?.fechaHasta && a?.vigente !== false,
+        );
+        const latestAsig = vigentesBien[0] || null;
+        if (latestAsig) {
+          asigId = toNumericOrRawId(getEntityId(latestAsig));
+        }
+      }
       const payloadDetalle = {
         remitoId,
         bienId: ctx.bienId,
         tipoOperacion: "ASIGNACION",
-        asignacionNuevaId: asigId,
+        ...(asigId ? { asignacionNuevaId: asigId } : {}),
         ...(ctx.ubicacionOrigenId
           ? { ubicacionOrigenId: ctx.ubicacionOrigenId }
           : {}),
@@ -671,17 +714,19 @@ export async function registrarDevolucionPatrimonial(params = {}) {
       ...(obsGeneral ? { observaciones: obsGeneral } : {}),
     };
 
-    const rawRemito = await crearCabeceraRemitoConReintento({
-      numeroPreferido: numeroRemito,
-      prefijoSugerido: "DEV",
-      payloadBase: payloadRemito,
-      options: requestOptions,
-    });
-    remitoCreado = extractEntity(rawRemito) || rawRemito;
-    const remitoId = toNumericOrRawId(getEntityId(remitoCreado));
+    const { remito: remitoInicial, remitoId } =
+      await crearCabeceraRemitoConReintento({
+        numeroPreferido: numeroRemito,
+        prefijoSugerido: "DEV",
+        payloadBase: payloadRemito,
+        options: requestOptions,
+      });
+    remitoCreado = remitoInicial;
 
     if (!remitoId) {
-      throw new Error("El servidor no devolvió un identificador válido para el remito de devolución.");
+      throw new Error(
+        "El servidor no devolvió un identificador válido para el remito de devolución.",
+      );
     }
 
     for (const ctx of contextoPorDevolucion) {

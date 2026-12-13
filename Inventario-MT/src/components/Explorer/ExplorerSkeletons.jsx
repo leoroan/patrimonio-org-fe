@@ -1,5 +1,21 @@
 // Skeletons institucionales e indicadores inline para vistas y modales de Modo Fácil.
+// Aplican umbral de aparición (delay) para evitar el parpadeo en respuestas rápidas (< 180 ms).
+import { useEffect, useState } from "react";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
+
+const DEFAULT_SKELETON_DELAY_MS = 180;
+
+function useDelayedVisibility(delayMs = DEFAULT_SKELETON_DELAY_MS) {
+  const [visible, setVisible] = useState(delayMs <= 0);
+
+  useEffect(() => {
+    if (delayMs <= 0) return undefined;
+    const timer = window.setTimeout(() => setVisible(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+
+  return visible;
+}
 
 export function InlineTextSkeleton({ widthClass = "w-24", className = "" }) {
   return (
@@ -10,7 +26,13 @@ export function InlineTextSkeleton({ widthClass = "w-24", className = "" }) {
   );
 }
 
-export function FetchingBadge({ label = "Actualizando..." }) {
+export function FetchingBadge({
+  label = "Actualizando...",
+  delayMs = DEFAULT_SKELETON_DELAY_MS,
+}) {
+  const visible = useDelayedVisibility(delayMs);
+  if (!visible) return null;
+
   return (
     <span
       role="status"
@@ -27,7 +49,10 @@ export function CardListSkeleton({
   count = 4,
   variant = "bien",
   label = "Cargando resultados...",
+  delayMs = DEFAULT_SKELETON_DELAY_MS,
 }) {
+  const visible = useDelayedVisibility(delayMs);
+  if (!visible) return null;
   if (variant === "timeline") {
     return (
       <div
@@ -114,7 +139,11 @@ export function CardListSkeleton({
 export function GridCardsSkeleton({
   count = 6,
   label = "Cargando elementos...",
+  delayMs = DEFAULT_SKELETON_DELAY_MS,
 }) {
+  const visible = useDelayedVisibility(delayMs);
+  if (!visible) return null;
+
   return (
     <div
       role="status"
@@ -140,7 +169,11 @@ export function GridCardsSkeleton({
 export function QuickModalBodySkeleton({
   showList = false,
   label = "Cargando ficha...",
+  delayMs = DEFAULT_SKELETON_DELAY_MS,
 }) {
+  const visible = useDelayedVisibility(delayMs);
+  if (!visible) return null;
+
   return (
     <div role="status" aria-label={label} className="space-y-4 animate-pulse">
       {/* Tarjeta de identificación (<dl>) */}

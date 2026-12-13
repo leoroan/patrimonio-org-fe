@@ -39,7 +39,7 @@ export function Component() {
   const { can } = useAuth();
   const remitos = useRemito({
     autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
+    initialParams: { page: 1, limit: 10, order: "createdAt", direction: "DESC" },
   });
   const empleados = useEmpleado({
     autoFetch: true,
