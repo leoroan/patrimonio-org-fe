@@ -13,6 +13,11 @@ import {
   formatBienOption,
   getEntityId,
 } from "@/lib/formatters";
+import { normalizeCollection } from "@/features/ui-mode";
+import {
+  isVigenteRecord,
+  selectReferenteDireccion,
+} from "@/components/Explorer/explorerUtils";
 import ErrorMessage from "@/components/ErrorMessage";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -230,6 +235,32 @@ function ModalEntregaPatrimonialBody({
   const effectiveDireccionId =
     tipoDestinatario === "DIRECCION" ? destinatarioId : "";
 
+  const selectedOficina = useMemo(() => {
+    if (tipoDestinatario !== "OFICINA" || !destinatarioId) return null;
+    if (
+      oficinaPreseleccionada &&
+      String(getEntityId(oficinaPreseleccionada)) === String(destinatarioId)
+    ) {
+      return oficinaPreseleccionada;
+    }
+    return (
+      oficinas.data.find(
+        (ofi) => String(getEntityId(ofi)) === String(destinatarioId),
+      ) ||
+      oficinaPreseleccionada ||
+      null
+    );
+  }, [tipoDestinatario, destinatarioId, oficinaPreseleccionada, oficinas.data]);
+
+  const selectedOficinaDireccionId = useMemo(() => {
+    if (!selectedOficina) return "";
+    const raw =
+      selectedOficina.direccionId ??
+      selectedOficina.direccion_id ??
+      getEntityId(selectedOficina.direccion);
+    return raw !== "" && raw != null ? String(raw) : "";
+  }, [selectedOficina]);
+
   const responsablesOficinaQuery = useQuery({
     queryKey: queryKeys.custom(
       "responsabilidadoficina",
@@ -242,40 +273,58 @@ function ModalEntregaPatrimonialBody({
     staleTime: 1000 * 30,
   });
 
-  const adscriptosDireccionQuery = useQuery({
-    queryKey: queryKeys.custom(
-      "adscripcionempleado",
-      "vigentes-direccion",
-      String(effectiveDireccionId),
-    ),
-    queryFn: async ({ signal }) => {
-      const raw = await adscripcionEmpleadoService.getVigentes(
-        { direccionId: effectiveDireccionId },
-        { signal },
-      );
-      const payload = raw?.payload ?? raw;
-      const items = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload?.data)
-          ? payload.data
-          : Array.isArray(payload?.rows)
-            ? payload.rows
-            : [];
-      return items.filter((a) => !a?.fechaHasta && a?.vigente !== false);
-    },
-    enabled: Boolean(effectiveDireccionId),
-    staleTime: 1000 * 30,
-  });
-
   const responsablesVigentes = useMemo(
     () => responsablesOficinaQuery.data ?? [],
     [responsablesOficinaQuery.data],
   );
 
-  const adscriptosDireccionVigentes = useMemo(
-    () => adscriptosDireccionQuery.data ?? [],
-    [adscriptosDireccionQuery.data],
-  );
+  const effectiveDireccionIdForAdscriptos = useMemo(() => {
+    if (tipoDestinatario === "DIRECCION") {
+      return effectiveDireccionId;
+    }
+    if (
+      tipoDestinatario === "OFICINA" &&
+      selectedOficinaDireccionId &&
+      !responsablesOficinaQuery.isLoading &&
+      responsablesVigentes.length === 0
+    ) {
+      return selectedOficinaDireccionId;
+    }
+    return "";
+  }, [
+    tipoDestinatario,
+    effectiveDireccionId,
+    selectedOficinaDireccionId,
+    responsablesOficinaQuery.isLoading,
+    responsablesVigentes.length,
+  ]);
+
+  const adscriptosDireccionQuery = useQuery({
+    queryKey: queryKeys.custom("adscripcionempleado", "vigentes", {
+      direccionId: String(effectiveDireccionIdForAdscriptos),
+    }),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getVigentes(
+        { direccionId: String(effectiveDireccionIdForAdscriptos) },
+        { signal },
+      ),
+    enabled: Boolean(effectiveDireccionIdForAdscriptos),
+    staleTime: 1000 * 30,
+  });
+
+  const adscriptosDireccionVigentes = useMemo(() => {
+    if (!effectiveDireccionIdForAdscriptos) return [];
+    const { items } = normalizeCollection(adscriptosDireccionQuery.data);
+    return items.filter((a) => isVigenteRecord(a));
+  }, [effectiveDireccionIdForAdscriptos, adscriptosDireccionQuery.data]);
+
+  const referenteDireccion = useMemo(() => {
+    if (!effectiveDireccionIdForAdscriptos) return null;
+    return selectReferenteDireccion(
+      adscriptosDireccionVigentes,
+      effectiveDireccionIdForAdscriptos,
+    );
+  }, [effectiveDireccionIdForAdscriptos, adscriptosDireccionVigentes]);
 
   const defaultOficinaReceptorId = useMemo(() => {
     if (tipoDestinatario !== "OFICINA" || responsablesVigentes.length === 0) {
@@ -287,21 +336,13 @@ function ModalEntregaPatrimonialBody({
   }, [tipoDestinatario, responsablesVigentes]);
 
   const defaultDireccionReceptorId = useMemo(() => {
-    if (
-      tipoDestinatario !== "DIRECCION" ||
-      adscriptosDireccionVigentes.length === 0
-    ) {
-      return "";
-    }
-    const autoridad =
-      adscriptosDireccionVigentes.find((a) =>
-        /director|jefe|responsable|titular/i.test(
-          `${a?.funcion ?? ""} ${a?.empleado?.cargo ?? ""}`,
-        ),
-      ) || adscriptosDireccionVigentes[0];
-    const empId = autoridad?.empleadoId ?? getEntityId(autoridad?.empleado);
-    return empId ? String(empId) : "";
-  }, [tipoDestinatario, adscriptosDireccionVigentes]);
+    if (!referenteDireccion) return "";
+    const empId =
+      referenteDireccion.empleadoId ??
+      referenteDireccion.empleado_id ??
+      getEntityId(referenteDireccion.empleado);
+    return empId !== "" && empId != null ? String(empId) : "";
+  }, [referenteDireccion]);
 
   const effectiveReceptorId =
     tipoDestinatario === "EMPLEADO"
@@ -458,9 +499,43 @@ function ModalEntregaPatrimonialBody({
           r.cargoResponsabilidad || emp?.cargo || "Responsable de oficina",
       });
     }
+    if (
+      responsablesVigentes.length === 0 &&
+      tipoDestinatario === "OFICINA" &&
+      referenteDireccion
+    ) {
+      const eId = String(
+        referenteDireccion.empleadoId ??
+          referenteDireccion.empleado_id ??
+          getEntityId(referenteDireccion.empleado) ??
+          "",
+      );
+      if (eId && !seen.has(eId)) {
+        seen.add(eId);
+        const emp = referenteDireccion.empleado || empleadoMap.get(eId);
+        const nombre = emp
+          ? [emp.apellido, emp.nombre].filter(Boolean).join(", ")
+          : `Empleado #${eId}`;
+        priority.push({
+          value: eId,
+          label: `${nombre} (Responsable de Dirección)`,
+          sublabel:
+            referenteDireccion.cargo ||
+            referenteDireccion.funcion ||
+            emp?.cargo ||
+            "Responsable de Dirección",
+        });
+      }
+    }
     const others = empleadosOptions.filter((opt) => !seen.has(opt.value));
     return [...priority, ...others];
-  }, [responsablesVigentes, empleadoMap, empleadosOptions]);
+  }, [
+    responsablesVigentes,
+    tipoDestinatario,
+    referenteDireccion,
+    empleadoMap,
+    empleadosOptions,
+  ]);
 
   function toggleBienSeleccionado(bienIdStr, bienObj = null) {
     if (
@@ -869,17 +944,27 @@ function ModalEntregaPatrimonialBody({
                 <p className="text-on-surface-variant">
                   Verificando responsable vigente de la oficina...
                 </p>
-              ) : responsablesVigentes.length === 0 ? (
+              ) : responsablesVigentes.length > 0 ? (
+                <p className="text-on-surface-variant">
+                  Se detectó responsable (Director/a) vigente para la oficina.
+                  Puede confirmar o cambiar quién firma el acta de recepción:
+                </p>
+              ) : effectiveDireccionIdForAdscriptos &&
+                adscriptosDireccionQuery.isLoading ? (
+                <p className="text-on-surface-variant">
+                  Verificando responsable vigente de la Dirección...
+                </p>
+              ) : defaultDireccionReceptorId ? (
+                <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  Responsable de la Dirección detectado como firmante (podés
+                  cambiarlo si firma otra persona).
+                </div>
+              ) : (
                 <div className="rounded border border-warning/40 bg-warning-container px-3 py-2 text-on-warning-container">
                   <strong>Oficina sin responsable vigente designado:</strong>{" "}
                   puede indicar manualmente qué empleado firmará la recepción o
                   dejar el campo vacío para completar los datos en papel.
                 </div>
-              ) : (
-                <p className="text-on-surface-variant">
-                  Se detectó responsable (Director/a) vigente para la oficina.
-                  Puede confirmar o cambiar quién firma el acta de recepción:
-                </p>
               )}
 
               <div className="space-y-1">

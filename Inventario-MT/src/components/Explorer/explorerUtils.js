@@ -47,6 +47,52 @@ export function isVigenteRecord(record) {
   return !hasta;
 }
 
+const AUTORIDAD_DIRECCION_REGEX = /director|responsable|jefe|titular/i;
+
+export function selectReferenteDireccion(adscripciones, direccionId = null) {
+  if (!Array.isArray(adscripciones) || adscripciones.length === 0) return null;
+
+  const targetDirId =
+    direccionId !== "" && direccionId != null ? String(direccionId) : "";
+
+  const vigentes = adscripciones.filter((item) => {
+    if (!isVigenteRecord(item)) return false;
+    if (!targetDirId) return true;
+    const itemDirId =
+      item.direccionId ?? item.direccion_id ?? getEntityId(item.direccion);
+    if (itemDirId === "" || itemDirId == null) return true;
+    return String(itemDirId) === targetDirId;
+  });
+
+  if (vigentes.length === 0) return null;
+
+  const isAutoridad = (item) =>
+    AUTORIDAD_DIRECCION_REGEX.test(
+      [
+        item?.cargo,
+        item?.funcion,
+        item?.empleado?.cargo,
+        item?.empleado?.puesto,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+
+  const isDirectToDireccion = (item) => {
+    const ofiId =
+      item?.oficinaId ?? item?.oficina_id ?? getEntityId(item?.oficina);
+    return ofiId === "" || ofiId == null;
+  };
+
+  return (
+    vigentes.find((item) => isAutoridad(item) && isDirectToDireccion(item)) ??
+    vigentes.find((item) => isAutoridad(item)) ??
+    vigentes.find((item) => isDirectToDireccion(item)) ??
+    vigentes[0] ??
+    null
+  );
+}
+
 export function isReparacionAbierta(record) {
   if (!record || typeof record !== "object") return false;
   const estado = String(record.estado ?? "").toUpperCase();

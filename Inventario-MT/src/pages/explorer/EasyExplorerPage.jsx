@@ -19,6 +19,8 @@ import {
   adscripcionEmpleadoService,
   asignacionService,
   bienService,
+  depositoService,
+  direccionService,
   edificioService,
   empleadoService,
   oficinaService,
@@ -38,7 +40,9 @@ import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
+import EasyInfraestructuraModal from "@/components/Explorer/EasyInfraestructuraModal";
 import EmpleadoQuickModal from "@/components/Explorer/EmpleadoQuickModal";
+import { confirmDelete, showError, showSuccess } from "@/utils/alerts";
 import {
   CardListSkeleton,
   FetchingBadge,
@@ -48,6 +52,7 @@ import {
 import {
   formatEmpleadoDisplay,
   isVigenteRecord,
+  selectReferenteDireccion,
   unwrapEntity,
 } from "@/components/Explorer/explorerUtils";
 
@@ -342,10 +347,26 @@ export function Component() {
   const [quickBienTarget, setQuickBienTarget] = useState(null);
   const [quickEmpleadoTarget, setQuickEmpleadoTarget] = useState(null);
   const [resolvingReturnBienId, setResolvingReturnBienId] = useState("");
+  const [infraModalState, setInfraModalState] = useState(null);
+  const [deletingKey, setDeletingKey] = useState("");
 
   const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
+  const canCrearEdificio = can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO));
+  const canEditarEdificio = can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO));
+  const canBorrarEdificio = can(permiso(ACCIONES.BORRAR, RECURSOS.EDIFICIO));
   const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
+  const canCrearUbicacion = can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION));
+  const canEditarUbicacion = can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION));
+  const canBorrarUbicacion = can(permiso(ACCIONES.BORRAR, RECURSOS.UBICACION));
   const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
+  const canCrearOficina = can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA));
+  const canEditarOficina = can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA));
+  const canBorrarOficina = can(permiso(ACCIONES.BORRAR, RECURSOS.OFICINA));
+  const canVerDeposito = can(permiso(ACCIONES.VER, RECURSOS.DEPOSITO));
+  const canCrearDeposito = can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO));
+  const canEditarDeposito = can(permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO));
+  const canBorrarDeposito = can(permiso(ACCIONES.BORRAR, RECURSOS.DEPOSITO));
+  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
   const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
   const canVerAdscripcion = can(
     permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
@@ -441,6 +462,10 @@ export function Component() {
     () => ({ edificioId: effectiveEdificioId, activo: true, noPagination: true }),
     [effectiveEdificioId],
   );
+  const depositosParams = useMemo(
+    () => ({ edificioId: effectiveEdificioId, activo: true, noPagination: true }),
+    [effectiveEdificioId],
+  );
 
   const ubicacionesEdificioQuery = useQuery({
     queryKey: queryKeys.list("ubicacion", ubicacionesParams),
@@ -456,6 +481,31 @@ export function Component() {
     enabled: Boolean(effectiveEdificioId && canVerOficina),
   });
 
+  const depositosEdificioQuery = useQuery({
+    queryKey: queryKeys.list("deposito", depositosParams),
+    queryFn: ({ signal }) =>
+      depositoService.getAll(depositosParams, { signal }),
+    enabled: Boolean(effectiveEdificioId && canVerDeposito),
+  });
+
+  const direccionesQuery = useQuery({
+    queryKey: queryKeys.list("direccion", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      direccionService.getAll({ noPagination: true }, { signal }),
+    enabled: Boolean(effectiveEdificioId && canVerDireccion),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const direccionMap = useMemo(() => {
+    const map = new Map();
+    const { items } = normalizeCollection(direccionesQuery.data);
+    for (const d of items) {
+      const id = getEntityId(d);
+      if (id !== "" && id != null) map.set(String(id), d);
+    }
+    return map;
+  }, [direccionesQuery.data]);
+
   const estructuraFallbackQuery = useQuery({
     queryKey: queryKeys.custom(
       "edificio",
@@ -468,7 +518,8 @@ export function Component() {
       effectiveEdificioId &&
         canVerEdificio &&
         !canVerUbicacion &&
-        !canVerOficina,
+        !canVerOficina &&
+        !canVerDeposito,
     ),
   });
 
@@ -520,7 +571,35 @@ export function Component() {
       return true;
     });
 
-    const ubicacionesCubiertasPorOficina = new Set();
+    const rawDepositos = canVerDeposito
+      ? normalizeCollection(depositosEdificioQuery.data).items
+      : Array.isArray(estructuraEntity?.depositos)
+        ? estructuraEntity.depositos
+        : [];
+
+    const depositosFiltrados = rawDepositos.filter((dep) => {
+      const depEdificioId =
+        dep.edificioId ??
+        dep.edificio_id ??
+        getEntityId(dep.edificio) ??
+        dep.ubicacion?.edificioId ??
+        getEntityId(dep.ubicacion?.edificio);
+      if (depEdificioId != null && depEdificioId !== "") {
+        return String(depEdificioId) === String(effectiveEdificioId);
+      }
+      const depUbicacionId =
+        dep.ubicacionId ?? dep.ubicacion_id ?? getEntityId(dep.ubicacion);
+      if (
+        ubicacionMap.size > 0 &&
+        depUbicacionId != null &&
+        depUbicacionId !== ""
+      ) {
+        return ubicacionMap.has(String(depUbicacionId));
+      }
+      return true;
+    });
+
+    const ubicacionesCubiertasPorEntidad = new Set();
     const espacios = [];
 
     for (const ofi of oficinasFiltradas) {
@@ -528,9 +607,19 @@ export function Component() {
       const ubId = String(
         ofi.ubicacionId ?? ofi.ubicacion_id ?? getEntityId(ofi.ubicacion) ?? "",
       );
-      if (ubId) ubicacionesCubiertasPorOficina.add(ubId);
+      if (ubId) ubicacionesCubiertasPorEntidad.add(ubId);
       const ubObj = ofi.ubicacion || (ubId ? ubicacionMap.get(ubId) : null);
       const pisoValue = ofi.piso ?? ubObj?.piso ?? "";
+      const dirId = String(
+        ofi.direccionId ?? ofi.direccion_id ?? getEntityId(ofi.direccion) ?? "",
+      );
+      const dirObj = ofi.direccion?.nombre
+        ? ofi.direccion
+        : dirId
+          ? direccionMap.get(dirId) || null
+          : null;
+      const ofiEnriched =
+        dirObj && !ofi.direccion?.nombre ? { ...ofi, direccion: dirObj } : ofi;
 
       espacios.push({
         key: `ofi-${ofiId}`,
@@ -538,25 +627,58 @@ export function Component() {
         kindLabel: "Oficina",
         icon: "bi-door-open",
         oficinaId: ofiId,
+        depositoId: "",
         ubicacionId: ubId,
         nombre: ofi.nombre || ubObj?.nombre || `Oficina #${ofiId}`,
         piso: pisoValue ? `Piso ${pisoValue}` : "",
         sublabel: [
           pisoValue ? `Piso ${pisoValue}` : "",
           ofi.codigo ? `Cód. ${ofi.codigo}` : "",
-          ofi.direccion?.nombre || "",
+          dirObj?.nombre || "",
           ubObj?.nombre && ubObj.nombre !== ofi.nombre ? ubObj.nombre : "",
         ]
           .filter(Boolean)
           .join(" · "),
-        oficina: ofi,
+        oficina: ofiEnriched,
+        deposito: null,
+        ubicacion: ubObj,
+      });
+    }
+
+    for (const dep of depositosFiltrados) {
+      const depId = String(getEntityId(dep));
+      const ubId = String(
+        dep.ubicacionId ?? dep.ubicacion_id ?? getEntityId(dep.ubicacion) ?? "",
+      );
+      if (ubId) ubicacionesCubiertasPorEntidad.add(ubId);
+      const ubObj = dep.ubicacion || (ubId ? ubicacionMap.get(ubId) : null);
+
+      espacios.push({
+        key: `dep-${depId}`,
+        kind: "DEPOSITO",
+        kindLabel: "Depósito",
+        icon: "bi-archive",
+        oficinaId: "",
+        depositoId: depId,
+        ubicacionId: ubId,
+        nombre: dep.nombre || ubObj?.nombre || `Depósito #${depId}`,
+        piso: ubObj?.piso ? `Piso ${ubObj.piso}` : "",
+        sublabel: [
+          dep.codigo ? `Cód. ${dep.codigo}` : "",
+          ubObj?.piso ? `Piso ${ubObj.piso}` : "",
+          dep.descripcion || "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        oficina: null,
+        deposito: dep,
         ubicacion: ubObj,
       });
     }
 
     for (const ub of ubicacionesFiltradas) {
       const ubId = String(getEntityId(ub));
-      if (!ubId || ubicacionesCubiertasPorOficina.has(ubId)) continue;
+      if (!ubId || ubicacionesCubiertasPorEntidad.has(ubId)) continue;
       const tipo = String(ub.tipo || "EDIFICIO").toUpperCase();
       const isDeposito = tipo === "DEPOSITO";
       const isEspacioComun = tipo === "EDIFICIO";
@@ -571,6 +693,7 @@ export function Component() {
             : "Espacio",
         icon: isDeposito ? "bi-archive" : "bi-geo-alt",
         oficinaId: "",
+        depositoId: "",
         ubicacionId: ubId,
         nombre: ub.nombre || `Espacio #${ubId}`,
         piso: ub.piso ? `Piso ${ub.piso}` : "",
@@ -582,6 +705,7 @@ export function Component() {
           .filter(Boolean)
           .join(" · "),
         oficina: null,
+        deposito: null,
         ubicacion: ub,
       });
     }
@@ -598,10 +722,13 @@ export function Component() {
   }, [
     canVerUbicacion,
     canVerOficina,
+    canVerDeposito,
     ubicacionesEdificioQuery.data,
     oficinasEdificioQuery.data,
+    depositosEdificioQuery.data,
     estructuraFallbackQuery.data,
     effectiveEdificioId,
+    direccionMap,
   ]);
 
   const espaciosFiltrados = useMemo(() => {
@@ -735,6 +862,87 @@ export function Component() {
     }
     return responsableVigente;
   }, [responsableVigente, responsableEmpleadoQuery.data]);
+
+  // Fallback institucional: si la oficina no tiene responsable propio vigente, hereda el referente vigente de su Dirección.
+  const oficinaDireccionId = useMemo(() => {
+    const raw =
+      selectedOficina?.direccionId ??
+      selectedOficina?.direccion_id ??
+      getEntityId(selectedOficina?.direccion);
+    return raw !== "" && raw != null ? String(raw) : "";
+  }, [selectedOficina]);
+
+  const shouldFetchDireccionReferente = Boolean(
+    isOficinaSelected &&
+      oficinaDireccionId &&
+      canVerResponsabilidad &&
+      canVerAdscripcion &&
+      !responsabilidadesQuery.isLoading &&
+      !responsabilidadesQuery.error &&
+      responsablesVigentes.length === 0,
+  );
+
+  const adscriptosDireccionQuery = useQuery({
+    queryKey: queryKeys.custom("adscripcionempleado", "vigentes", {
+      direccionId: oficinaDireccionId,
+    }),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getVigentes(
+        { direccionId: oficinaDireccionId },
+        { signal },
+      ),
+    enabled: shouldFetchDireccionReferente,
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const referenteDireccion = useMemo(() => {
+    if (!shouldFetchDireccionReferente) return null;
+    const { items } = normalizeCollection(adscriptosDireccionQuery.data);
+    return selectReferenteDireccion(items, oficinaDireccionId);
+  }, [
+    shouldFetchDireccionReferente,
+    adscriptosDireccionQuery.data,
+    oficinaDireccionId,
+  ]);
+
+  const refDirEmpId = referenteDireccion
+    ? (referenteDireccion.empleadoId ??
+        referenteDireccion.empleado_id ??
+        getEntityId(referenteDireccion.empleado))
+    : null;
+  const refDirEmpIdStr =
+    refDirEmpId !== "" && refDirEmpId != null ? String(refDirEmpId) : "";
+  const needsRefDirEmpHydration = Boolean(
+    refDirEmpIdStr &&
+      canVerEmpleado &&
+      !(
+        referenteDireccion?.empleado?.nombre ||
+        referenteDireccion?.empleado?.apellido
+      ),
+  );
+
+  const referenteDireccionEmpleadoQuery = useQuery({
+    queryKey: queryKeys.detail("empleado", refDirEmpIdStr),
+    queryFn: ({ signal }) =>
+      empleadoService.getById(refDirEmpIdStr, { signal }),
+    enabled: needsRefDirEmpHydration,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const referenteDireccionHidratado = useMemo(() => {
+    if (!referenteDireccion) return null;
+    const hydratedEmp = unwrapEntity(referenteDireccionEmpleadoQuery.data);
+    if (
+      hydratedEmp &&
+      !(
+        referenteDireccion.empleado?.nombre ||
+        referenteDireccion.empleado?.apellido
+      )
+    ) {
+      return { ...referenteDireccion, empleado: hydratedEmp };
+    }
+    return referenteDireccion;
+  }, [referenteDireccion, referenteDireccionEmpleadoQuery.data]);
 
   // Paso 3B (Oficina): Asignaciones vigentes con custodia institucional de la oficina.
   const asignacionesOficinaParams = useMemo(
@@ -943,7 +1151,93 @@ export function Component() {
   const loadingInterior =
     ubicacionesEdificioQuery.isLoading ||
     oficinasEdificioQuery.isLoading ||
+    depositosEdificioQuery.isLoading ||
     estructuraFallbackQuery.isLoading;
+
+  async function handleDeleteEdificio(ed, event) {
+    event.stopPropagation();
+    const edId = String(getEntityId(ed) ?? "");
+    if (!edId || deletingKey) return;
+
+    const ok = await confirmDelete(`el edificio "${ed.nombre || `#${edId}`}"`);
+    if (!ok) return;
+
+    setDeletingKey(`ed-${edId}`);
+    try {
+      await edificioService.remove(edId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("edificio") }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("oficina") }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("deposito") }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("ubicacion") }),
+      ]);
+      if (String(effectiveEdificioId) === edId) {
+        setSearchParams({});
+      }
+      showSuccess("Edificio eliminado");
+    } catch (err) {
+      showError("No se pudo eliminar el edificio", extractErrorMessage(err));
+    } finally {
+      setDeletingKey("");
+    }
+  }
+
+  async function handleDeleteEspacio(esp, event) {
+    event.stopPropagation();
+    if (deletingKey) return;
+
+    const isOficina = esp.kind === "OFICINA" && Boolean(esp.oficinaId);
+    const isDeposito = esp.kind === "DEPOSITO" && Boolean(esp.depositoId);
+    const isEspacioComun = esp.kind === "UBICACION" && Boolean(esp.ubicacionId);
+    if (!isOficina && !isDeposito && !isEspacioComun) return;
+
+    const entityLabel = isOficina
+      ? `la oficina "${esp.nombre}"`
+      : isDeposito
+        ? `el depósito "${esp.nombre}"`
+        : `el espacio común "${esp.nombre}"`;
+
+    const ok = await confirmDelete(entityLabel);
+    if (!ok) return;
+
+    setDeletingKey(esp.key);
+    try {
+      if (isOficina) {
+        await oficinaService.remove(esp.oficinaId);
+      } else if (isDeposito) {
+        await depositoService.remove(esp.depositoId);
+      } else {
+        await ubicacionService.remove(esp.ubicacionId);
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("oficina") }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("deposito") }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("ubicacion") }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("edificio") }),
+      ]);
+
+      const wasSelected =
+        (esp.oficinaId && String(esp.oficinaId) === String(effectiveOficinaId)) ||
+        (esp.ubicacionId &&
+          String(esp.ubicacionId) === String(effectiveUbicacionId));
+      if (wasSelected && effectiveEdificioId) {
+        setSearchParams({ edificioId: String(effectiveEdificioId) });
+      }
+
+      showSuccess(
+        isOficina
+          ? "Oficina eliminada"
+          : isDeposito
+            ? "Depósito eliminado"
+            : "Espacio común eliminado",
+      );
+    } catch (err) {
+      showError("No se pudo eliminar el espacio", extractErrorMessage(err));
+    } finally {
+      setDeletingKey("");
+    }
+  }
 
   const tituloEspacioSeleccionado =
     selectedOficina?.nombre ||
@@ -997,6 +1291,24 @@ export function Component() {
       <SectionCard
         title="1. Elegí un edificio (sede)"
         subtitle="Sedes institucionales activas."
+        actions={
+          canCrearEdificio ? (
+            <button
+              type="button"
+              onClick={() =>
+                setInfraModalState({
+                  entityType: "EDIFICIO",
+                  mode: "create",
+                  initialData: null,
+                })
+              }
+              className="inline-flex h-8 items-center gap-1 rounded bg-primary px-3 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
+            >
+              <i className="bi bi-plus-lg" aria-hidden="true" />
+              <span>Nuevo edificio</span>
+            </button>
+          ) : null
+        }
       >
         {!canVerEdificio && !effectiveEdificioId ? (
           <p className="text-xs text-on-surface-variant">
@@ -1049,34 +1361,83 @@ export function Component() {
                     .filter(Boolean)
                     .join(" · ");
 
+                  const isDeletingEd = deletingKey === `ed-${edId}`;
+
                   return (
                     <li key={edId}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectEdificio(edId)}
-                        className={`flex h-full w-full items-start justify-between gap-2.5 rounded border p-3 text-left transition-colors focus-ring ${
+                      <div
+                        className={`flex h-full items-stretch rounded border transition-colors ${
                           isSelected
                             ? "border-primary bg-primary-container text-primary"
                             : "border-outline-variant bg-surface-container-low text-on-surface hover:border-outline hover:bg-surface-container"
                         }`}
                       >
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <p className="text-xs font-semibold wrap-break-words">
-                            {ed.nombre || `Edificio #${edId}`}
-                          </p>
-                          {direccionText && (
-                            <p className="text-[11px] text-on-surface-variant wrap-break-words">
-                              {direccionText}
+                        <button
+                          type="button"
+                          onClick={() => handleSelectEdificio(edId)}
+                          className="flex min-w-0 flex-1 items-start justify-between gap-2.5 rounded-l p-3 text-left focus-ring"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-xs font-semibold wrap-break-words">
+                              {ed.nombre || `Edificio #${edId}`}
                             </p>
-                          )}
-                        </div>
-                        <span
-                          aria-hidden="true"
-                          className={`bi ${
-                            isSelected ? "bi-check-circle-fill" : "bi-chevron-right"
-                          } mt-0.5 shrink-0 text-xs`}
-                        />
-                      </button>
+                            {direccionText && (
+                              <p className="text-[11px] text-on-surface-variant wrap-break-words">
+                                {direccionText}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            aria-hidden="true"
+                            className={`bi ${
+                              isSelected
+                                ? "bi-check-circle-fill"
+                                : "bi-chevron-right"
+                            } mt-0.5 shrink-0 text-xs`}
+                          />
+                        </button>
+
+                        {(canEditarEdificio || canBorrarEdificio) && (
+                          <div className="flex shrink-0 flex-col justify-center gap-1 border-l border-outline-variant/60 px-1.5 py-2">
+                            {canEditarEdificio && (
+                              <button
+                                type="button"
+                                disabled={Boolean(deletingKey)}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setInfraModalState({
+                                    entityType: "EDIFICIO",
+                                    mode: "edit",
+                                    initialData: ed,
+                                  });
+                                }}
+                                aria-label={`Editar edificio ${ed.nombre || `#${edId}`}`}
+                                title="Editar edificio"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-xs text-on-surface-variant hover:border-outline hover:bg-surface hover:text-on-surface focus-ring disabled:opacity-50"
+                              >
+                                <i className="bi bi-pencil" aria-hidden="true" />
+                              </button>
+                            )}
+                            {canBorrarEdificio && (
+                              <button
+                                type="button"
+                                disabled={Boolean(deletingKey)}
+                                onClick={(event) =>
+                                  handleDeleteEdificio(ed, event)
+                                }
+                                aria-label={`Eliminar edificio ${ed.nombre || `#${edId}`}`}
+                                title="Eliminar edificio"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-xs text-on-surface-variant hover:border-error/40 hover:bg-error-container hover:text-error focus-ring disabled:opacity-50"
+                              >
+                                <i
+                                  className={`bi ${isDeletingEd ? "bi-hourglass-split" : "bi-trash"}`}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -1097,6 +1458,61 @@ export function Component() {
           effectiveEdificioId
             ? "Hacé clic en una oficina o depósito para inspeccionar su responsable, personal y bienes."
             : "Primero seleccioná un edificio en el paso anterior."
+        }
+        actions={
+          effectiveEdificioId &&
+          (canCrearOficina || canCrearDeposito || canCrearUbicacion) ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canCrearOficina && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInfraModalState({
+                      entityType: "OFICINA",
+                      mode: "create",
+                      initialData: null,
+                    })
+                  }
+                  className="inline-flex h-8 items-center gap-1 rounded bg-primary px-2.5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
+                >
+                  <i className="bi bi-plus-lg" aria-hidden="true" />
+                  <span>Nueva oficina</span>
+                </button>
+              )}
+              {canCrearDeposito && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInfraModalState({
+                      entityType: "DEPOSITO",
+                      mode: "create",
+                      initialData: null,
+                    })
+                  }
+                  className="inline-flex h-8 items-center gap-1 rounded border border-primary bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-primary-container focus-ring"
+                >
+                  <i className="bi bi-plus-lg" aria-hidden="true" />
+                  <span>Nuevo depósito</span>
+                </button>
+              )}
+              {canCrearUbicacion && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInfraModalState({
+                      entityType: "ESPACIO_COMUN",
+                      mode: "create",
+                      initialData: null,
+                    })
+                  }
+                  className="inline-flex h-8 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
+                >
+                  <i className="bi bi-plus-lg" aria-hidden="true" />
+                  <span>Espacio común</span>
+                </button>
+              )}
+            </div>
+          ) : null
         }
       >
         {!effectiveEdificioId ? (
@@ -1153,11 +1569,13 @@ export function Component() {
 
             {(ubicacionesEdificioQuery.error ||
               oficinasEdificioQuery.error ||
+              depositosEdificioQuery.error ||
               estructuraFallbackQuery.error) && (
               <ErrorMessage
                 message={extractErrorMessage(
                   ubicacionesEdificioQuery.error ||
                     oficinasEdificioQuery.error ||
+                    depositosEdificioQuery.error ||
                     estructuraFallbackQuery.error,
                 )}
               />
@@ -1183,37 +1601,114 @@ export function Component() {
                         String(esp.ubicacionId) ===
                           String(effectiveUbicacionId));
 
+                    const canEditSpace =
+                      (esp.kind === "OFICINA" &&
+                        canEditarOficina &&
+                        Boolean(esp.oficina)) ||
+                      (esp.kind === "DEPOSITO" &&
+                        canEditarDeposito &&
+                        Boolean(esp.deposito)) ||
+                      (esp.kind === "UBICACION" &&
+                        canEditarUbicacion &&
+                        Boolean(esp.ubicacion));
+                    const canDeleteSpace =
+                      (esp.kind === "OFICINA" &&
+                        canBorrarOficina &&
+                        Boolean(esp.oficinaId)) ||
+                      (esp.kind === "DEPOSITO" &&
+                        canBorrarDeposito &&
+                        Boolean(esp.depositoId)) ||
+                      (esp.kind === "UBICACION" &&
+                        canBorrarUbicacion &&
+                        Boolean(esp.ubicacionId));
+                    const isDeletingSpace = deletingKey === esp.key;
+
                     return (
-                      <button
+                      <div
                         key={esp.key}
-                        type="button"
-                        onClick={() => handleSelectEspacio(esp)}
-                        className={`flex h-full items-start gap-2.5 rounded border p-3 text-left transition-colors focus-ring ${
+                        className={`flex h-full items-stretch rounded border transition-colors ${
                           isActive
                             ? "border-primary bg-primary-container text-primary"
                             : "border-outline-variant bg-surface-container-low text-on-surface hover:border-outline hover:bg-surface-container"
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`bi ${esp.icon} mt-0.5 shrink-0 text-sm text-primary`}
-                        />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-start justify-between gap-1.5">
-                            <p className="text-xs font-semibold wrap-break-words">
-                              {esp.nombre}
-                            </p>
-                            <span className="shrink-0 rounded border border-outline bg-surface px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant">
-                              {esp.kindLabel}
-                            </span>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectEspacio(esp)}
+                          className="flex min-w-0 flex-1 items-start gap-2.5 rounded-l p-3 text-left focus-ring"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`bi ${esp.icon} mt-0.5 shrink-0 text-sm text-primary`}
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-start justify-between gap-1.5">
+                              <p className="text-xs font-semibold wrap-break-words">
+                                {esp.nombre}
+                              </p>
+                              <span className="shrink-0 rounded border border-outline bg-surface px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant">
+                                {esp.kindLabel}
+                              </span>
+                            </div>
+                            {esp.sublabel && (
+                              <p className="text-[11px] text-on-surface-variant wrap-break-words">
+                                {esp.sublabel}
+                              </p>
+                            )}
                           </div>
-                          {esp.sublabel && (
-                            <p className="text-[11px] text-on-surface-variant wrap-break-words">
-                              {esp.sublabel}
-                            </p>
-                          )}
-                        </div>
-                      </button>
+                        </button>
+
+                        {(canEditSpace || canDeleteSpace) && (
+                          <div className="flex shrink-0 flex-col justify-center gap-1 border-l border-outline-variant/60 px-1.5 py-2">
+                            {canEditSpace && (
+                              <button
+                                type="button"
+                                disabled={Boolean(deletingKey)}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setInfraModalState({
+                                    entityType:
+                                      esp.kind === "OFICINA"
+                                        ? "OFICINA"
+                                        : esp.kind === "DEPOSITO"
+                                          ? "DEPOSITO"
+                                          : "ESPACIO_COMUN",
+                                    mode: "edit",
+                                    initialData:
+                                      esp.kind === "OFICINA"
+                                        ? esp.oficina
+                                        : esp.kind === "DEPOSITO"
+                                          ? esp.deposito
+                                          : esp.ubicacion,
+                                  });
+                                }}
+                                aria-label={`Editar ${esp.kindLabel.toLowerCase()} ${esp.nombre}`}
+                                title={`Editar ${esp.kindLabel.toLowerCase()}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-xs text-on-surface-variant hover:border-outline hover:bg-surface hover:text-on-surface focus-ring disabled:opacity-50"
+                              >
+                                <i className="bi bi-pencil" aria-hidden="true" />
+                              </button>
+                            )}
+                            {canDeleteSpace && (
+                              <button
+                                type="button"
+                                disabled={Boolean(deletingKey)}
+                                onClick={(event) =>
+                                  handleDeleteEspacio(esp, event)
+                                }
+                                aria-label={`Eliminar ${esp.kindLabel.toLowerCase()} ${esp.nombre}`}
+                                title={`Eliminar ${esp.kindLabel.toLowerCase()}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-xs text-on-surface-variant hover:border-error/40 hover:bg-error-container hover:text-error focus-ring disabled:opacity-50"
+                              >
+                                <i
+                                  className={`bi ${isDeletingSpace ? "bi-hourglass-split" : "bi-trash"}`}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -1332,10 +1827,75 @@ export function Component() {
                     />
                   </div>
                 ) : responsablesVigentes.length === 0 ? (
-                  <p className="mt-2 text-xs text-on-surface-variant">
-                    No hay un responsable de oficina vigente designado en este
-                    momento.
-                  </p>
+                  shouldFetchDireccionReferente &&
+                  adscriptosDireccionQuery.isLoading ? (
+                    <div
+                      role="status"
+                      aria-label="Verificando referente vigente de la Dirección..."
+                      className="mt-2 space-y-1.5 animate-pulse"
+                    >
+                      <div className="h-4 w-44 rounded bg-surface-container-highest" />
+                      <div className="h-3 w-28 rounded bg-surface-container-high" />
+                    </div>
+                  ) : referenteDireccionHidratado ? (
+                    (() => {
+                      const refDisplay = formatEmpleadoDisplay(
+                        referenteDireccionHidratado.empleado,
+                        refDirEmpIdStr,
+                      );
+                      const isLoadingRefEmp =
+                        needsRefDirEmpHydration &&
+                        referenteDireccionEmpleadoQuery.isLoading;
+                      const refCargo =
+                        referenteDireccionHidratado.cargo ||
+                        referenteDireccionHidratado.funcion ||
+                        referenteDireccionHidratado.empleado?.cargo ||
+                        "Responsable de Dirección";
+                      const dirNombre =
+                        selectedOficina?.direccion?.nombre ||
+                        referenteDireccionHidratado.direccion?.nombre ||
+                        "";
+
+                      return (
+                        <div className="mt-2 rounded border border-outline-variant bg-surface p-2.5 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-on-surface">
+                              {isLoadingRefEmp ? (
+                                <InlineTextSkeleton
+                                  widthClass="w-40"
+                                  className="block h-4"
+                                />
+                              ) : (
+                                refDisplay.title
+                              )}
+                            </p>
+                            <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-primary">
+                              <i
+                                className="bi bi-diagram-3"
+                                aria-hidden="true"
+                              />
+                              <span>Responsable de Dirección</span>
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-on-surface-variant">
+                            {[refCargo, refDisplay.subtitle]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          <p className="mt-1 text-[11px] text-on-surface-variant">
+                            Sin responsable propio designado en la oficina;
+                            hereda la responsabilidad de su Dirección
+                            {dirNombre ? ` (${dirNombre})` : ""}.
+                          </p>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <p className="mt-2 text-xs text-on-surface-variant">
+                      No hay un responsable de oficina vigente designado en este
+                      momento.
+                    </p>
+                  )
                 ) : (
                   <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                     {responsablesVigentes.map((resp, idx) => {
@@ -1787,6 +2347,26 @@ export function Component() {
         oficina={effectiveOficina}
         responsableActual={responsableHidratado}
         bienesOficinaCount={asignacionesOficinaVigentes.length}
+      />
+
+      <EasyInfraestructuraModal
+        open={Boolean(infraModalState)}
+        entityType={infraModalState?.entityType ?? null}
+        mode={infraModalState?.mode ?? "create"}
+        initialData={infraModalState?.initialData ?? null}
+        edificio={
+          selectedEdificio ||
+          (effectiveEdificioId ? { id: effectiveEdificioId } : null)
+        }
+        onClose={() => setInfraModalState(null)}
+        onSaved={(saved, { entityType, mode }) => {
+          if (entityType === "EDIFICIO" && mode === "create") {
+            const newId = getEntityId(unwrapEntity(saved));
+            if (newId != null && newId !== "") {
+              handleSelectEdificio(newId);
+            }
+          }
+        }}
       />
     </div>
   );

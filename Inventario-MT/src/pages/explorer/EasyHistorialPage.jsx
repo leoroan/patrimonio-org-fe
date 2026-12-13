@@ -49,6 +49,7 @@ import {
   formatEmpleadoDisplay,
   formatUbicacionEstructura,
   isVigenteRecord,
+  selectReferenteDireccion,
 } from "@/components/Explorer/explorerUtils";
 import {
   extractEntityId,
@@ -1288,6 +1289,46 @@ function OficinaHistorialPanel({
     });
   }, [adsQuery.data, strId]);
 
+  const responsableVigente = useMemo(
+    () => responsabilidades.find((r) => isVigenteRecord(r)) ?? null,
+    [responsabilidades],
+  );
+
+  const oficinaDireccionId = useMemo(() => {
+    if (!oficina) return "";
+    return extractEntityId(oficina, "direccionId", "direccion_id", "direccion");
+  }, [oficina]);
+
+  const shouldFetchDireccionReferente = Boolean(
+    oficinaDireccionId &&
+      perms.canVerAdscripcion &&
+      !respQuery.isLoading &&
+      !responsableVigente,
+  );
+
+  const adscriptosDireccionQuery = useQuery({
+    queryKey: queryKeys.custom("adscripcionempleado", "vigentes", {
+      direccionId: oficinaDireccionId,
+    }),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getVigentes(
+        { direccionId: oficinaDireccionId },
+        { signal },
+      ),
+    enabled: shouldFetchDireccionReferente,
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const referenteDireccion = useMemo(() => {
+    if (!shouldFetchDireccionReferente) return null;
+    const { items } = normalizeCollection(adscriptosDireccionQuery.data);
+    return selectReferenteDireccion(items, oficinaDireccionId);
+  }, [
+    shouldFetchDireccionReferente,
+    adscriptosDireccionQuery.data,
+    oficinaDireccionId,
+  ]);
+
   const bienMap = useHydratedBienMap(
     asignaciones,
     perms.canVerBien,
@@ -1351,13 +1392,25 @@ function OficinaHistorialPanel({
   const missingEmpIds = useMemo(() => {
     if (!perms.canVerEmpleado) return [];
     const ids = new Set();
-    for (const item of [...responsabilidades, ...adscripciones, ...asignaciones]) {
+    const sources = [
+      ...responsabilidades,
+      ...adscripciones,
+      ...asignaciones,
+      ...(referenteDireccion ? [referenteDireccion] : []),
+    ];
+    for (const item of sources) {
       if (item?.empleado?.apellido || item?.empleado?.nombre) continue;
       const eId = extractEntityId(item, "empleadoId", "empleado_id", "empleado");
       if (eId) ids.add(eId);
     }
     return Array.from(ids).slice(0, 25);
-  }, [responsabilidades, adscripciones, asignaciones, perms.canVerEmpleado]);
+  }, [
+    responsabilidades,
+    adscripciones,
+    asignaciones,
+    referenteDireccion,
+    perms.canVerEmpleado,
+  ]);
 
   const empleadoMap = useHydratedEntityMap(
     missingEmpIds,
@@ -1427,10 +1480,6 @@ function OficinaHistorialPanel({
     () => asignaciones.filter((a) => isVigenteRecord(a)).length,
     [asignaciones],
   );
-  const responsableVigente = useMemo(
-    () => responsabilidades.find((r) => isVigenteRecord(r)) ?? null,
-    [responsabilidades],
-  );
 
   const auditoriasList = useMemo(
     () => normalizeCollection(audQuery.data).items,
@@ -1487,21 +1536,43 @@ function OficinaHistorialPanel({
     audQuery.isLoading;
   const firstError = ofiQuery.error || asigQuery.error || null;
 
-  const responsableDisplay = useMemo(() => {
-    if (!responsableVigente) return "";
-    const empId = extractEntityId(
-      responsableVigente,
-      "empleadoId",
-      "empleado_id",
-      "empleado",
-    );
-    return formatEmpleadoLabel(
-      responsableVigente.empleado,
-      empId,
-      empleadoMap,
-      "Responsable asignado",
-    ).title;
-  }, [responsableVigente, empleadoMap]);
+  const responsableInfo = useMemo(() => {
+    if (responsableVigente) {
+      const empId = extractEntityId(
+        responsableVigente,
+        "empleadoId",
+        "empleado_id",
+        "empleado",
+      );
+      return {
+        title: formatEmpleadoLabel(
+          responsableVigente.empleado,
+          empId,
+          empleadoMap,
+          "Responsable asignado",
+        ).title,
+        esHeredadoDireccion: false,
+      };
+    }
+    if (referenteDireccion) {
+      const empId = extractEntityId(
+        referenteDireccion,
+        "empleadoId",
+        "empleado_id",
+        "empleado",
+      );
+      return {
+        title: formatEmpleadoLabel(
+          referenteDireccion.empleado,
+          empId,
+          empleadoMap,
+          "Responsable de Dirección",
+        ).title,
+        esHeredadoDireccion: true,
+      };
+    }
+    return { title: "", esHeredadoDireccion: false };
+  }, [responsableVigente, referenteDireccion, empleadoMap]);
 
   return (
     <div className="space-y-4">
@@ -1543,8 +1614,17 @@ function OficinaHistorialPanel({
                 Responsable vigente (Jefatura)
               </p>
               <p className="mt-1 text-sm font-semibold text-on-surface">
-                {responsableDisplay || "Sin responsable vigente"}
+                {responsableInfo.title ||
+                  (shouldFetchDireccionReferente &&
+                  adscriptosDireccionQuery.isLoading
+                    ? "Verificando responsable..."
+                    : "Sin responsable vigente")}
               </p>
+              {responsableInfo.esHeredadoDireccion && (
+                <p className="text-xs text-on-surface-variant">
+                  (Responsable de Dirección)
+                </p>
+              )}
             </div>
 
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
