@@ -129,25 +129,149 @@ function resolveBienLabel(bienObj, bienId) {
   };
 }
 
-function buildAuditoriaEvents(auditorias = []) {
+const AUDITORIA_ACCION_LABELS = Object.freeze({
+  CREATE: "Alta",
+  UPDATE: "Actualización",
+  DELETE: "Baja / Eliminación",
+  RESTORE: "Restauración",
+  LOGIN: "Inicio de sesión",
+  LOGOUT: "Cierre de sesión",
+});
+
+const AUDITORIA_FIELD_LABELS = Object.freeze({
+  estado: "Estado",
+  ubicacionId: "Ubicación física",
+  ubicacion_id: "Ubicación física",
+  descripcion: "Descripción",
+  nombre: "Nombre",
+  numeroPatrimonio: "N.º Patrimonio",
+  numero_patrimonio: "N.º Patrimonio",
+  mtEquipo: "MT Equipo",
+  mt_equipo: "MT Equipo",
+  numeroSerie: "N.º Serie",
+  numero_serie: "N.º Serie",
+  marcaId: "Marca",
+  modeloId: "Modelo",
+  categoriaBienId: "Categoría",
+  ordenCompraId: "Orden de compra",
+  remitoProveedor: "Remito proveedor",
+  observaciones: "Observaciones",
+  motivoBaja: "Motivo de baja",
+  activo: "Estado activo",
+  numero: "Número",
+  piso: "Piso",
+  internoTelefonico: "Interno telefónico",
+  direccionId: "Dirección",
+  cargo: "Cargo",
+  email: "Correo electrónico",
+  telefono: "Teléfono",
+});
+
+const AUDITORIA_IGNORED_FIELDS = new Set([
+  "updatedAt",
+  "updated_at",
+  "createdAt",
+  "created_at",
+  "deletedAt",
+  "deleted_at",
+]);
+
+function parseAuditJson(raw) {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof raw === "object" && !Array.isArray(raw) ? raw : null;
+}
+
+function summarizeAuditChanges(aud) {
+  const prev = parseAuditJson(aud.datosAnteriores ?? aud.datos_anteriores);
+  const next = parseAuditJson(aud.datosNuevos ?? aud.datos_nuevos);
+  if (!prev || !next) return "";
+
+  const keys = Array.from(
+    new Set([...Object.keys(prev), ...Object.keys(next)]),
+  ).filter((k) => !AUDITORIA_IGNORED_FIELDS.has(k));
+
+  const changedLabels = [];
+  for (const key of keys) {
+    const valPrev = prev[key];
+    const valNext = next[key];
+    if (JSON.stringify(valPrev) === JSON.stringify(valNext)) continue;
+    const label = AUDITORIA_FIELD_LABELS[key] || key;
+    if (key === "estado" && valPrev && valNext) {
+      changedLabels.push(`Estado (${valPrev} → ${valNext})`);
+    } else {
+      changedLabels.push(label);
+    }
+  }
+
+  if (changedLabels.length === 0) return "";
+  const shown = changedLabels.slice(0, 4).join(", ");
+  const extra =
+    changedLabels.length > 4 ? ` y ${changedLabels.length - 4} más` : "";
+  return `Campos modificados: ${shown}${extra}`;
+}
+
+function formatUsuarioActor(usuarioObj, fallbackId = null) {
+  if (usuarioObj && typeof usuarioObj === "object") {
+    const emp = usuarioObj.empleado;
+    const empName = emp
+      ? [emp.apellido, emp.nombre].filter(Boolean).join(", ")
+      : "";
+    const fullName =
+      empName ||
+      usuarioObj.nombreCompleto ||
+      usuarioObj.nombre ||
+      "";
+    const username = usuarioObj.username ? `@${usuarioObj.username}` : "";
+    if (fullName && username && !fullName.includes(usuarioObj.username)) {
+      return `${fullName} (${username})`;
+    }
+    return fullName || usuarioObj.username || usuarioObj.email || "";
+  }
+  return fallbackId ? `Usuario #${fallbackId}` : "";
+}
+
+function buildAuditoriaEvents(
+  auditorias = [],
+  { usuarioMap = new Map(), entidadLabel = "" } = {},
+) {
   const events = [];
   for (const aud of auditorias) {
     if (!aud || typeof aud !== "object") continue;
     const audId = getEntityId(aud);
     const fecha = aud.fecha ?? aud.createdAt ?? aud.created_at ?? null;
-    const accion = String(aud.accion ?? aud.operacion ?? "EVENTO").toUpperCase();
-    const actor =
-      aud.usuario?.nombreCompleto ||
-      aud.usuario?.username ||
-      aud.usuario?.email ||
-      (aud.usuarioId ? `Usuario #${aud.usuarioId}` : "");
+    const accionRaw = String(
+      aud.accion ?? aud.operacion ?? "EVENTO",
+    ).toUpperCase();
+    const accionLabel = AUDITORIA_ACCION_LABELS[accionRaw] || accionRaw;
+
+    const uId =
+      aud.usuarioId ?? aud.usuario_id ?? getEntityId(aud.usuario) ?? null;
+    const resolvedUsuario =
+      aud.usuario || (uId != null ? usuarioMap.get(String(uId)) : null);
+    const actor = formatUsuarioActor(resolvedUsuario, uId);
+
+    const cambiosResumen = summarizeAuditChanges(aud);
+    const destinoTexto = entidadLabel
+      ? `sobre ${entidadLabel}`
+      : aud.entidadTipo
+        ? `sobre ${aud.entidadTipo}${aud.entidadId ? ` #${aud.entidadId}` : ""}`
+        : "";
+
     const detalle =
       aud.detalle ||
-      aud.descripcion ||
       aud.motivo ||
-      (aud.entidadTipo
-        ? `Registro de auditoría sobre ${aud.entidadTipo} #${aud.entidadId ?? ""}`
-        : "");
+      cambiosResumen ||
+      (destinoTexto ? `Registro de auditoría ${destinoTexto}` : "");
 
     events.push({
       id: `aud-${audId || fecha || Math.random()}`,
@@ -155,11 +279,13 @@ function buildAuditoriaEvents(auditorias = []) {
       fecha,
       tipo: "AUDITORIA",
       category: "AUDITORIA",
-      badgeLabel: `Auditoría · ${accion}`,
+      badgeLabel: `Auditoría · ${accionLabel}`,
       badgeClass: AUDITORIA_BADGE,
-      titulo: aud.descripcion || `Acción de auditoría (${accion})`,
+      titulo: aud.descripcion || `Acción de auditoría: ${accionLabel}`,
       subtitulo: actor ? `Ejecutado por ${actor}` : "Bitácora del sistema",
-      detalle: aud.descripcion ? aud.detalle || aud.motivo || "" : detalle,
+      detalle: aud.descripcion
+        ? aud.detalle || aud.motivo || cambiosResumen
+        : detalle,
       remitoId: null,
       asignacion: null,
       bienId: null,
@@ -167,6 +293,58 @@ function buildAuditoriaEvents(auditorias = []) {
     });
   }
   return events;
+}
+
+const TIPO_UBICACION_LABELS = Object.freeze({
+  OFICINA: "Oficina",
+  DEPOSITO: "Depósito",
+  EDIFICIO: "Edificio",
+});
+
+function formatMovimientoLugar(ubicObj, ubicId, ubicacionEstructuraMap, fallbackNombre = "") {
+  const strId = ubicId !== "" && ubicId != null ? String(ubicId) : "";
+  const estructura = strId ? ubicacionEstructuraMap?.get(strId) : null;
+  const baseUb = estructura?.ubicacion || estructura || ubicObj || null;
+
+  const tipoRaw = String(baseUb?.tipo ?? ubicObj?.tipo ?? "").toUpperCase();
+  const tipoLabel = TIPO_UBICACION_LABELS[tipoRaw] || "";
+
+  const oficinasList = Array.isArray(estructura?.oficinas)
+    ? estructura.oficinas
+    : estructura?.oficina
+      ? [estructura.oficina]
+      : [];
+  const depositosList = Array.isArray(estructura?.depositos)
+    ? estructura.depositos
+    : estructura?.deposito
+      ? [estructura.deposito]
+      : [];
+
+  let espacioNombre;
+  if (tipoRaw === "OFICINA" && oficinasList.length === 1 && oficinasList[0]?.nombre) {
+    espacioNombre = oficinasList[0].nombre;
+  } else if (tipoRaw === "DEPOSITO" && depositosList.length === 1 && depositosList[0]?.nombre) {
+    espacioNombre = depositosList[0].nombre;
+  } else {
+    espacioNombre =
+      baseUb?.nombre || ubicObj?.nombre || fallbackNombre || "";
+  }
+
+  const edificioNombre =
+    estructura?.edificio?.nombre ||
+    baseUb?.edificio?.nombre ||
+    ubicObj?.edificio?.nombre ||
+    "";
+
+  if (!espacioNombre && !edificioNombre) return "";
+
+  const prefix =
+    tipoLabel && !espacioNombre.toLowerCase().startsWith(tipoLabel.toLowerCase())
+      ? `${tipoLabel}: `
+      : "";
+
+  const main = `${prefix}${espacioNombre}`.trim();
+  return edificioNombre ? `${main} (${edificioNombre})` : main;
 }
 
 /**
@@ -179,6 +357,12 @@ export function mergeBienTimeline({
   remitoDetalles = [],
   reparaciones = [],
   auditorias = [],
+  usuarioMap = new Map(),
+  empleadoMap = new Map(),
+  oficinaMap = new Map(),
+  direccionMap = new Map(),
+  ubicacionEstructuraMap = new Map(),
+  entidadLabel = "",
 } = {}) {
   const events = [];
   const remitoIdsInMovimientos = new Set();
@@ -211,20 +395,44 @@ export function mergeBienTimeline({
     const remitoNumero = remitoObj?.numero || (remitoId ? `#${remitoId}` : "");
     const tipoLabel = MOVIMIENTO_TIPO_LABELS[tipo] || tipo || "Movimiento";
 
-    const origenNombre =
-      mov.ubicacionAnterior?.nombre ||
-      mov.ubicacionOrigen?.nombre ||
-      mov.ubicacionOrigenNombre ||
-      "";
-    const destinoNombre =
-      mov.ubicacionNueva?.nombre ||
-      mov.ubicacionDestino?.nombre ||
-      mov.ubicacionDestinoNombre ||
-      "";
-    const trasladoDesc =
-      origenNombre || destinoNombre
-        ? `${origenNombre || "Sin origen"} → ${destinoNombre || "Sin destino"}`
-        : "";
+    const origenId =
+      mov.ubicacionAnteriorId ??
+      mov.ubicacion_anterior_id ??
+      mov.ubicacionOrigenId ??
+      getEntityId(mov.ubicacionAnterior ?? mov.ubicacionOrigen) ??
+      null;
+    const destinoId =
+      mov.ubicacionNuevaId ??
+      mov.ubicacion_nueva_id ??
+      mov.ubicacionDestinoId ??
+      getEntityId(mov.ubicacionNueva ?? mov.ubicacionDestino) ??
+      null;
+
+    const origenLabel = formatMovimientoLugar(
+      mov.ubicacionAnterior ?? mov.ubicacionOrigen,
+      origenId,
+      ubicacionEstructuraMap,
+      mov.ubicacionOrigenNombre || "",
+    );
+    const destinoLabel = formatMovimientoLugar(
+      mov.ubicacionNueva ?? mov.ubicacionDestino,
+      destinoId,
+      ubicacionEstructuraMap,
+      mov.ubicacionDestinoNombre || "",
+    );
+
+    let trasladoDesc = "";
+    if (origenLabel && destinoLabel) {
+      if (origenLabel.toLowerCase() === destinoLabel.toLowerCase()) {
+        trasladoDesc = `Mismo sector (${destinoLabel})`;
+      } else {
+        trasladoDesc = `${origenLabel} → ${destinoLabel}`;
+      }
+    } else if (destinoLabel) {
+      trasladoDesc = `Destino: ${destinoLabel}`;
+    } else if (origenLabel) {
+      trasladoDesc = `Origen: ${origenLabel}`;
+    }
 
     events.push({
       id: `mov-${movId || `${tipo}-${fecha}`}`,
@@ -251,8 +459,29 @@ export function mergeBienTimeline({
     });
   }
 
-  for (const asig of asignaciones) {
-    if (!asig || typeof asig !== "object") continue;
+  for (const rawAsig of asignaciones) {
+    if (!rawAsig || typeof rawAsig !== "object") continue;
+    const empId = rawAsig.empleadoId ?? rawAsig.empleado_id ?? getEntityId(rawAsig.empleado);
+    const ofiId = rawAsig.oficinaId ?? rawAsig.oficina_id ?? getEntityId(rawAsig.oficina);
+    const dirId = rawAsig.direccionId ?? rawAsig.direccion_id ?? getEntityId(rawAsig.direccion);
+
+    const hydratedEmp =
+      !rawAsig.empleado && empId != null ? empleadoMap.get(String(empId)) : null;
+    const hydratedOfi =
+      !rawAsig.oficina && ofiId != null ? oficinaMap.get(String(ofiId)) : null;
+    const hydratedDir =
+      !rawAsig.direccion && dirId != null ? direccionMap.get(String(dirId)) : null;
+
+    const asig =
+      hydratedEmp || hydratedOfi || hydratedDir
+        ? {
+            ...rawAsig,
+            ...(hydratedEmp ? { empleado: hydratedEmp } : {}),
+            ...(hydratedOfi ? { oficina: hydratedOfi } : {}),
+            ...(hydratedDir ? { direccion: hydratedDir } : {}),
+          }
+        : rawAsig;
+
     const asigId = getEntityId(asig);
     const custodia = describeAsignacionCustodia(asig);
     const fechaDesde =
@@ -397,7 +626,7 @@ export function mergeBienTimeline({
     });
   }
 
-  events.push(...buildAuditoriaEvents(auditorias));
+  events.push(...buildAuditoriaEvents(auditorias, { usuarioMap, entidadLabel }));
 
   return sortTimelineDesc(events);
 }
@@ -413,6 +642,8 @@ export function mergeEntidadTimeline({
   responsabilidades = [],
   auditorias = [],
   bienMap = new Map(),
+  usuarioMap = new Map(),
+  entidadLabel = "",
 } = {}) {
   const events = [];
 
@@ -579,7 +810,7 @@ export function mergeEntidadTimeline({
     }
   }
 
-  events.push(...buildAuditoriaEvents(auditorias));
+  events.push(...buildAuditoriaEvents(auditorias, { usuarioMap, entidadLabel }));
 
   return sortTimelineDesc(events);
 }

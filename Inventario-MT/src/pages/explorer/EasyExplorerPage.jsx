@@ -1,4 +1,4 @@
-// Explorador guiado en cascada bajo demanda: Edificio -> Oficinas y ubicaciones -> Responsable y bienes.
+// Explorador guiado en cascada bajo demanda: Edificio -> Oficinas y ubicaciones -> Responsable, personal adscripto y bienes.
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -16,9 +16,11 @@ import {
   getEntityId,
 } from "@/lib/formatters";
 import {
+  adscripcionEmpleadoService,
   asignacionService,
   bienService,
   edificioService,
+  empleadoService,
   oficinaService,
   responsabilidadOficinaService,
   ubicacionService,
@@ -36,10 +38,12 @@ import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
+import EmpleadoQuickModal from "@/components/Explorer/EmpleadoQuickModal";
 import {
   CardListSkeleton,
   FetchingBadge,
   GridCardsSkeleton,
+  InlineTextSkeleton,
 } from "@/components/Explorer/ExplorerSkeletons";
 import {
   formatEmpleadoDisplay,
@@ -48,6 +52,270 @@ import {
 } from "@/components/Explorer/explorerUtils";
 
 const EDIFICIOS_INIT_PARAMS = Object.freeze({ page: 1, limit: 50 });
+const MAX_HYDRATED_ADSCRIPTOS = 20;
+const MAX_ADSCRIPTO_BIENES = 20;
+
+function EmpleadoAdscriptoCard({
+  adscripcion,
+  empleado,
+  empleadoIdStr,
+  isLoadingEmpleado,
+  canVerAsignacion,
+  canVerBien,
+  canCrearAsignacion,
+  canEditarAsignacion,
+  onOpenEmpleadoDetail,
+  onAssignToEmpleado,
+  onReturnAsignacion,
+  onQuickViewBien,
+  onOpenPdf,
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const empDisplay = formatEmpleadoDisplay(empleado, empleadoIdStr);
+  const cargoOFuncion = String(
+    adscripcion.funcion ??
+      adscripcion.cargo ??
+      empleado?.cargo ??
+      empleado?.puesto ??
+      "",
+  ).trim();
+  const fechaDesde = formatDateValue(
+    adscripcion.fechaDesde ?? adscripcion.fecha_desde ?? adscripcion.createdAt,
+  );
+
+  // Carga bajo demanda de bienes a cargo del empleado solo al expandir.
+  const asignacionesEmpQuery = useQuery({
+    queryKey: queryKeys.custom("asignacion", "por-empleado", empleadoIdStr),
+    queryFn: ({ signal }) =>
+      asignacionService.getPorEmpleado(empleadoIdStr, { signal }),
+    enabled: Boolean(expanded && empleadoIdStr && canVerAsignacion),
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const asignacionesVigentes = useMemo(() => {
+    if (!expanded) return [];
+    const { items } = normalizeCollection(asignacionesEmpQuery.data);
+    return items.filter((item) => isVigenteRecord(item));
+  }, [expanded, asignacionesEmpQuery.data]);
+
+  const visibleAsignaciones = useMemo(
+    () => asignacionesVigentes.slice(0, MAX_ADSCRIPTO_BIENES),
+    [asignacionesVigentes],
+  );
+
+  const missingBienIds = useMemo(() => {
+    if (!expanded || !canVerBien) return [];
+    const ids = new Set();
+    for (const asig of visibleAsignaciones) {
+      if (asig.bien?.descripcion || asig.bien?.nombre) continue;
+      const bId = asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
+      if (bId !== "" && bId != null) ids.add(String(bId));
+    }
+    return Array.from(ids);
+  }, [expanded, visibleAsignaciones, canVerBien]);
+
+  const hydratedBienesQueries = useQueries({
+    queries: missingBienIds.map((bId) => ({
+      queryKey: queryKeys.detail("bien", bId),
+      queryFn: ({ signal }) => bienService.getById(bId, { signal }),
+      enabled: Boolean(expanded && bId && canVerBien),
+      staleTime: 1000 * 60 * 2,
+    })),
+  });
+
+  const hydratedBienMap = useMemo(() => {
+    const map = new Map();
+    missingBienIds.forEach((bId, index) => {
+      const entity = unwrapEntity(hydratedBienesQueries[index]?.data);
+      if (entity) map.set(bId, entity);
+    });
+    return map;
+  }, [missingBienIds, hydratedBienesQueries]);
+
+  const empleadoTarget = empleado || (empleadoIdStr ? { id: empleadoIdStr } : null);
+
+  return (
+    <div className="rounded border border-outline-variant bg-surface-container-low p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-xs font-semibold text-on-surface wrap-break-words">
+            {isLoadingEmpleado ? (
+              <InlineTextSkeleton widthClass="w-44" className="block h-4" />
+            ) : (
+              empDisplay.title
+            )}
+          </p>
+          {(empDisplay.subtitle || cargoOFuncion) && (
+            <p className="text-[11px] text-on-surface-variant wrap-break-words">
+              {[cargoOFuncion, empDisplay.subtitle].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          {fechaDesde && (
+            <p className="text-[11px] text-on-surface-variant tabular-nums">
+              Adscripto desde: {fechaDesde}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canVerAsignacion && empleadoIdStr && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((prev) => !prev)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-ring ${
+                expanded
+                  ? "border-primary bg-primary-container text-primary"
+                  : "border-outline bg-surface text-on-surface hover:bg-surface-container"
+              }`}
+            >
+              <i
+                className={`bi ${expanded ? "bi-chevron-up" : "bi-box-seam"}`}
+                aria-hidden="true"
+              />
+              <span>{expanded ? "Ocultar bienes" : "Ver bienes a cargo"}</span>
+            </button>
+          )}
+
+          {empleadoTarget && (
+            <button
+              type="button"
+              onClick={() => onOpenEmpleadoDetail(empleadoTarget)}
+              className="inline-flex h-8 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
+            >
+              <i className="bi bi-person-vcard" aria-hidden="true" />
+              <span>Detalle</span>
+            </button>
+          )}
+
+          {canCrearAsignacion && empleadoTarget && (
+            <button
+              type="button"
+              onClick={() => onAssignToEmpleado(empleadoTarget)}
+              className="inline-flex h-8 items-center gap-1 rounded bg-primary px-2.5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
+            >
+              <i className="bi bi-plus-circle" aria-hidden="true" />
+              <span>Asignar bien</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="mt-3 space-y-2 border-t border-outline-variant pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-on-surface-variant">
+              Bienes bajo custodia personal de este empleado (trabaja en esta
+              oficina)
+            </p>
+            {asignacionesEmpQuery.isFetching &&
+              !asignacionesEmpQuery.isLoading && <FetchingBadge />}
+          </div>
+
+          {asignacionesEmpQuery.isLoading ? (
+            <CardListSkeleton
+              count={2}
+              variant="compact"
+              label="Consultando bienes a cargo del empleado..."
+            />
+          ) : asignacionesEmpQuery.error ? (
+            <ErrorMessage
+              message={extractErrorMessage(asignacionesEmpQuery.error)}
+            />
+          ) : visibleAsignaciones.length === 0 ? (
+            <p className="rounded border border-outline-variant bg-surface p-2.5 text-xs text-on-surface-variant">
+              Este empleado no posee bienes bajo custodia vigente en este
+              momento.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {visibleAsignaciones.map((asig) => {
+                const asigId = String(getEntityId(asig) ?? "");
+                const rawBienId =
+                  asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
+                const bienIdStr =
+                  rawBienId !== "" && rawBienId != null
+                    ? String(rawBienId)
+                    : "";
+                const bienObj =
+                  (bienIdStr && hydratedBienMap.get(bienIdStr)) ||
+                  asig.bien || {
+                    id: rawBienId,
+                    estado: "ASIGNADO",
+                  };
+                const asigConEmpleado = asig.empleado
+                  ? asig
+                  : { ...asig, empleado: empleadoTarget };
+
+                return (
+                  <div
+                    key={asigId || bienIdStr}
+                    className="space-y-1.5"
+                  >
+                    <BienResultCard
+                      bien={bienObj}
+                      contextBadge={
+                        <span className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface">
+                          <i
+                            className="bi bi-person-check text-primary"
+                            aria-hidden="true"
+                          />
+                          <span>Asignado a este empleado (trabaja aquí)</span>
+                        </span>
+                      }
+                      custodiaText={`Asignado desde ${formatDateValue(
+                        asig.fechaDesde ?? asig.fecha_desde ?? asig.createdAt,
+                      )}`}
+                      canAssign={false}
+                      canReturn={canEditarAsignacion}
+                      onReturn={() =>
+                        onReturnAsignacion({
+                          asignacion: asigConEmpleado,
+                          bien: bienObj,
+                        })
+                      }
+                      onQuickView={() => onQuickViewBien(bienObj)}
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenPdf({
+                            asignacion: asigConEmpleado,
+                            remitoId:
+                              asig.remitoId ?? asig.remito_id ?? null,
+                            bien: bienObj,
+                            tipoOperacion: "ASIGNACION",
+                          })
+                        }
+                        className="inline-flex h-7 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-[11px] font-medium text-on-surface hover:bg-surface-container focus-ring"
+                      >
+                        <i
+                          className="bi bi-file-earmark-pdf text-error"
+                          aria-hidden="true"
+                        />
+                        <span>Ver comprobante PDF de asignación</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {asignacionesVigentes.length > MAX_ADSCRIPTO_BIENES && (
+                <p className="text-[11px] text-on-surface-variant">
+                  Mostrando los primeros {MAX_ADSCRIPTO_BIENES} de{" "}
+                  {asignacionesVigentes.length} bienes. Abrí &quot;Detalle&quot;
+                  o el legajo para ver el listado completo.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Component() {
   const queryClient = useQueryClient();
@@ -62,6 +330,10 @@ export function Component() {
   const [edificioFilter, setEdificioFilter] = useState("");
   const [espacioFilter, setEspacioFilter] = useState("");
   const [tipoEspacioFilter, setTipoEspacioFilter] = useState("TODOS");
+  const [espacioPage, setEspacioPage] = useState(1);
+  const [espacioLimit, setEspacioLimit] = useState(9);
+  const [spaceSelectTick, setSpaceSelectTick] = useState(0);
+  const [showSharedSectorBienes, setShowSharedSectorBienes] = useState(false);
 
   // Estados de modales operativos bajo demanda.
   const [entregaModalState, setEntregaModalState] = useState(null);
@@ -69,11 +341,16 @@ export function Component() {
   const [pdfModalState, setPdfModalState] = useState(null);
   const [traspasoModalOpen, setTraspasoModalOpen] = useState(false);
   const [quickBienTarget, setQuickBienTarget] = useState(null);
+  const [quickEmpleadoTarget, setQuickEmpleadoTarget] = useState(null);
   const [resolvingReturnBienId, setResolvingReturnBienId] = useState("");
 
   const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
   const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
   const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
+  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
+  const canVerAdscripcion = can(
+    permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
+  );
   const canVerResponsabilidad = can(
     permiso(ACCIONES.VER, RECURSOS.RESPONSABILIDAD_OFICINA),
   );
@@ -392,6 +669,7 @@ export function Component() {
     );
   }, [effectiveUbicacionId, ubicacionesSede, selectedOficina]);
 
+  const isOficinaSelected = Boolean(effectiveOficinaId);
   const hasSelectedSpace = Boolean(effectiveOficinaId || effectiveUbicacionId);
 
   // Paso 3A: Responsable vigente de la oficina (Jefatura / Firma institucional).
@@ -413,30 +691,47 @@ export function Component() {
     return items.filter((item) => isVigenteRecord(item));
   }, [responsabilidadesQuery.data]);
 
-  // Paso 3B: Bienes físicamente ubicados en esta ubicación (paginado limit: 15).
-  const bienesFisicosParams = useMemo(
-    () => ({
-      ubicacionId: effectiveUbicacionId,
-      page: bienesPage,
-      limit: 15,
-    }),
-    [effectiveUbicacionId, bienesPage],
+  const responsableVigente = responsablesVigentes[0] ?? null;
+
+  const respEmpId = responsableVigente
+    ? (responsableVigente.empleadoId ??
+        responsableVigente.empleado_id ??
+        getEntityId(responsableVigente.empleado))
+    : null;
+  const respEmpIdStr =
+    respEmpId !== "" && respEmpId != null ? String(respEmpId) : "";
+  const needsRespEmpHydration = Boolean(
+    respEmpIdStr &&
+      canVerEmpleado &&
+      !(
+        responsableVigente?.empleado?.nombre ||
+        responsableVigente?.empleado?.apellido
+      ),
   );
 
-  const bienesFisicosQuery = useQuery({
-    queryKey: queryKeys.list("bien", bienesFisicosParams, "getAll"),
-    queryFn: ({ signal }) =>
-      bienService.getAll(bienesFisicosParams, { signal }),
-    enabled: Boolean(effectiveUbicacionId && canVerBien),
-    placeholderData: keepPreviousData,
+  const responsableEmpleadoQuery = useQuery({
+    queryKey: queryKeys.detail("empleado", respEmpIdStr),
+    queryFn: ({ signal }) => empleadoService.getById(respEmpIdStr, { signal }),
+    enabled: needsRespEmpHydration,
+    staleTime: 1000 * 60 * 5,
   });
 
-  const bienesFisicosResult = useMemo(
-    () => normalizeCollection(bienesFisicosQuery.data),
-    [bienesFisicosQuery.data],
-  );
+  const responsableHidratado = useMemo(() => {
+    if (!responsableVigente) return null;
+    const hydratedEmp = unwrapEntity(responsableEmpleadoQuery.data);
+    if (
+      hydratedEmp &&
+      !(
+        responsableVigente.empleado?.nombre ||
+        responsableVigente.empleado?.apellido
+      )
+    ) {
+      return { ...responsableVigente, empleado: hydratedEmp };
+    }
+    return responsableVigente;
+  }, [responsableVigente, responsableEmpleadoQuery.data]);
 
-  // Paso 3C: Asignaciones vigentes con custodia institucional de la oficina.
+  // Paso 3B (Oficina): Asignaciones vigentes con custodia institucional de la oficina.
   const asignacionesOficinaParams = useMemo(
     () => ({
       oficinaId: effectiveOficinaId,
@@ -464,20 +759,15 @@ export function Component() {
 
   const missingOficinaBienIds = useMemo(() => {
     if (!canVerBien) return [];
-    const fisicosMap = new Set(
-      bienesFisicosResult.items.map((b) => String(getEntityId(b))),
-    );
     const ids = new Set();
     for (const asig of asignacionesOficinaVigentes) {
       if (asig.bien?.descripcion || asig.bien?.nombre) continue;
       const bId = asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
       const strId = bId !== "" && bId != null ? String(bId) : "";
-      if (strId && !fisicosMap.has(strId)) {
-        ids.add(strId);
-      }
+      if (strId) ids.add(strId);
     }
     return Array.from(ids);
-  }, [asignacionesOficinaVigentes, bienesFisicosResult.items, canVerBien]);
+  }, [asignacionesOficinaVigentes, canVerBien]);
 
   const hydratedOficinaBienesQueries = useQueries({
     queries: missingOficinaBienIds.map((bId) => ({
@@ -490,23 +780,114 @@ export function Component() {
 
   const oficinaBienesLookup = useMemo(() => {
     const map = new Map();
-    for (const b of bienesFisicosResult.items) {
-      const id = String(getEntityId(b));
-      if (id) map.set(id, b);
-    }
     missingOficinaBienIds.forEach((bId, index) => {
       const entity = unwrapEntity(hydratedOficinaBienesQueries[index]?.data);
       if (entity) map.set(bId, entity);
     });
     return map;
-  }, [
-    bienesFisicosResult.items,
-    missingOficinaBienIds,
-    hydratedOficinaBienesQueries,
-  ]);
+  }, [missingOficinaBienIds, hydratedOficinaBienesQueries]);
+
+  // Paso 3C (Oficina): Personal adscripto vigente en esta oficina.
+  const adscripcionesOficinaParams = useMemo(
+    () => ({
+      oficinaId: effectiveOficinaId,
+      noPagination: true,
+    }),
+    [effectiveOficinaId],
+  );
+
+  const adscripcionesOficinaQuery = useQuery({
+    queryKey: queryKeys.list("adscripcionempleado", adscripcionesOficinaParams),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getAll(adscripcionesOficinaParams, { signal }),
+    enabled: Boolean(effectiveOficinaId && canVerAdscripcion),
+  });
+
+  const adscripcionesOficinaVigentes = useMemo(() => {
+    const { items } = normalizeCollection(adscripcionesOficinaQuery.data);
+    return items.filter((a) => {
+      if (!isVigenteRecord(a)) return false;
+      const targetOfiId = a.oficinaId ?? a.oficina_id ?? getEntityId(a.oficina);
+      return String(targetOfiId ?? "") === String(effectiveOficinaId);
+    });
+  }, [adscripcionesOficinaQuery.data, effectiveOficinaId]);
+
+  const missingAdscriptoEmpIds = useMemo(() => {
+    if (!canVerEmpleado) return [];
+    const ids = new Set();
+    for (const ads of adscripcionesOficinaVigentes) {
+      if (ids.size >= MAX_HYDRATED_ADSCRIPTOS) break;
+      if (ads.empleado?.nombre || ads.empleado?.apellido) continue;
+      const empId =
+        ads.empleadoId ?? ads.empleado_id ?? getEntityId(ads.empleado);
+      const strId = empId !== "" && empId != null ? String(empId) : "";
+      if (strId) ids.add(strId);
+    }
+    return Array.from(ids);
+  }, [adscripcionesOficinaVigentes, canVerEmpleado]);
+
+  const hydratedAdscriptoEmpQueries = useQueries({
+    queries: missingAdscriptoEmpIds.map((empId) => ({
+      queryKey: queryKeys.detail("empleado", empId),
+      queryFn: ({ signal }) => empleadoService.getById(empId, { signal }),
+      enabled: Boolean(empId && canVerEmpleado),
+      staleTime: 1000 * 60 * 5,
+    })),
+  });
+
+  const adscriptoEmpLookup = useMemo(() => {
+    const map = new Map();
+    missingAdscriptoEmpIds.forEach((empId, index) => {
+      const entity = unwrapEntity(hydratedAdscriptoEmpQueries[index]?.data);
+      if (entity) map.set(empId, entity);
+    });
+    return map;
+  }, [missingAdscriptoEmpIds, hydratedAdscriptoEmpQueries]);
+
+  const loadingAdscriptoEmpIds = useMemo(() => {
+    const set = new Set();
+    missingAdscriptoEmpIds.forEach((empId, index) => {
+      if (hydratedAdscriptoEmpQueries[index]?.isLoading) {
+        set.add(empId);
+      }
+    });
+    return set;
+  }, [missingAdscriptoEmpIds, hydratedAdscriptoEmpQueries]);
+
+  // Paso 3 (Depósito/Ubicación directo, o bajo demanda colapsable para Oficinas):
+  // Bienes físicamente ubicados en esta ubicación (paginado limit: 15).
+  const bienesFisicosParams = useMemo(
+    () => ({
+      ubicacionId: effectiveUbicacionId,
+      page: bienesPage,
+      limit: 15,
+    }),
+    [effectiveUbicacionId, bienesPage],
+  );
+
+  const shouldFetchBienesFisicos = Boolean(
+    effectiveUbicacionId &&
+      canVerBien &&
+      (!isOficinaSelected || showSharedSectorBienes),
+  );
+
+  const bienesFisicosQuery = useQuery({
+    queryKey: queryKeys.list("bien", bienesFisicosParams, "getAll"),
+    queryFn: ({ signal }) =>
+      bienService.getAll(bienesFisicosParams, { signal }),
+    enabled: shouldFetchBienesFisicos,
+    placeholderData: keepPreviousData,
+  });
+
+  const bienesFisicosResult = useMemo(
+    () => normalizeCollection(bienesFisicosQuery.data),
+    [bienesFisicosQuery.data],
+  );
 
   function handleSelectEdificio(edId) {
     setEspacioFilter("");
+    setEspacioPage(1);
+    setShowSharedSectorBienes(false);
     setSearchParams({ edificioId: String(edId) });
   }
 
@@ -515,6 +896,8 @@ export function Component() {
     if (effectiveEdificioId) next.edificioId = String(effectiveEdificioId);
     if (esp.ubicacionId) next.ubicacionId = String(esp.ubicacionId);
     if (esp.oficinaId) next.oficinaId = String(esp.oficinaId);
+    setShowSharedSectorBienes(false);
+    setSpaceSelectTick((prev) => prev + 1);
     setSearchParams(next);
   }
 
@@ -568,19 +951,35 @@ export function Component() {
       ? `Oficina #${effectiveOficinaId}`
       : `Ubicación #${effectiveUbicacionId}`);
 
+  const nombreSectorFisico =
+    selectedUbicacion?.nombre || `Ubicación #${effectiveUbicacionId}`;
+
   const effectiveOficina =
     selectedOficina ||
     (effectiveOficinaId
       ? { id: effectiveOficinaId, nombre: tituloEspacioSeleccionado }
       : null);
-  const responsableVigente = responsablesVigentes[0] ?? null;
+
+  const espacioTotalPages = Math.max(
+    1,
+    Math.ceil(espaciosFiltrados.length / espacioLimit),
+  );
+  const safeEspacioPage = Math.min(espacioPage, espacioTotalPages);
+  const espaciosPaginados = useMemo(() => {
+    const start = (safeEspacioPage - 1) * espacioLimit;
+    return espaciosFiltrados.slice(start, start + espacioLimit);
+  }, [espaciosFiltrados, safeEspacioPage, espacioLimit]);
+
+  const step3FocusKey = hasSelectedSpace
+    ? `${effectiveOficinaId || ""}:${effectiveUbicacionId || ""}:${spaceSelectTick}`
+    : undefined;
 
   return (
     <div className="space-y-6">
       <PageHeader
         subdomain="Modo Fácil · Exploración guiada"
         title="Edificios y oficinas"
-        description="Seleccioná una sede y luego una oficina o depósito para consultar su responsable vigente, los bienes ubicados físicamente allí y la custodia asignada."
+        description="Seleccioná una sede y luego una oficina o depósito para consultar su responsable vigente, personal adscripto y bienes bajo custodia."
         backTo="/facil"
         backLabel="Volver al inicio fácil"
         actions={
@@ -596,238 +995,262 @@ export function Component() {
         }
       />
 
-      {/* Paso 1 y Paso 2 en grilla adaptable */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-4">
-          <SectionCard
-            title="1. Elegí un edificio (sede)"
-            subtitle="Sedes institucionales activas."
-          >
-            {!canVerEdificio && !effectiveEdificioId ? (
-              <p className="text-xs text-on-surface-variant">
-                Tu cuenta no posee permiso de listado de edificios. Podés abrir
-                una oficina directamente desde el buscador de inicio.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {canVerEdificio && (
-                  <input
-                    type="search"
-                    value={edificioFilter}
-                    onChange={(e) => setEdificioFilter(e.target.value)}
-                    placeholder="Filtrar sede por nombre, domicilio o localidad..."
-                    aria-label="Filtrar edificios"
-                    className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs text-on-surface focus-ring"
-                  />
-                )}
-
-                {edificiosQuery.isLoading && (
-                  <GridCardsSkeleton
-                    count={6}
-                    label="Cargando sedes y edificios..."
-                  />
-                )}
-
-                {edificiosQuery.error && (
-                  <ErrorMessage
-                    message={extractErrorMessage(edificiosQuery.error)}
-                  />
-                )}
-
-                {!edificiosQuery.isLoading &&
-                  canVerEdificio &&
-                  edificiosList.length === 0 && (
-                    <p className="text-xs text-on-surface-variant">
-                      No hay edificios activos que coincidan con el filtro.
-                    </p>
-                  )}
-
-                {!edificiosQuery.isLoading && edificiosList.length > 0 && (
-                  <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
-                    {edificiosList.map((ed) => {
-                      const edId = String(getEntityId(ed));
-                      const isSelected = edId === String(effectiveEdificioId);
-                      const direccionText = [
-                        ed.domicilio || ed.direccion || ed.calle,
-                        ed.localidad,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ");
-
-                      return (
-                        <li key={edId}>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectEdificio(edId)}
-                            className={`flex w-full items-start justify-between gap-2 rounded border p-2.5 text-left transition-colors focus-ring ${
-                              isSelected
-                                ? "border-primary bg-primary-container text-primary"
-                                : "border-outline-variant bg-surface-container-low text-on-surface hover:border-outline hover:bg-surface-container"
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold">
-                                {ed.nombre || `Edificio #${edId}`}
-                              </p>
-                              {direccionText && (
-                                <p className="mt-0.5 truncate text-[11px] text-on-surface-variant">
-                                  {direccionText}
-                                </p>
-                              )}
-                            </div>
-                            <span
-                              aria-hidden="true"
-                              className="bi bi-chevron-right mt-0.5 text-xs shrink-0"
-                            />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
+      {/* Paso 1: Edificios a ancho completo */}
+      <SectionCard
+        title="1. Elegí un edificio (sede)"
+        subtitle="Sedes institucionales activas."
+      >
+        {!canVerEdificio && !effectiveEdificioId ? (
+          <p className="text-xs text-on-surface-variant">
+            Tu cuenta no posee permiso de listado de edificios. Podés abrir una
+            oficina directamente desde el buscador de inicio.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {canVerEdificio && (
+              <input
+                type="search"
+                value={edificioFilter}
+                onChange={(e) => setEdificioFilter(e.target.value)}
+                placeholder="Filtrar sede por nombre, domicilio o localidad..."
+                aria-label="Filtrar edificios"
+                className="h-9 w-full max-w-md rounded border border-outline bg-surface px-2.5 text-xs text-on-surface focus-ring"
+              />
             )}
-          </SectionCard>
-        </div>
 
-        <div className="lg:col-span-8">
-          <SectionCard
-            title={
-              selectedEdificio
-                ? `2. Oficinas y espacios en ${selectedEdificio.nombre}`
-                : "2. Oficinas y ubicaciones del edificio"
-            }
-            subtitle={
-              effectiveEdificioId
-                ? "Hacé clic en una oficina o depósito para inspeccionar su responsable y bienes."
-                : "Primero seleccioná un edificio en la columna izquierda."
-            }
-          >
-            {!effectiveEdificioId ? (
-              <div className="rounded border border-dashed border-outline bg-surface-container-low px-4 py-8 text-center text-xs text-on-surface-variant">
-                Ningún edificio seleccionado todavía. Elegí una sede para cargar
-                sus pisos, oficinas y depósitos bajo demanda.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <input
-                    type="search"
-                    value={espacioFilter}
-                    onChange={(e) => setEspacioFilter(e.target.value)}
-                    placeholder="Filtrar oficina, piso o depósito..."
-                    aria-label="Filtrar oficinas y ubicaciones"
-                    className="h-9 min-w-[220px] flex-1 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface focus-ring"
-                  />
+            {edificiosQuery.isLoading && (
+              <GridCardsSkeleton
+                count={6}
+                label="Cargando sedes y edificios..."
+              />
+            )}
 
-                  <div className="flex items-center gap-1">
-                    {[
-                      { id: "TODOS", label: "Todos" },
-                      { id: "OFICINAS", label: "Oficinas" },
-                      { id: "OTROS", label: "Depósitos / Otros" },
-                    ].map((tab) => (
+            {edificiosQuery.error && (
+              <ErrorMessage
+                message={extractErrorMessage(edificiosQuery.error)}
+              />
+            )}
+
+            {!edificiosQuery.isLoading &&
+              canVerEdificio &&
+              edificiosList.length === 0 && (
+                <p className="text-xs text-on-surface-variant">
+                  No hay edificios activos que coincidan con el filtro.
+                </p>
+              )}
+
+            {!edificiosQuery.isLoading && edificiosList.length > 0 && (
+              <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {edificiosList.map((ed) => {
+                  const edId = String(getEntityId(ed));
+                  const isSelected = edId === String(effectiveEdificioId);
+                  const direccionText = [
+                    ed.domicilio || ed.direccion || ed.calle,
+                    ed.localidad,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <li key={edId}>
                       <button
-                        key={tab.id}
                         type="button"
-                        onClick={() => setTipoEspacioFilter(tab.id)}
-                        className={`h-8 rounded border px-2.5 text-xs font-medium focus-ring ${
-                          tipoEspacioFilter === tab.id
-                            ? "border-primary bg-primary-container font-semibold text-primary"
-                            : "border-outline bg-surface text-on-surface-variant hover:bg-surface-container"
+                        onClick={() => handleSelectEdificio(edId)}
+                        className={`flex h-full w-full items-start justify-between gap-2.5 rounded border p-3 text-left transition-colors focus-ring ${
+                          isSelected
+                            ? "border-primary bg-primary-container text-primary"
+                            : "border-outline-variant bg-surface-container-low text-on-surface hover:border-outline hover:bg-surface-container"
                         }`}
                       >
-                        {tab.label}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-xs font-semibold wrap-break-words">
+                            {ed.nombre || `Edificio #${edId}`}
+                          </p>
+                          {direccionText && (
+                            <p className="text-[11px] text-on-surface-variant wrap-break-words">
+                              {direccionText}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          aria-hidden="true"
+                          className={`bi ${
+                            isSelected ? "bi-check-circle-fill" : "bi-chevron-right"
+                          } mt-0.5 shrink-0 text-xs`}
+                        />
                       </button>
-                    ))}
-                  </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </SectionCard>
+
+      {/* Paso 2: Oficinas y espacios a ancho completo */}
+      <SectionCard
+        title={
+          selectedEdificio
+            ? `2. Oficinas y espacios en ${selectedEdificio.nombre}`
+            : "2. Oficinas y ubicaciones del edificio"
+        }
+        subtitle={
+          effectiveEdificioId
+            ? "Hacé clic en una oficina o depósito para inspeccionar su responsable, personal y bienes."
+            : "Primero seleccioná un edificio en el paso anterior."
+        }
+      >
+        {!effectiveEdificioId ? (
+          <div className="rounded border border-dashed border-outline bg-surface-container-low px-4 py-8 text-center text-xs text-on-surface-variant">
+            Ningún edificio seleccionado todavía. Elegí una sede arriba para
+            cargar sus pisos, oficinas y depósitos bajo demanda.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                type="search"
+                value={espacioFilter}
+                onChange={(e) => {
+                  setEspacioFilter(e.target.value);
+                  setEspacioPage(1);
+                }}
+                placeholder="Filtrar oficina, piso o depósito..."
+                aria-label="Filtrar oficinas y ubicaciones"
+                className="h-9 min-w-[220px] flex-1 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface focus-ring sm:max-w-md"
+              />
+
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { id: "TODOS", label: "Todos" },
+                  { id: "OFICINAS", label: "Oficinas" },
+                  { id: "OTROS", label: "Depósitos / Otros" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setTipoEspacioFilter(tab.id);
+                      setEspacioPage(1);
+                    }}
+                    className={`h-8 rounded border px-2.5 text-xs font-medium focus-ring ${
+                      tipoEspacioFilter === tab.id
+                        ? "border-primary bg-primary-container font-semibold text-primary"
+                        : "border-outline bg-surface text-on-surface-variant hover:bg-surface-container"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {loadingInterior && (
+              <GridCardsSkeleton
+                count={6}
+                label="Cargando oficinas y ubicaciones..."
+              />
+            )}
+
+            {(ubicacionesEdificioQuery.error ||
+              oficinasEdificioQuery.error ||
+              estructuraFallbackQuery.error) && (
+              <ErrorMessage
+                message={extractErrorMessage(
+                  ubicacionesEdificioQuery.error ||
+                    oficinasEdificioQuery.error ||
+                    estructuraFallbackQuery.error,
+                )}
+              />
+            )}
+
+            {!loadingInterior && espaciosFiltrados.length === 0 && (
+              <p className="rounded border border-outline-variant bg-surface-container-low p-4 text-xs text-on-surface-variant">
+                No se encontraron oficinas ni ubicaciones activas en esta sede
+                con el filtro actual.
+              </p>
+            )}
+
+            {!loadingInterior && espaciosFiltrados.length > 0 && (
+              <>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {espaciosPaginados.map((esp) => {
+                    const isActive =
+                      (esp.oficinaId &&
+                        String(esp.oficinaId) === String(effectiveOficinaId)) ||
+                      (!esp.oficinaId &&
+                        esp.ubicacionId &&
+                        !effectiveOficinaId &&
+                        String(esp.ubicacionId) ===
+                          String(effectiveUbicacionId));
+
+                    return (
+                      <button
+                        key={esp.key}
+                        type="button"
+                        onClick={() => handleSelectEspacio(esp)}
+                        className={`flex h-full items-start gap-2.5 rounded border p-3 text-left transition-colors focus-ring ${
+                          isActive
+                            ? "border-primary bg-primary-container text-primary"
+                            : "border-outline-variant bg-surface-container-low text-on-surface hover:border-outline hover:bg-surface-container"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`bi ${esp.icon} mt-0.5 shrink-0 text-sm text-primary`}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-start justify-between gap-1.5">
+                            <p className="text-xs font-semibold wrap-break-words">
+                              {esp.nombre}
+                            </p>
+                            <span className="shrink-0 rounded border border-outline bg-surface px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant">
+                              {esp.kindLabel}
+                            </span>
+                          </div>
+                          {esp.sublabel && (
+                            <p className="text-[11px] text-on-surface-variant wrap-break-words">
+                              {esp.sublabel}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {loadingInterior && (
-                  <CardListSkeleton
-                    count={4}
-                    variant="compact"
-                    label="Cargando oficinas y ubicaciones..."
-                  />
-                )}
-
-                {(ubicacionesEdificioQuery.error ||
-                  oficinasEdificioQuery.error ||
-                  estructuraFallbackQuery.error) && (
-                  <ErrorMessage
-                    message={extractErrorMessage(
-                      ubicacionesEdificioQuery.error ||
-                        oficinasEdificioQuery.error ||
-                        estructuraFallbackQuery.error,
-                    )}
-                  />
-                )}
-
-                {!loadingInterior && espaciosFiltrados.length === 0 && (
-                  <p className="rounded border border-outline-variant bg-surface-container-low p-4 text-xs text-on-surface-variant">
-                    No se encontraron oficinas ni ubicaciones activas en esta
-                    sede con el filtro actual.
-                  </p>
-                )}
-
-                {!loadingInterior && espaciosFiltrados.length > 0 && (
-                  <div className="grid max-h-80 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
-                    {espaciosFiltrados.map((esp) => {
-                      const isActive =
-                        (esp.oficinaId &&
-                          String(esp.oficinaId) ===
-                            String(effectiveOficinaId)) ||
-                        (!esp.oficinaId &&
-                          esp.ubicacionId &&
-                          !effectiveOficinaId &&
-                          String(esp.ubicacionId) ===
-                            String(effectiveUbicacionId));
-
-                      return (
-                        <button
-                          key={esp.key}
-                          type="button"
-                          onClick={() => handleSelectEspacio(esp)}
-                          className={`flex items-start gap-2.5 rounded border p-3 text-left transition-colors focus-ring ${
-                            isActive
-                              ? "border-primary bg-primary-container text-primary"
-                              : "border-outline-variant bg-surface-container-low text-on-surface hover:border-outline hover:bg-surface-container"
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`bi ${esp.icon} mt-0.5 text-sm text-primary`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <p className="truncate text-xs font-semibold">
-                                {esp.nombre}
-                              </p>
-                              <span className="rounded border border-outline bg-surface px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant">
-                                {esp.kindLabel}
-                              </span>
-                            </div>
-                            {esp.sublabel && (
-                              <p className="mt-0.5 truncate text-[11px] text-on-surface-variant">
-                                {esp.sublabel}
-                              </p>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                <Pagination
+                  pagination={{
+                    total: espaciosFiltrados.length,
+                    pages: espacioTotalPages,
+                    current: safeEspacioPage,
+                    limit: espacioLimit,
+                  }}
+                  limitOptions={[9, 18, 36]}
+                  onPageChange={setEspacioPage}
+                  onLimitChange={(nextLimit) => {
+                    setEspacioLimit(nextLimit);
+                    setEspacioPage(1);
+                  }}
+                  hideIfSinglePage
+                />
+              </>
             )}
-          </SectionCard>
-        </div>
-      </div>
+          </div>
+        )}
+      </SectionCard>
 
       {/* Paso 3: Detalle bajo demanda de la oficina o ubicación seleccionada */}
       {hasSelectedSpace && (
         <SectionCard
+          focusKey={step3FocusKey}
           title={`3. Detalle del espacio: ${tituloEspacioSeleccionado}`}
-          subtitle="Separación explícita entre jefatura responsable de firma, bienes físicamente ubicados aquí y custodia institucional de la oficina."
+          subtitle={
+            isOficinaSelected
+              ? "Jefatura responsable, custodia institucional de la oficina y personal que trabaja aquí con sus bienes a cargo."
+              : "Inventario de bienes radicados físicamente en este depósito o ubicación."
+          }
           actions={
             selectedOficina && canCrearAsignacion ? (
               <button
@@ -845,9 +1268,9 @@ export function Component() {
             ) : null
           }
         >
-          <div className="space-y-5">
-            {/* Dimensión 1: Responsable de la oficina (Jefatura / Firma) */}
-            {effectiveOficinaId && (
+          {isOficinaSelected ? (
+            <div className="space-y-5">
+              {/* 3A: Responsable de la oficina (Jefatura / Firma) */}
               <div className="rounded border border-outline bg-surface-container-low p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-0.5">
@@ -904,28 +1327,46 @@ export function Component() {
                   </p>
                 ) : (
                   <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {responsablesVigentes.map((resp) => {
+                    {responsablesVigentes.map((resp, idx) => {
                       const respId = getEntityId(resp);
                       const empId =
                         resp.empleadoId ??
                         resp.empleado_id ??
                         getEntityId(resp.empleado);
+                      const empIdStr =
+                        empId !== "" && empId != null ? String(empId) : "";
+                      const respEfectivo =
+                        idx === 0 && responsableHidratado
+                          ? responsableHidratado
+                          : resp;
+                      const isLoadingRespEmp =
+                        idx === 0 &&
+                        needsRespEmpHydration &&
+                        responsableEmpleadoQuery.isLoading;
                       const empDisplay = formatEmpleadoDisplay(
-                        resp.empleado,
-                        empId,
+                        respEfectivo.empleado,
+                        empIdStr,
                       );
+
                       return (
                         <li
-                          key={respId || String(empId)}
+                          key={respId || empIdStr}
                           className="rounded border border-outline-variant bg-surface p-2.5 text-xs"
                         >
                           <p className="font-semibold text-on-surface">
-                            {empDisplay.title}
+                            {isLoadingRespEmp ? (
+                              <InlineTextSkeleton
+                                widthClass="w-40"
+                                className="block h-4"
+                              />
+                            ) : (
+                              empDisplay.title
+                            )}
                           </p>
                           <p className="text-on-surface-variant">
                             {[
-                              resp.cargoResponsabilidad ||
-                                resp.cargo ||
+                              respEfectivo.cargoResponsabilidad ||
+                                respEfectivo.cargo ||
                                 "Responsable designado",
                               empDisplay.subtitle,
                             ]
@@ -935,7 +1376,9 @@ export function Component() {
                           <p className="mt-0.5 text-[11px] text-on-surface-variant tabular-nums">
                             Desde:{" "}
                             {formatDateValue(
-                              resp.fechaDesde ?? resp.createdAt,
+                              respEfectivo.fechaDesde ??
+                                respEfectivo.fecha_desde ??
+                                respEfectivo.createdAt,
                             )}
                           </p>
                         </li>
@@ -944,30 +1387,364 @@ export function Component() {
                   </ul>
                 )}
               </div>
-            )}
 
-            {/* Dimensión 2: Bienes físicamente radicados en esta ubicación */}
+              {/* Bloque 1: Bienes asignados institucionalmente a esta oficina */}
+              <div className="space-y-2.5">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
+                    <i
+                      className="bi bi-shield-check text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>Bienes asignados institucionalmente a esta oficina</span>
+                  </h3>
+                  <p className="text-xs text-on-surface-variant">
+                    Activos cuya custodia patrimonial vigente pertenece
+                    directamente a esta oficina.
+                  </p>
+                </div>
+
+                {!canVerAsignacion ? (
+                  <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
+                    No tenés permiso para consultar asignaciones patrimoniales.
+                  </p>
+                ) : asignacionesOficinaQuery.isLoading ? (
+                  <CardListSkeleton
+                    count={3}
+                    variant="bien"
+                    label="Consultando asignaciones vigentes de la oficina..."
+                  />
+                ) : asignacionesOficinaQuery.error ? (
+                  <ErrorMessage
+                    message={extractErrorMessage(
+                      asignacionesOficinaQuery.error,
+                    )}
+                  />
+                ) : asignacionesOficinaVigentes.length === 0 ? (
+                  <p className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
+                    Esta oficina no posee bienes bajo custodia institucional
+                    directa en este momento.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {asignacionesOficinaVigentes.map((asig) => {
+                      const asigId = String(getEntityId(asig) ?? "");
+                      const bienId =
+                        asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
+                      const bienIdStr =
+                        bienId !== "" && bienId != null ? String(bienId) : "";
+                      const bienObj =
+                        (bienIdStr && oficinaBienesLookup.get(bienIdStr)) ||
+                        asig.bien || {
+                          id: bienId,
+                          estado: "ASIGNADO",
+                        };
+                      const bienUbId = String(
+                        bienObj?.ubicacionId ??
+                          getEntityId(bienObj?.ubicacion) ??
+                          "",
+                      );
+                      const ubicacionDifiere =
+                        Boolean(effectiveUbicacionId && bienUbId) &&
+                        bienUbId !== String(effectiveUbicacionId);
+
+                      return (
+                        <div
+                          key={asigId || bienIdStr}
+                          className="space-y-1.5"
+                        >
+                          <BienResultCard
+                            bien={bienObj}
+                            contextBadge={
+                              <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-primary">
+                                <i
+                                  className="bi bi-shield-check"
+                                  aria-hidden="true"
+                                />
+                                <span>Custodia institucional de la oficina</span>
+                              </span>
+                            }
+                            custodiaText={[
+                              `Asignado desde ${formatDateValue(
+                                asig.fechaDesde ??
+                                  asig.fecha_desde ??
+                                  asig.createdAt,
+                              )}`,
+                              ubicacionDifiere
+                                ? "Ubicado físicamente en otro espacio"
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            canAssign={false}
+                            canReturn={canEditarAsignacion}
+                            onReturn={() =>
+                              setDevolucionModalState({
+                                asignacion: asig,
+                                bien: bienObj,
+                              })
+                            }
+                            onQuickView={() => setQuickBienTarget(bienObj)}
+                          />
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPdfModalState({
+                                  asignacion: asig,
+                                  remitoId:
+                                    asig.remitoId ?? asig.remito_id ?? null,
+                                  bien: bienObj,
+                                  tipoOperacion: "ASIGNACION",
+                                })
+                              }
+                              className="inline-flex h-7 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-[11px] font-medium text-on-surface hover:bg-surface-container focus-ring"
+                            >
+                              <i
+                                className="bi bi-file-earmark-pdf text-error"
+                                aria-hidden="true"
+                              />
+                              <span>Ver comprobante PDF de asignación</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Bloque 2: Personal que trabaja en esta oficina (Adscripciones vigentes) y sus bienes a cargo */}
+              <div className="space-y-2.5 border-t border-outline-variant pt-4">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
+                    <i
+                      className="bi bi-people text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Personal que trabaja en esta oficina (Adscripciones
+                      vigentes) y sus bienes a cargo
+                    </span>
+                  </h3>
+                  <p className="text-xs text-on-surface-variant">
+                    Agentes adscriptos actualmente a esta oficina. Expandí cada
+                    persona para ver sus bienes asignados a cargo sin mezclarlos
+                    con el sector físico.
+                  </p>
+                </div>
+
+                {!canVerAdscripcion ? (
+                  <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
+                    Tu cuenta no posee permiso para consultar adscripciones de
+                    personal.
+                  </p>
+                ) : adscripcionesOficinaQuery.isLoading ? (
+                  <CardListSkeleton
+                    count={3}
+                    variant="compact"
+                    label="Consultando personal adscripto a esta oficina..."
+                  />
+                ) : adscripcionesOficinaQuery.error ? (
+                  <ErrorMessage
+                    message={extractErrorMessage(
+                      adscripcionesOficinaQuery.error,
+                    )}
+                  />
+                ) : adscripcionesOficinaVigentes.length === 0 ? (
+                  <p className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
+                    No se registran empleados con adscripción vigente en esta
+                    oficina.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {adscripcionesOficinaVigentes.map((ads) => {
+                      const adsId = String(getEntityId(ads) ?? "");
+                      const empId =
+                        ads.empleadoId ??
+                        ads.empleado_id ??
+                        getEntityId(ads.empleado);
+                      const empIdStr =
+                        empId !== "" && empId != null ? String(empId) : "";
+                      const hydratedEmp =
+                        (empIdStr && adscriptoEmpLookup.get(empIdStr)) ||
+                        ads.empleado ||
+                        null;
+                      const isLoadingEmp = Boolean(
+                        empIdStr &&
+                          !hydratedEmp?.nombre &&
+                          !hydratedEmp?.apellido &&
+                          loadingAdscriptoEmpIds.has(empIdStr),
+                      );
+
+                      return (
+                        <EmpleadoAdscriptoCard
+                          key={adsId || empIdStr}
+                          adscripcion={ads}
+                          empleado={hydratedEmp}
+                          empleadoIdStr={empIdStr}
+                          isLoadingEmpleado={isLoadingEmp}
+                          canVerAsignacion={canVerAsignacion}
+                          canVerBien={canVerBien}
+                          canCrearAsignacion={canCrearAsignacion}
+                          canEditarAsignacion={canEditarAsignacion}
+                          onOpenEmpleadoDetail={(target) =>
+                            setQuickEmpleadoTarget(target)
+                          }
+                          onAssignToEmpleado={(target) =>
+                            setEntregaModalState({
+                              empleadoPreseleccionado: target,
+                            })
+                          }
+                          onReturnAsignacion={(payload) =>
+                            setDevolucionModalState(payload)
+                          }
+                          onQuickViewBien={(bien) => setQuickBienTarget(bien)}
+                          onOpenPdf={(payload) => setPdfModalState(payload)}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Bloque 3: Sección colapsable opcional para el sector físico compartido */}
+              {effectiveUbicacionId && canVerBien && (
+                <div className="space-y-3 border-t border-outline-variant pt-4">
+                  <button
+                    type="button"
+                    aria-expanded={showSharedSectorBienes}
+                    onClick={() => setShowSharedSectorBienes((prev) => !prev)}
+                    className="inline-flex w-full items-center justify-between gap-2 rounded border border-outline bg-surface-container-low px-3.5 py-2.5 text-left text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
+                  >
+                    <span className="flex items-center gap-2">
+                      <i
+                        className="bi bi-geo-alt text-primary"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Ver otros bienes registrados en el sector físico
+                        compartido ({nombreSectorFisico})
+                      </span>
+                    </span>
+                    <i
+                      className={`bi ${
+                        showSharedSectorBienes
+                          ? "bi-chevron-up"
+                          : "bi-chevron-down"
+                      } shrink-0`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {showSharedSectorBienes && (
+                    <div className="space-y-2.5 rounded border border-outline-variant bg-surface p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-on-surface-variant">
+                          Activos cuyo campo de ubicación física apunta al
+                          sector <strong>{nombreSectorFisico}</strong> (este
+                          sector físico puede ser compartido por varias oficinas
+                          o incluir bienes disponibles).
+                        </p>
+                        {bienesFisicosQuery.isFetching &&
+                          !bienesFisicosQuery.isLoading && <FetchingBadge />}
+                      </div>
+
+                      {bienesFisicosQuery.isLoading ? (
+                        <CardListSkeleton
+                          count={3}
+                          variant="bien"
+                          label="Consultando bienes del sector físico compartido..."
+                        />
+                      ) : bienesFisicosQuery.error ? (
+                        <ErrorMessage
+                          message={extractErrorMessage(
+                            bienesFisicosQuery.error,
+                          )}
+                        />
+                      ) : bienesFisicosResult.items.length === 0 ? (
+                        <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
+                          No se registran bienes ubicados físicamente en este
+                          sector.
+                        </p>
+                      ) : (
+                        <>
+                          <div
+                            className={`space-y-2 transition-opacity ${
+                              bienesFisicosQuery.isFetching ? "opacity-60" : ""
+                            }`}
+                          >
+                            {bienesFisicosResult.items.map((bien) => {
+                              const bId = String(getEntityId(bien));
+                              return (
+                                <BienResultCard
+                                  key={bId}
+                                  bien={bien}
+                                  contextBadge={
+                                    <span className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface">
+                                      <i
+                                        className="bi bi-geo-alt text-primary"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        Sector físico: {nombreSectorFisico}
+                                      </span>
+                                    </span>
+                                  }
+                                  canAssign={canCrearAsignacion}
+                                  canReturn={canEditarAsignacion}
+                                  resolvingReturn={
+                                    resolvingReturnBienId === bId
+                                  }
+                                  onAssign={(target) =>
+                                    setEntregaModalState({
+                                      bienPreseleccionado: target,
+                                    })
+                                  }
+                                  onReturn={handleRequestReturnFromBien}
+                                  onQuickView={(target) =>
+                                    setQuickBienTarget(target)
+                                  }
+                                />
+                              );
+                            })}
+                          </div>
+
+                          <Pagination
+                            size="small"
+                            pagination={bienesFisicosResult.pagination}
+                            onPageChange={handleBienesPageChange}
+                            loading={bienesFisicosQuery.isFetching}
+                            hideIfSinglePage
+                          />
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Depósito o ubicación física independiente (sin oficinaId) */
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
-                    <i className="bi bi-geo-alt text-primary" aria-hidden="true" />
-                    <span>Bienes físicamente en esta ubicación</span>
+                    <i
+                      className="bi bi-archive text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>Bienes físicamente en este depósito / espacio</span>
                   </h3>
                   <p className="text-xs text-on-surface-variant">
-                    Activos cuyo campo de ubicación física apunta a este
-                    espacio.
+                    Activos radicados físicamente en este espacio.
                   </p>
                 </div>
                 {bienesFisicosQuery.isFetching &&
                   !bienesFisicosQuery.isLoading && <FetchingBadge />}
               </div>
 
-              {!effectiveUbicacionId ? (
-                <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
-                  Esta oficina no tiene una ubicación física vinculada todavía.
-                </p>
-              ) : !canVerBien ? (
+              {!canVerBien ? (
                 <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
                   No tenés permiso para listar bienes patrimoniales.
                 </p>
@@ -975,7 +1752,7 @@ export function Component() {
                 <CardListSkeleton
                   count={3}
                   variant="bien"
-                  label="Consultando bienes radicados en esta ubicación..."
+                  label="Consultando bienes radicados en este depósito / espacio..."
                 />
               ) : bienesFisicosQuery.error ? (
                 <ErrorMessage
@@ -1032,130 +1809,7 @@ export function Component() {
                 </>
               )}
             </div>
-
-            {/* Dimensión 3: Custodia institucional asignada a la oficina */}
-            {effectiveOficinaId && canVerAsignacion && (
-              <div className="space-y-2.5 border-t border-outline-variant pt-4">
-                <div>
-                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
-                    <i
-                      className="bi bi-shield-check text-primary"
-                      aria-hidden="true"
-                    />
-                    <span>Bienes asignados institucionalmente a la oficina</span>
-                  </h3>
-                  <p className="text-xs text-on-surface-variant">
-                    Activos cuya custodia patrimonial vigente pertenece a esta
-                    oficina (aunque se encuentren temporalmente en otra
-                    ubicación física).
-                  </p>
-                </div>
-
-                {asignacionesOficinaQuery.isLoading ? (
-                  <CardListSkeleton
-                    count={3}
-                    variant="bien"
-                    label="Consultando asignaciones vigentes de la oficina..."
-                  />
-                ) : asignacionesOficinaQuery.error ? (
-                  <ErrorMessage
-                    message={extractErrorMessage(
-                      asignacionesOficinaQuery.error,
-                    )}
-                  />
-                ) : asignacionesOficinaVigentes.length === 0 ? (
-                  <p className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
-                    La oficina no posee bienes bajo custodia institucional
-                    directa en este momento.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {asignacionesOficinaVigentes.map((asig) => {
-                      const asigId = String(getEntityId(asig));
-                      const bienId =
-                        asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
-                      const bienIdStr =
-                        bienId !== "" && bienId != null ? String(bienId) : "";
-                      const bienObj =
-                        (bienIdStr && oficinaBienesLookup.get(bienIdStr)) ||
-                        asig.bien || {
-                          id: bienId,
-                          estado: "ASIGNADO",
-                        };
-                      const bienUbId = String(
-                        bienObj?.ubicacionId ??
-                          getEntityId(bienObj?.ubicacion) ??
-                          "",
-                      );
-                      const ubicacionDifiere =
-                        Boolean(effectiveUbicacionId && bienUbId) &&
-                        bienUbId !== String(effectiveUbicacionId);
-
-                      return (
-                        <div
-                          key={asigId || String(bienId)}
-                          className="space-y-1.5"
-                        >
-                          <BienResultCard
-                            bien={bienObj}
-                            contextBadge={
-                              <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-primary">
-                                <i
-                                  className="bi bi-shield-check"
-                                  aria-hidden="true"
-                                />
-                                <span>Custodia asignada a esta oficina</span>
-                              </span>
-                            }
-                            custodiaText={[
-                              `Asignado desde ${formatDateValue(
-                                asig.fechaDesde ?? asig.createdAt,
-                              )}`,
-                              ubicacionDifiere
-                                ? "Ubicado físicamente en otro espacio"
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                            canAssign={false}
-                            canReturn={canEditarAsignacion}
-                            onReturn={() =>
-                              setDevolucionModalState({
-                                asignacion: asig,
-                                bien: bienObj,
-                              })
-                            }
-                            onQuickView={() => setQuickBienTarget(bienObj)}
-                          />
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPdfModalState({
-                                  asignacion: asig,
-                                  remitoId:
-                                    asig.remitoId ?? asig.remito_id ?? null,
-                                  bien: bienObj,
-                                  tipoOperacion: "ASIGNACION",
-                                })
-                              }
-                              className="inline-flex h-7 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-[11px] font-medium text-on-surface hover:bg-surface-container focus-ring"
-                            >
-                              <i
-                                className="bi bi-file-earmark-pdf text-error"
-                                aria-hidden="true"
-                              />
-                              <span>Ver comprobante PDF de asignación</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </SectionCard>
       )}
 
@@ -1178,10 +1832,38 @@ export function Component() {
         }}
       />
 
+      <EmpleadoQuickModal
+        open={Boolean(quickEmpleadoTarget)}
+        empleadoId={
+          quickEmpleadoTarget ? getEntityId(quickEmpleadoTarget) : null
+        }
+        initialEmpleado={quickEmpleadoTarget}
+        onClose={() => setQuickEmpleadoTarget(null)}
+        onAssign={(emp) => {
+          setQuickEmpleadoTarget(null);
+          setEntregaModalState({ empleadoPreseleccionado: emp });
+        }}
+        onReturnAsignacion={({ asignacion, bien }) => {
+          setQuickEmpleadoTarget(null);
+          setDevolucionModalState({ asignacion, bien });
+        }}
+        onOpenPdf={(payload) => {
+          setQuickEmpleadoTarget(null);
+          setPdfModalState(payload);
+        }}
+        onQuickViewBien={(bien) => {
+          setQuickEmpleadoTarget(null);
+          setQuickBienTarget(bien);
+        }}
+      />
+
       <ModalEntregaPatrimonial
         open={Boolean(entregaModalState)}
         onClose={() => setEntregaModalState(null)}
         bienPreseleccionado={entregaModalState?.bienPreseleccionado ?? null}
+        empleadoPreseleccionado={
+          entregaModalState?.empleadoPreseleccionado ?? null
+        }
         oficinaPreseleccionada={
           entregaModalState?.oficinaPreseleccionada ?? null
         }
@@ -1208,7 +1890,7 @@ export function Component() {
         open={traspasoModalOpen && Boolean(effectiveOficina)}
         onClose={() => setTraspasoModalOpen(false)}
         oficina={effectiveOficina}
-        responsableActual={responsableVigente}
+        responsableActual={responsableHidratado}
         bienesOficinaCount={asignacionesOficinaVigentes.length}
       />
     </div>
