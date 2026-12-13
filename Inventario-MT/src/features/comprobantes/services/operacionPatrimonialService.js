@@ -4,6 +4,7 @@ import {
   tieneUnicoDestinatario,
 } from "@/domain/patrimonioValidators";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
+import { queryClient, queryKeys } from "@/lib/queryClient";
 import { asignacionService } from "@/services/inventario/asignacionService";
 import { bienService } from "@/services/inventario/bienService";
 import { remitoService } from "@/services/inventario/remitoService";
@@ -906,8 +907,15 @@ export async function resolverComprobanteParaImpresion(params = {}) {
     null;
 
   if (directRemitoId && !resolvedRemito) {
-    const rawRem = await remitoService
-      .getById(directRemitoId, requestOptions)
+    const rawRem = await queryClient
+      .fetchQuery({
+        queryKey: queryKeys.detail("remito", String(directRemitoId)),
+        queryFn: ({ signal: querySignal }) =>
+          remitoService.getById(directRemitoId, {
+            ...requestOptions,
+            signal: querySignal,
+          }),
+      })
       .catch(() => null);
     resolvedRemito = extractEntity(rawRem, ["remito"]);
   }
@@ -944,8 +952,19 @@ async function hidratarUbicacionesParaSnapshot({
     if (Array.isArray(inlineDetalles) && inlineDetalles.length > 0) {
       detalles = inlineDetalles;
     } else if (remitoId) {
-      const rawDet = await remitoDetalleService
-        .getPorRemito(remitoId, requestOptions)
+      const rawDet = await queryClient
+        .fetchQuery({
+          queryKey: queryKeys.custom(
+            "remitodetalle",
+            "por-remito",
+            String(remitoId),
+          ),
+          queryFn: ({ signal: querySignal }) =>
+            remitoDetalleService.getPorRemito(remitoId, {
+              ...requestOptions,
+              signal: querySignal,
+            }),
+        })
         .catch(() => null);
       detalles = extractCollectionItems(rawDet);
     }
@@ -1012,8 +1031,19 @@ async function hidratarUbicacionesParaSnapshot({
       ? existingEmp.adscripciones
       : [];
     if (adscripciones.length === 0) {
-      const rawAds = await adscripcionEmpleadoService
-        .getPorEmpleado(targetEmpId, requestOptions)
+      const rawAds = await queryClient
+        .fetchQuery({
+          queryKey: queryKeys.custom(
+            "adscripcionempleado",
+            "por-empleado",
+            String(targetEmpId),
+          ),
+          queryFn: ({ signal: querySignal }) =>
+            adscripcionEmpleadoService.getPorEmpleado(targetEmpId, {
+              ...requestOptions,
+              signal: querySignal,
+            }),
+        })
         .catch(() => null);
       adscripciones = extractCollectionItems(rawAds);
       if (adscripciones.length > 0) {
@@ -1036,7 +1066,16 @@ async function hidratarUbicacionesParaSnapshot({
             : null;
       if (ofiId && (!ofiObj || (!ofiObj.ubicacion && !ofiObj.ubicacionId))) {
         const fetchedOfi = extractEntity(
-          await oficinaService.getById(ofiId, requestOptions).catch(() => null),
+          await queryClient
+            .fetchQuery({
+              queryKey: queryKeys.detail("oficina", String(ofiId)),
+              queryFn: ({ signal: querySignal }) =>
+                oficinaService.getById(ofiId, {
+                  ...requestOptions,
+                  signal: querySignal,
+                }),
+            })
+            .catch(() => null),
           ["oficina"],
         );
         if (fetchedOfi) {
@@ -1098,7 +1137,16 @@ async function hidratarUbicacionesParaSnapshot({
     await Promise.all(
       Array.from(idsToFetch).map(async (uId) => {
         const fetched = extractEntity(
-          await ubicacionService.getById(uId, requestOptions).catch(() => null),
+          await queryClient
+            .fetchQuery({
+              queryKey: queryKeys.detail("ubicacion", String(uId)),
+              queryFn: ({ signal: querySignal }) =>
+                ubicacionService.getById(uId, {
+                  ...requestOptions,
+                  signal: querySignal,
+                }),
+            })
+            .catch(() => null),
           ["ubicacion"],
         );
         if (fetched) {

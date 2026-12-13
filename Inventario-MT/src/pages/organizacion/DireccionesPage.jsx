@@ -8,6 +8,7 @@ import {
   useEmpresa,
 } from "@/hooks";
 import { oficinaService } from "@/services";
+import { queryClient, queryKeys } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida } from "@/domain";
@@ -738,6 +739,17 @@ export function Component() {
                                 }
                               : {}),
                           });
+                          await Promise.all([
+                            queryClient.invalidateQueries({
+                              queryKey: queryKeys.all("oficina"),
+                            }),
+                            queryClient.invalidateQueries({
+                              queryKey: queryKeys.all("ubicacion"),
+                            }),
+                            queryClient.invalidateQueries({
+                              queryKey: queryKeys.all("direccion"),
+                            }),
+                          ]);
                           setOfiForm({
                             nombre: "",
                             edificioId: "",
