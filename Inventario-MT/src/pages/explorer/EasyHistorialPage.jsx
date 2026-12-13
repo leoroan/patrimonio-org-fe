@@ -16,10 +16,14 @@ import {
   auditoriaService,
   bienService,
   direccionService,
+  edificioService,
   empleadoService,
+  empresaService,
   movimientoBienService,
   oficinaService,
+  proveedorService,
   remitoDetalleService,
+  remitoService,
   reparacionBienService,
   responsabilidadOficinaService,
   ubicacionService,
@@ -41,14 +45,19 @@ import {
   QuickModalBodySkeleton,
 } from "@/components/Explorer/ExplorerSkeletons";
 import {
-  describeAsignacionCustodia,
   formatBienSummary,
   formatEmpleadoDisplay,
+  formatUbicacionEstructura,
   isVigenteRecord,
 } from "@/components/Explorer/explorerUtils";
 import {
+  extractEntityId,
+  formatEmpleadoLabel,
   mergeBienTimeline,
   mergeEntidadTimeline,
+  resolveCustodia,
+  resolveDireccionObj,
+  resolveOficinaObj,
   unwrapEntity,
 } from "@/components/Explorer/timelineUtils";
 
@@ -81,6 +90,52 @@ const ENTITY_CONFIG = Object.freeze({
 
 const TIMELINE_WINDOW_STEP = 20;
 
+function useHydratedEntityMap(
+  ids,
+  resourceName,
+  fetcher,
+  enabled,
+  staleTime = 1000 * 60 * 5,
+) {
+  const queries = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: queryKeys.detail(resourceName, id),
+      queryFn: ({ signal }) => fetcher(id, { signal }),
+      enabled: Boolean(id && enabled),
+      staleTime,
+    })),
+  });
+
+  return useMemo(() => {
+    const map = new Map();
+    ids.forEach((id, idx) => {
+      const entity = unwrapEntity(queries[idx]?.data);
+      if (entity) map.set(id, entity);
+    });
+    return map;
+  }, [ids, queries]);
+}
+
+function useHydratedUbicacionEstructuraMap(ids, enabled) {
+  const queries = useQueries({
+    queries: ids.map((uId) => ({
+      queryKey: queryKeys.custom("ubicacion", "estructura", uId),
+      queryFn: ({ signal }) => ubicacionService.getEstructura(uId, { signal }),
+      enabled: Boolean(uId && enabled),
+      staleTime: 1000 * 60 * 5,
+    })),
+  });
+
+  return useMemo(() => {
+    const map = new Map();
+    ids.forEach((uId, idx) => {
+      const entity = unwrapEntity(queries[idx]?.data);
+      if (entity) map.set(uId, entity);
+    });
+    return map;
+  }, [ids, queries]);
+}
+
 function useHydratedBienMap(
   asignaciones,
   canVerBien,
@@ -97,29 +152,19 @@ function useHydratedBienMap(
     for (const asig of sorted) {
       if (ids.size >= maxHydrate) break;
       if (asig.bien?.descripcion || asig.bien?.nombre) continue;
-      const bId = asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
-      if (bId !== "" && bId != null) ids.add(String(bId));
+      const bId = extractEntityId(asig, "bienId", "bien_id", "bien");
+      if (bId) ids.add(bId);
     }
     return Array.from(ids);
   }, [asignaciones, canVerBien, maxHydrate]);
 
-  const bienQueries = useQueries({
-    queries: missingBienIds.map((bId) => ({
-      queryKey: queryKeys.detail("bien", bId),
-      queryFn: ({ signal }) => bienService.getById(bId, { signal }),
-      enabled: Boolean(bId && canVerBien),
-      staleTime: 1000 * 60 * 2,
-    })),
-  });
-
-  return useMemo(() => {
-    const map = new Map();
-    missingBienIds.forEach((bId, idx) => {
-      const entity = unwrapEntity(bienQueries[idx]?.data);
-      if (entity) map.set(bId, entity);
-    });
-    return map;
-  }, [missingBienIds, bienQueries]);
+  return useHydratedEntityMap(
+    missingBienIds,
+    "bien",
+    bienService.getById,
+    canVerBien,
+    1000 * 60 * 2,
+  );
 }
 
 function useHydratedUsuarioMap(auditorias, canVerUsuario) {
@@ -127,32 +172,26 @@ function useHydratedUsuarioMap(auditorias, canVerUsuario) {
     if (!canVerUsuario || !Array.isArray(auditorias)) return [];
     const ids = new Set();
     for (const aud of auditorias) {
-      if (aud?.usuario?.nombre || aud?.usuario?.username || aud?.usuario?.empleado) {
+      if (
+        aud?.usuario?.nombre ||
+        aud?.usuario?.nombreCompleto ||
+        aud?.usuario?.username ||
+        aud?.usuario?.empleado
+      ) {
         continue;
       }
-      const uId = aud?.usuarioId ?? aud?.usuario_id ?? getEntityId(aud?.usuario);
-      if (uId !== "" && uId != null) ids.add(String(uId));
+      const uId = extractEntityId(aud, "usuarioId", "usuario_id", "usuario");
+      if (uId) ids.add(uId);
     }
     return Array.from(ids).slice(0, 15);
   }, [auditorias, canVerUsuario]);
 
-  const userQueries = useQueries({
-    queries: missingUserIds.map((uId) => ({
-      queryKey: queryKeys.detail("usuario", uId),
-      queryFn: ({ signal }) => usuarioService.getById(uId, { signal }),
-      enabled: Boolean(uId && canVerUsuario),
-      staleTime: 1000 * 60 * 5,
-    })),
-  });
-
-  return useMemo(() => {
-    const map = new Map();
-    missingUserIds.forEach((uId, idx) => {
-      const entity = unwrapEntity(userQueries[idx]?.data);
-      if (entity) map.set(uId, entity);
-    });
-    return map;
-  }, [missingUserIds, userQueries]);
+  return useHydratedEntityMap(
+    missingUserIds,
+    "usuario",
+    usuarioService.getById,
+    canVerUsuario,
+  );
 }
 
 function TimelineList({
@@ -419,6 +458,12 @@ function BienHistorialPanel({
 
   const bien = useMemo(() => unwrapEntity(bienQuery.data), [bienQuery.data]);
   const summary = useMemo(() => formatBienSummary(bien), [bien]);
+  const bienUbicacionId = useMemo(() => {
+    if (!bien) return "";
+    const uId =
+      bien.ubicacionId ?? bien.ubicacion_id ?? getEntityId(bien.ubicacion);
+    return uId !== "" && uId != null ? String(uId) : "";
+  }, [bien]);
 
   const asignaciones = useMemo(
     () => normalizeCollection(asigQuery.data).items,
@@ -428,173 +473,202 @@ function BienHistorialPanel({
     () => normalizeCollection(movQuery.data).items,
     [movQuery.data],
   );
+  const remitoDetallesList = useMemo(
+    () => normalizeCollection(remDetQuery.data).items,
+    [remDetQuery.data],
+  );
+  const reparacionesList = useMemo(
+    () => normalizeCollection(repQuery.data).items,
+    [repQuery.data],
+  );
 
-  // Hidrata bajo demanda empleados, oficinas, direcciones y estructuras de ubicación solo para los registros de este bien.
+  // Hidrata bajo demanda empleados, oficinas, direcciones, remitos, proveedores y ubicaciones de este bien.
   const missingEmpIds = useMemo(() => {
     if (!perms.canVerEmpleado) return [];
     const ids = new Set();
     for (const a of asignaciones) {
       if (a.empleado?.apellido || a.empleado?.nombre) continue;
-      const eId = a.empleadoId ?? a.empleado_id ?? getEntityId(a.empleado);
-      if (eId !== "" && eId != null) ids.add(String(eId));
+      const eId = extractEntityId(a, "empleadoId", "empleado_id", "empleado");
+      if (eId) ids.add(eId);
     }
-    return Array.from(ids).slice(0, 20);
-  }, [asignaciones, perms.canVerEmpleado]);
+    for (const m of movimientosList) {
+      if (m.empleado?.apellido || m.empleado?.nombre) continue;
+      const eId = extractEntityId(m, "empleadoId", "empleado_id", "empleado");
+      if (eId) ids.add(eId);
+    }
+    for (const r of reparacionesList) {
+      if (r.tecnico?.apellido || r.tecnico?.nombre || r.empleado?.apellido || r.empleado?.nombre) {
+        continue;
+      }
+      const eId = extractEntityId(
+        r,
+        "tecnicoId",
+        "tecnico_id",
+        "tecnico",
+        "empleadoId",
+        "empleado_id",
+        "empleado",
+      );
+      if (eId) ids.add(eId);
+    }
+    return Array.from(ids).slice(0, 25);
+  }, [asignaciones, movimientosList, reparacionesList, perms.canVerEmpleado]);
 
   const missingOfiIds = useMemo(() => {
     if (!perms.canVerOficina) return [];
     const ids = new Set();
     for (const a of asignaciones) {
       if (a.oficina?.nombre) continue;
-      const oId = a.oficinaId ?? a.oficina_id ?? getEntityId(a.oficina);
-      if (oId !== "" && oId != null) ids.add(String(oId));
+      const oId = extractEntityId(a, "oficinaId", "oficina_id", "oficina");
+      if (oId) ids.add(oId);
     }
     return Array.from(ids).slice(0, 20);
   }, [asignaciones, perms.canVerOficina]);
+
+  const empleadoMap = useHydratedEntityMap(
+    missingEmpIds,
+    "empleado",
+    empleadoService.getById,
+    perms.canVerEmpleado,
+  );
+  const oficinaMap = useHydratedEntityMap(
+    missingOfiIds,
+    "oficina",
+    oficinaService.getById,
+    perms.canVerOficina,
+  );
 
   const missingDirIds = useMemo(() => {
     if (!perms.canVerDireccion) return [];
     const ids = new Set();
     for (const a of asignaciones) {
-      if (a.direccion?.nombre) continue;
-      const dId = a.direccionId ?? a.direccion_id ?? getEntityId(a.direccion);
-      if (dId !== "" && dId != null) ids.add(String(dId));
+      if (!a.direccion?.nombre) {
+        const dId = extractEntityId(a, "direccionId", "direccion_id", "direccion");
+        if (dId) ids.add(dId);
+      }
+    }
+    for (const ofi of oficinaMap.values()) {
+      if (!ofi?.direccion?.nombre) {
+        const dId = extractEntityId(ofi, "direccionId", "direccion_id", "direccion");
+        if (dId) ids.add(dId);
+      }
     }
     return Array.from(ids).slice(0, 20);
-  }, [asignaciones, perms.canVerDireccion]);
+  }, [asignaciones, oficinaMap, perms.canVerDireccion]);
+
+  const direccionMap = useHydratedEntityMap(
+    missingDirIds,
+    "direccion",
+    direccionService.getById,
+    perms.canVerDireccion,
+  );
 
   const ubicacionIdsToHydrate = useMemo(() => {
     if (!perms.canVerUbicacion) return [];
     const ids = new Set();
-    for (const m of movimientosList) {
-      const antId =
-        m.ubicacionAnteriorId ??
-        m.ubicacion_anterior_id ??
-        m.ubicacionOrigenId ??
-        getEntityId(m.ubicacionAnterior ?? m.ubicacionOrigen);
-      const nueId =
-        m.ubicacionNuevaId ??
-        m.ubicacion_nueva_id ??
-        m.ubicacionDestinoId ??
-        getEntityId(m.ubicacionNueva ?? m.ubicacionDestino);
-      if (antId !== "" && antId != null) ids.add(String(antId));
-      if (nueId !== "" && nueId != null) ids.add(String(nueId));
+    if (bienUbicacionId) ids.add(bienUbicacionId);
+    for (const item of [...movimientosList, ...remitoDetallesList]) {
+      const antId = extractEntityId(
+        item,
+        "ubicacionAnteriorId",
+        "ubicacion_anterior_id",
+        "ubicacionOrigenId",
+        "ubicacionAnterior",
+        "ubicacionOrigen",
+      );
+      const nueId = extractEntityId(
+        item,
+        "ubicacionNuevaId",
+        "ubicacion_nueva_id",
+        "ubicacionDestinoId",
+        "ubicacionNueva",
+        "ubicacionDestino",
+      );
+      if (antId) ids.add(antId);
+      if (nueId) ids.add(nueId);
+    }
+    return Array.from(ids).slice(0, 20);
+  }, [
+    bienUbicacionId,
+    movimientosList,
+    remitoDetallesList,
+    perms.canVerUbicacion,
+  ]);
+
+  const ubicacionEstructuraMap = useHydratedUbicacionEstructuraMap(
+    ubicacionIdsToHydrate,
+    perms.canVerUbicacion,
+  );
+
+  const missingRemitoIds = useMemo(() => {
+    if (!perms.canVerRemito) return [];
+    const knownWithNumero = new Set();
+    for (const item of [...movimientosList, ...remitoDetallesList]) {
+      if (item?.remito?.numero) {
+        const rId = extractEntityId(item, "remitoId", "remito_id", "remito");
+        if (rId) knownWithNumero.add(rId);
+      }
+    }
+    const ids = new Set();
+    for (const item of [...movimientosList, ...remitoDetallesList]) {
+      const rId = extractEntityId(item, "remitoId", "remito_id", "remito");
+      if (rId && !knownWithNumero.has(rId)) ids.add(rId);
     }
     return Array.from(ids).slice(0, 15);
-  }, [movimientosList, perms.canVerUbicacion]);
+  }, [movimientosList, remitoDetallesList, perms.canVerRemito]);
 
-  const empQueries = useQueries({
-    queries: missingEmpIds.map((eId) => ({
-      queryKey: queryKeys.detail("empleado", eId),
-      queryFn: ({ signal }) => empleadoService.getById(eId, { signal }),
-      enabled: Boolean(eId && perms.canVerEmpleado),
-      staleTime: 1000 * 60 * 5,
-    })),
-  });
-  const ofiQueries = useQueries({
-    queries: missingOfiIds.map((oId) => ({
-      queryKey: queryKeys.detail("oficina", oId),
-      queryFn: ({ signal }) => oficinaService.getById(oId, { signal }),
-      enabled: Boolean(oId && perms.canVerOficina),
-      staleTime: 1000 * 60 * 5,
-    })),
-  });
-  const dirQueries = useQueries({
-    queries: missingDirIds.map((dId) => ({
-      queryKey: queryKeys.detail("direccion", dId),
-      queryFn: ({ signal }) => direccionService.getById(dId, { signal }),
-      enabled: Boolean(dId && perms.canVerDireccion),
-      staleTime: 1000 * 60 * 5,
-    })),
-  });
-  const ubicEstructuraQueries = useQueries({
-    queries: ubicacionIdsToHydrate.map((uId) => ({
-      queryKey: queryKeys.custom("ubicacion", "estructura", uId),
-      queryFn: ({ signal }) => ubicacionService.getEstructura(uId, { signal }),
-      enabled: Boolean(uId && perms.canVerUbicacion),
-      staleTime: 1000 * 60 * 5,
-    })),
-  });
+  const remitoMap = useHydratedEntityMap(
+    missingRemitoIds,
+    "remito",
+    remitoService.getById,
+    perms.canVerRemito,
+  );
 
-  const empleadoMap = useMemo(() => {
-    const map = new Map();
-    missingEmpIds.forEach((eId, idx) => {
-      const entity = unwrapEntity(empQueries[idx]?.data);
-      if (entity) map.set(eId, entity);
-    });
-    return map;
-  }, [missingEmpIds, empQueries]);
+  const missingProvIds = useMemo(() => {
+    if (!perms.canVerProveedor) return [];
+    const ids = new Set();
+    for (const rep of reparacionesList) {
+      if (rep?.proveedor?.razonSocial || rep?.proveedor?.nombre) continue;
+      const pId = extractEntityId(rep, "proveedorId", "proveedor_id", "proveedor");
+      if (pId) ids.add(pId);
+    }
+    return Array.from(ids).slice(0, 10);
+  }, [reparacionesList, perms.canVerProveedor]);
 
-  const oficinaMap = useMemo(() => {
-    const map = new Map();
-    missingOfiIds.forEach((oId, idx) => {
-      const entity = unwrapEntity(ofiQueries[idx]?.data);
-      if (entity) map.set(oId, entity);
-    });
-    return map;
-  }, [missingOfiIds, ofiQueries]);
+  const proveedorMap = useHydratedEntityMap(
+    missingProvIds,
+    "proveedor",
+    proveedorService.getById,
+    perms.canVerProveedor,
+  );
 
-  const direccionMap = useMemo(() => {
-    const map = new Map();
-    missingDirIds.forEach((dId, idx) => {
-      const entity = unwrapEntity(dirQueries[idx]?.data);
-      if (entity) map.set(dId, entity);
-    });
-    return map;
-  }, [missingDirIds, dirQueries]);
-
-  const ubicacionEstructuraMap = useMemo(() => {
-    const map = new Map();
-    ubicacionIdsToHydrate.forEach((uId, idx) => {
-      const entity = unwrapEntity(ubicEstructuraQueries[idx]?.data);
-      if (entity) map.set(uId, entity);
-    });
-    return map;
-  }, [ubicacionIdsToHydrate, ubicEstructuraQueries]);
+  const ubicacionActual = useMemo(() => {
+    const hydrated = bienUbicacionId
+      ? ubicacionEstructuraMap.get(bienUbicacionId)
+      : null;
+    const formatted = formatUbicacionEstructura(hydrated, bien);
+    const nombre = formatted.title || summary.ubicacionNombre || "";
+    const subtitulo =
+      formatted.subtitle ||
+      [summary.edificioNombre, summary.piso].filter(Boolean).join(" · ");
+    return {
+      nombre,
+      subtitulo,
+    };
+  }, [bien, bienUbicacionId, ubicacionEstructuraMap, summary]);
 
   const asignacionVigenteRaw = useMemo(
     () => asignaciones.find((a) => isVigenteRecord(a)) ?? null,
     [asignaciones],
   );
-  const asignacionVigente = useMemo(() => {
-    if (!asignacionVigenteRaw) return null;
-    const eId =
-      asignacionVigenteRaw.empleadoId ??
-      asignacionVigenteRaw.empleado_id ??
-      getEntityId(asignacionVigenteRaw.empleado);
-    const oId =
-      asignacionVigenteRaw.oficinaId ??
-      asignacionVigenteRaw.oficina_id ??
-      getEntityId(asignacionVigenteRaw.oficina);
-    const dId =
-      asignacionVigenteRaw.direccionId ??
-      asignacionVigenteRaw.direccion_id ??
-      getEntityId(asignacionVigenteRaw.direccion);
-    const hydratedEmp =
-      !asignacionVigenteRaw.empleado && eId != null
-        ? empleadoMap.get(String(eId))
-        : null;
-    const hydratedOfi =
-      !asignacionVigenteRaw.oficina && oId != null
-        ? oficinaMap.get(String(oId))
-        : null;
-    const hydratedDir =
-      !asignacionVigenteRaw.direccion && dId != null
-        ? direccionMap.get(String(dId))
-        : null;
-    return hydratedEmp || hydratedOfi || hydratedDir
-      ? {
-          ...asignacionVigenteRaw,
-          ...(hydratedEmp ? { empleado: hydratedEmp } : {}),
-          ...(hydratedOfi ? { oficina: hydratedOfi } : {}),
-          ...(hydratedDir ? { direccion: hydratedDir } : {}),
-        }
-      : asignacionVigenteRaw;
-  }, [asignacionVigenteRaw, empleadoMap, oficinaMap, direccionMap]);
-
-  const custodia = useMemo(
-    () => describeAsignacionCustodia(asignacionVigente),
-    [asignacionVigente],
+  const { custodia, hydratedAsig: asignacionVigente } = useMemo(
+    () =>
+      resolveCustodia(asignacionVigenteRaw, {
+        empleadoMap,
+        oficinaMap,
+        direccionMap,
+      }),
+    [asignacionVigenteRaw, empleadoMap, oficinaMap, direccionMap],
   );
 
   const auditoriasList = useMemo(
@@ -621,27 +695,31 @@ function BienHistorialPanel({
       mergeBienTimeline({
         movimientos: movimientosList,
         asignaciones,
-        remitoDetalles: normalizeCollection(remDetQuery.data).items,
-        reparaciones: normalizeCollection(repQuery.data).items,
+        remitoDetalles: remitoDetallesList,
+        reparaciones: reparacionesList,
         auditorias: auditoriasList,
         usuarioMap,
         empleadoMap,
         oficinaMap,
         direccionMap,
         ubicacionEstructuraMap,
+        remitoMap,
+        proveedorMap,
         entidadLabel: bienEntidadLabel,
       }),
     [
       movimientosList,
       asignaciones,
-      remDetQuery.data,
-      repQuery.data,
+      remitoDetallesList,
+      reparacionesList,
       auditoriasList,
       usuarioMap,
       empleadoMap,
       oficinaMap,
       direccionMap,
       ubicacionEstructuraMap,
+      remitoMap,
+      proveedorMap,
       bienEntidadLabel,
     ],
   );
@@ -677,7 +755,13 @@ function BienHistorialPanel({
   return (
     <div className="space-y-4">
       <SectionCard
-        title={bien ? summary.descripcion : `Bien #${strId}`}
+        title={
+          bien
+            ? summary.descripcion
+            : bienQuery.isLoading
+              ? "Cargando bien..."
+              : "Bien patrimonial"
+        }
         subtitle="Resumen patrimonial actual y acciones rápidas."
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -753,12 +837,10 @@ function BienHistorialPanel({
                   Ubicación física actual
                 </p>
                 <p className="mt-1 text-sm font-semibold text-on-surface">
-                  {summary.ubicacionNombre || "Sin ubicación física registrada"}
+                  {ubicacionActual.nombre || "Sin ubicación física registrada"}
                 </p>
                 <p className="text-xs text-on-surface-variant">
-                  {[summary.edificioNombre, summary.piso]
-                    .filter(Boolean)
-                    .join(" · ") || "—"}
+                  {ubicacionActual.subtitulo || "—"}
                 </p>
               </div>
 
@@ -857,7 +939,7 @@ function EmpleadoHistorialPanel({
 
   const empleado = useMemo(() => unwrapEntity(empQuery.data), [empQuery.data]);
   const empDisplay = useMemo(
-    () => formatEmpleadoDisplay(empleado, strId),
+    () => formatEmpleadoLabel(empleado, strId, null, "Empleado"),
     [empleado, strId],
   );
 
@@ -880,6 +962,47 @@ function EmpleadoHistorialPanel({
     visibleLimit,
   );
 
+  const missingOfiIds = useMemo(() => {
+    if (!perms.canVerOficina) return [];
+    const ids = new Set();
+    for (const item of [...adscripciones, ...responsabilidades, ...asignaciones]) {
+      if (item?.oficina?.nombre) continue;
+      const oId = extractEntityId(item, "oficinaId", "oficina_id", "oficina");
+      if (oId) ids.add(oId);
+    }
+    return Array.from(ids).slice(0, 25);
+  }, [adscripciones, responsabilidades, asignaciones, perms.canVerOficina]);
+
+  const oficinaMap = useHydratedEntityMap(
+    missingOfiIds,
+    "oficina",
+    oficinaService.getById,
+    perms.canVerOficina,
+  );
+
+  const missingDirIds = useMemo(() => {
+    if (!perms.canVerDireccion) return [];
+    const ids = new Set();
+    for (const item of [...adscripciones, ...asignaciones]) {
+      if (item?.direccion?.nombre) continue;
+      const dId = extractEntityId(item, "direccionId", "direccion_id", "direccion");
+      if (dId) ids.add(dId);
+    }
+    for (const ofi of oficinaMap.values()) {
+      if (ofi?.direccion?.nombre) continue;
+      const dId = extractEntityId(ofi, "direccionId", "direccion_id", "direccion");
+      if (dId) ids.add(dId);
+    }
+    return Array.from(ids).slice(0, 25);
+  }, [adscripciones, asignaciones, oficinaMap, perms.canVerDireccion]);
+
+  const direccionMap = useHydratedEntityMap(
+    missingDirIds,
+    "direccion",
+    direccionService.getById,
+    perms.canVerDireccion,
+  );
+
   const vigentesCount = useMemo(
     () => asignaciones.filter((a) => isVigenteRecord(a)).length,
     [asignaciones],
@@ -892,6 +1015,52 @@ function EmpleadoHistorialPanel({
     () => responsabilidades.filter((r) => isVigenteRecord(r)),
     [responsabilidades],
   );
+
+  const adscripcionVigenteLabel = useMemo(() => {
+    if (!adscripcionVigente) return "";
+    const ofiId = extractEntityId(
+      adscripcionVigente,
+      "oficinaId",
+      "oficina_id",
+      "oficina",
+    );
+    const dirId = extractEntityId(
+      adscripcionVigente,
+      "direccionId",
+      "direccion_id",
+      "direccion",
+    );
+    const resolvedOfi = resolveOficinaObj(
+      adscripcionVigente.oficina,
+      ofiId,
+      oficinaMap,
+    );
+    const ofiDirId = resolvedOfi
+      ? extractEntityId(resolvedOfi, "direccionId", "direccion_id", "direccion")
+      : "";
+    const resolvedDir = resolveDireccionObj(
+      adscripcionVigente.direccion || resolvedOfi?.direccion,
+      dirId || ofiDirId,
+      direccionMap,
+    );
+    const parts = [];
+    if (resolvedOfi?.nombre) parts.push(resolvedOfi.nombre);
+    if (resolvedDir?.nombre && resolvedDir.nombre !== resolvedOfi?.nombre) {
+      parts.push(resolvedDir.nombre);
+    }
+    return parts.join(" · ") || "Adscripción vigente";
+  }, [adscripcionVigente, oficinaMap, direccionMap]);
+
+  const jefaturasVigentesLabel = useMemo(() => {
+    if (jefaturasVigentes.length === 0) return "";
+    return jefaturasVigentes
+      .map((r) => {
+        const ofiId = extractEntityId(r, "oficinaId", "oficina_id", "oficina");
+        const resolvedOfi = resolveOficinaObj(r.oficina, ofiId, oficinaMap);
+        return resolvedOfi?.nombre || "Oficina asignada";
+      })
+      .join(", ");
+  }, [jefaturasVigentes, oficinaMap]);
 
   const auditoriasList = useMemo(
     () => normalizeCollection(audQuery.data).items,
@@ -911,8 +1080,10 @@ function EmpleadoHistorialPanel({
         responsabilidades,
         auditorias: auditoriasList,
         bienMap,
+        oficinaMap,
+        direccionMap,
         usuarioMap,
-        entidadLabel: empDisplay.title,
+        entidadLabel: empleado ? empDisplay.title : "",
       }),
     [
       asignaciones,
@@ -920,7 +1091,10 @@ function EmpleadoHistorialPanel({
       responsabilidades,
       auditoriasList,
       bienMap,
+      oficinaMap,
+      direccionMap,
       usuarioMap,
+      empleado,
       empDisplay.title,
     ],
   );
@@ -947,7 +1121,13 @@ function EmpleadoHistorialPanel({
   return (
     <div className="space-y-4">
       <SectionCard
-        title={empDisplay.title}
+        title={
+          empleado
+            ? empDisplay.title
+            : empQuery.isLoading
+              ? "Cargando empleado..."
+              : "Empleado"
+        }
         subtitle={
           [empDisplay.subtitle, empleado?.cargo].filter(Boolean).join(" · ") ||
           "Resumen institucional del empleado."
@@ -977,18 +1157,7 @@ function EmpleadoHistorialPanel({
               </p>
               {adscripcionVigente ? (
                 <p className="mt-1 text-sm font-semibold text-on-surface">
-                  {[
-                    adscripcionVigente.oficina?.nombre ||
-                      (adscripcionVigente.oficinaId
-                        ? `Oficina #${adscripcionVigente.oficinaId}`
-                        : ""),
-                    adscripcionVigente.direccion?.nombre ||
-                      (adscripcionVigente.direccionId
-                        ? `Dirección #${adscripcionVigente.direccionId}`
-                        : ""),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Adscripción vigente"}
+                  {adscripcionVigenteLabel}
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-on-surface-variant">
@@ -1003,13 +1172,7 @@ function EmpleadoHistorialPanel({
               </p>
               {jefaturasVigentes.length > 0 ? (
                 <p className="mt-1 text-sm font-semibold text-on-surface">
-                  {jefaturasVigentes
-                    .map(
-                      (r) =>
-                        r.oficina?.nombre ||
-                        (r.oficinaId ? `Oficina #${r.oficinaId}` : "Oficina"),
-                    )
-                    .join(", ")}
+                  {jefaturasVigentesLabel}
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-on-surface-variant">
@@ -1078,6 +1241,17 @@ function OficinaHistorialPanel({
     enabled: Boolean(strId && perms.canVerResponsabilidad),
   });
 
+  const adsParams = useMemo(
+    () => ({ oficinaId: strId, noPagination: true }),
+    [strId],
+  );
+  const adsQuery = useQuery({
+    queryKey: queryKeys.list("adscripcionempleado", adsParams),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getAll(adsParams, { signal }),
+    enabled: Boolean(strId && perms.canVerAdscripcion),
+  });
+
   const [visibleLimit, setVisibleLimit] = useState(TIMELINE_WINDOW_STEP);
 
   const audParams = useMemo(
@@ -1106,12 +1280,148 @@ function OficinaHistorialPanel({
     () => normalizeCollection(respQuery.data).items,
     [respQuery.data],
   );
+  const adscripciones = useMemo(() => {
+    const items = normalizeCollection(adsQuery.data).items;
+    return items.filter((a) => {
+      const targetOfiId = extractEntityId(a, "oficinaId", "oficina_id", "oficina");
+      return targetOfiId === strId;
+    });
+  }, [adsQuery.data, strId]);
 
   const bienMap = useHydratedBienMap(
     asignaciones,
     perms.canVerBien,
     visibleLimit,
   );
+
+  const oficinaUbicacionIds = useMemo(() => {
+    if (!perms.canVerUbicacion || !oficina) return [];
+    const uId = extractEntityId(oficina, "ubicacionId", "ubicacion_id", "ubicacion");
+    return uId ? [uId] : [];
+  }, [oficina, perms.canVerUbicacion]);
+
+  const ubicacionEstructuraMap = useHydratedUbicacionEstructuraMap(
+    oficinaUbicacionIds,
+    perms.canVerUbicacion,
+  );
+
+  const missingEdificioIds = useMemo(() => {
+    if (!perms.canVerEdificio || !oficina) return [];
+    if (oficina.edificio?.nombre || oficina.ubicacion?.edificio?.nombre) {
+      return [];
+    }
+    const edId = extractEntityId(oficina, "edificioId", "edificio_id", "edificio");
+    return edId ? [edId] : [];
+  }, [oficina, perms.canVerEdificio]);
+
+  const edificioMap = useHydratedEntityMap(
+    missingEdificioIds,
+    "edificio",
+    edificioService.getById,
+    perms.canVerEdificio,
+  );
+
+  const missingDirIds = useMemo(() => {
+    if (!perms.canVerDireccion) return [];
+    const ids = new Set();
+    if (oficina && !oficina.direccion?.nombre) {
+      const dId = extractEntityId(
+        oficina,
+        "direccionId",
+        "direccion_id",
+        "direccion",
+      );
+      if (dId) ids.add(dId);
+    }
+    for (const item of [...adscripciones, ...asignaciones]) {
+      if (item?.direccion?.nombre) continue;
+      const dId = extractEntityId(item, "direccionId", "direccion_id", "direccion");
+      if (dId) ids.add(dId);
+    }
+    return Array.from(ids).slice(0, 20);
+  }, [oficina, adscripciones, asignaciones, perms.canVerDireccion]);
+
+  const direccionMap = useHydratedEntityMap(
+    missingDirIds,
+    "direccion",
+    direccionService.getById,
+    perms.canVerDireccion,
+  );
+
+  const missingEmpIds = useMemo(() => {
+    if (!perms.canVerEmpleado) return [];
+    const ids = new Set();
+    for (const item of [...responsabilidades, ...adscripciones, ...asignaciones]) {
+      if (item?.empleado?.apellido || item?.empleado?.nombre) continue;
+      const eId = extractEntityId(item, "empleadoId", "empleado_id", "empleado");
+      if (eId) ids.add(eId);
+    }
+    return Array.from(ids).slice(0, 25);
+  }, [responsabilidades, adscripciones, asignaciones, perms.canVerEmpleado]);
+
+  const empleadoMap = useHydratedEntityMap(
+    missingEmpIds,
+    "empleado",
+    empleadoService.getById,
+    perms.canVerEmpleado,
+  );
+
+  const oficinaUbicacionInfo = useMemo(() => {
+    if (!oficina) {
+      return { edificioNombre: "", ubicacionNombre: "", direccionNombre: "" };
+    }
+    const uId = extractEntityId(oficina, "ubicacionId", "ubicacion_id", "ubicacion");
+    const estructura = uId ? ubicacionEstructuraMap.get(uId) : null;
+    const formattedUb = estructura
+      ? formatUbicacionEstructura(estructura, oficina)
+      : null;
+
+    const edId = extractEntityId(oficina, "edificioId", "edificio_id", "edificio");
+    const hydratedEd = edId ? edificioMap.get(edId) : null;
+    const edificioNombre =
+      estructura?.edificio?.nombre ||
+      estructura?.ubicacion?.edificio?.nombre ||
+      oficina.ubicacion?.edificio?.nombre ||
+      oficina.edificio?.nombre ||
+      hydratedEd?.nombre ||
+      "";
+
+    const ubicacionNombre =
+      estructura?.ubicacion?.nombre ||
+      oficina.ubicacion?.nombre ||
+      (formattedUb?.title && formattedUb.title !== oficina.nombre
+        ? formattedUb.title
+        : "") ||
+      "";
+
+    const pisoRaw = estructura?.ubicacion?.piso ?? oficina.ubicacion?.piso ?? oficina.piso ?? "";
+    const pisoText =
+      pisoRaw !== "" && pisoRaw != null
+        ? /^piso\b/i.test(String(pisoRaw).trim())
+          ? String(pisoRaw).trim()
+          : `Piso ${String(pisoRaw).trim()}`
+        : "";
+
+    const dirId = extractEntityId(
+      oficina,
+      "direccionId",
+      "direccion_id",
+      "direccion",
+    );
+    const resolvedDir = resolveDireccionObj(oficina.direccion, dirId, direccionMap);
+    const direccionNombre = resolvedDir?.nombre || "";
+
+    const ubicacionDisplay = [edificioNombre, ubicacionNombre, pisoText]
+      .filter((val, idx, arr) => Boolean(val) && arr.indexOf(val) === idx)
+      .join(" · ");
+
+    return {
+      edificioNombre,
+      ubicacionNombre,
+      direccionNombre,
+      ubicacionDisplay,
+    };
+  }, [oficina, ubicacionEstructuraMap, edificioMap, direccionMap]);
 
   const vigentesCount = useMemo(
     () => asignaciones.filter((a) => isVigenteRecord(a)).length,
@@ -1136,17 +1446,23 @@ function OficinaHistorialPanel({
       mergeEntidadTimeline({
         tipoEntidad: "OFICINA",
         asignaciones,
+        adscripciones,
         responsabilidades,
         auditorias: auditoriasList,
         bienMap,
+        empleadoMap,
+        direccionMap,
         usuarioMap,
         entidadLabel: oficina?.nombre || "",
       }),
     [
       asignaciones,
+      adscripciones,
       responsabilidades,
       auditoriasList,
       bienMap,
+      empleadoMap,
+      direccionMap,
       usuarioMap,
       oficina?.nombre,
     ],
@@ -1156,7 +1472,7 @@ function OficinaHistorialPanel({
     const chips = [
       { value: "TODO", label: "Todo" },
       { value: "ASIGNACION", label: "Asignaciones / Custodia" },
-      { value: "ESTRUCTURA", label: "Jefaturas / Responsables" },
+      { value: "ESTRUCTURA", label: "Jefaturas / Adscripciones" },
     ];
     if (perms.canVerAuditoria) {
       chips.push({ value: "AUDITORIA", label: "Auditoría" });
@@ -1165,25 +1481,39 @@ function OficinaHistorialPanel({
   }, [perms.canVerAuditoria]);
 
   const isLoadingTimeline =
-    asigQuery.isLoading || respQuery.isLoading || audQuery.isLoading;
+    asigQuery.isLoading ||
+    respQuery.isLoading ||
+    adsQuery.isLoading ||
+    audQuery.isLoading;
   const firstError = ofiQuery.error || asigQuery.error || null;
 
-  const responsableDisplay = responsableVigente
-    ? formatEmpleadoDisplay(
-        responsableVigente.empleado,
-        responsableVigente.empleadoId ?? responsableVigente.empleado_id,
-      ).title
-    : "";
+  const responsableDisplay = useMemo(() => {
+    if (!responsableVigente) return "";
+    const empId = extractEntityId(
+      responsableVigente,
+      "empleadoId",
+      "empleado_id",
+      "empleado",
+    );
+    return formatEmpleadoLabel(
+      responsableVigente.empleado,
+      empId,
+      empleadoMap,
+      "Responsable asignado",
+    ).title;
+  }, [responsableVigente, empleadoMap]);
 
   return (
     <div className="space-y-4">
       <SectionCard
-        title={oficina?.nombre || `Oficina #${strId}`}
+        title={
+          oficina?.nombre ||
+          (ofiQuery.isLoading ? "Cargando oficina..." : "Oficina")
+        }
         subtitle={
           [
-            oficina?.ubicacion?.edificio?.nombre || oficina?.edificio?.nombre,
-            oficina?.ubicacion?.nombre,
-            oficina?.direccion?.nombre,
+            oficinaUbicacionInfo.ubicacionDisplay,
+            oficinaUbicacionInfo.direccionNombre,
           ]
             .filter(Boolean)
             .join(" · ") || "Resumen patrimonial de la oficina."
@@ -1198,14 +1528,14 @@ function OficinaHistorialPanel({
                 Edificio / Ubicación
               </p>
               <p className="mt-1 text-sm font-semibold text-on-surface">
-                {[
-                  oficina?.ubicacion?.edificio?.nombre ||
-                    oficina?.edificio?.nombre,
-                  oficina?.ubicacion?.nombre,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "Sin ubicación asociada"}
+                {oficinaUbicacionInfo.ubicacionDisplay ||
+                  "Sin ubicación asociada"}
               </p>
+              {oficinaUbicacionInfo.direccionNombre && (
+                <p className="text-xs text-on-surface-variant">
+                  {oficinaUbicacionInfo.direccionNombre}
+                </p>
+              )}
             </div>
 
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
@@ -1270,6 +1600,27 @@ function DireccionHistorialPanel({
     enabled: Boolean(strId && perms.canVerAsignacion),
   });
 
+  const adsParams = useMemo(
+    () => ({ direccionId: strId, noPagination: true }),
+    [strId],
+  );
+  const adsQuery = useQuery({
+    queryKey: queryKeys.list("adscripcionempleado", adsParams),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getAll(adsParams, { signal }),
+    enabled: Boolean(strId && perms.canVerAdscripcion),
+  });
+
+  const ofiDirParams = useMemo(
+    () => ({ direccionId: strId, noPagination: true }),
+    [strId],
+  );
+  const ofiDirQuery = useQuery({
+    queryKey: queryKeys.list("oficina", ofiDirParams),
+    queryFn: ({ signal }) => oficinaService.getAll(ofiDirParams, { signal }),
+    enabled: Boolean(strId && perms.canVerOficina),
+  });
+
   const [visibleLimit, setVisibleLimit] = useState(TIMELINE_WINDOW_STEP);
 
   const audParams = useMemo(
@@ -1290,20 +1641,306 @@ function DireccionHistorialPanel({
   });
 
   const direccion = useMemo(() => unwrapEntity(dirQuery.data), [dirQuery.data]);
-  const asignaciones = useMemo(
-    () => normalizeCollection(asigQuery.data).items,
-    [asigQuery.data],
+  const asignacionesDirectas = useMemo(() => {
+    const items = normalizeCollection(asigQuery.data).items;
+    return items.filter((a) => {
+      const targetDirId = extractEntityId(
+        a,
+        "direccionId",
+        "direccion_id",
+        "direccion",
+      );
+      return !targetDirId || targetDirId === strId;
+    });
+  }, [asigQuery.data, strId]);
+
+  const adscripciones = useMemo(() => {
+    const items = normalizeCollection(adsQuery.data).items;
+    return items.filter((a) => {
+      const targetDirId = extractEntityId(
+        a,
+        "direccionId",
+        "direccion_id",
+        "direccion",
+      );
+      return targetDirId === strId;
+    });
+  }, [adsQuery.data, strId]);
+
+  const adscripcionesVigentes = useMemo(
+    () => adscripciones.filter((a) => isVigenteRecord(a)),
+    [adscripciones],
   );
+
+  const oficinasDependientes = useMemo(() => {
+    const items = normalizeCollection(ofiDirQuery.data).items;
+    return items.filter((o) => {
+      const targetDirId = extractEntityId(
+        o,
+        "direccionId",
+        "direccion_id",
+        "direccion",
+      );
+      return targetDirId === strId;
+    });
+  }, [ofiDirQuery.data, strId]);
+
+  const oficinasDependientesMap = useMemo(() => {
+    const map = new Map();
+    for (const ofi of oficinasDependientes) {
+      const oId = getEntityId(ofi);
+      if (oId !== "" && oId != null) map.set(String(oId), ofi);
+    }
+    return map;
+  }, [oficinasDependientes]);
+
+  const oficinaIdsDependientes = useMemo(
+    () => Array.from(oficinasDependientesMap.keys()).slice(0, 40),
+    [oficinasDependientesMap],
+  );
+
+  const adscriptoEmpIdsVigentes = useMemo(() => {
+    const ids = new Set();
+    for (const ads of adscripcionesVigentes) {
+      const empId = extractEntityId(ads, "empleadoId", "empleado_id", "empleado");
+      if (empId) ids.add(empId);
+    }
+    return Array.from(ids).slice(0, 50);
+  }, [adscripcionesVigentes]);
+
+  const ofiAsigQueries = useQueries({
+    queries: oficinaIdsDependientes.map((oId) => ({
+      queryKey: queryKeys.list("asignacion", {
+        oficinaId: oId,
+        noPagination: true,
+      }),
+      queryFn: ({ signal }) =>
+        asignacionService.getAll(
+          { oficinaId: oId, noPagination: true },
+          { signal },
+        ),
+      enabled: Boolean(oId && perms.canVerAsignacion),
+      staleTime: 1000 * 60 * 2,
+    })),
+  });
+
+  const empAsigQueries = useQueries({
+    queries: adscriptoEmpIdsVigentes.map((eId) => ({
+      queryKey: queryKeys.custom("asignacion", "por-empleado", eId),
+      queryFn: ({ signal }) =>
+        asignacionService.getPorEmpleado(eId, { signal }),
+      enabled: Boolean(eId && perms.canVerAsignacion),
+      staleTime: 1000 * 60 * 2,
+    })),
+  });
+
+  const asignacionesConsolidadas = useMemo(() => {
+    const byId = new Map();
+    const register = (item, fallbackScope, fallbackIdx) => {
+      if (!item || typeof item !== "object") return;
+      const rawId = getEntityId(item);
+      const key =
+        rawId !== "" && rawId != null
+          ? String(rawId)
+          : `${fallbackScope}-${fallbackIdx}`;
+      if (byId.has(key)) return;
+      const empId = extractEntityId(item, "empleadoId", "empleado_id", "empleado");
+      const ofiId = extractEntityId(item, "oficinaId", "oficina_id", "oficina");
+      const scope = empId
+        ? "PERSONAL"
+        : ofiId
+          ? "OFICINA"
+          : fallbackScope;
+      byId.set(key, { ...item, _direccionScope: scope });
+    };
+
+    asignacionesDirectas.forEach((a, idx) => register(a, "DIRECTA", idx));
+
+    oficinaIdsDependientes.forEach((oId, qIdx) => {
+      const items = normalizeCollection(ofiAsigQueries[qIdx]?.data).items;
+      items.forEach((a, idx) => {
+        const targetOfiId = extractEntityId(
+          a,
+          "oficinaId",
+          "oficina_id",
+          "oficina",
+        );
+        if (!targetOfiId || targetOfiId === oId) {
+          register(a, "OFICINA", `${oId}-${idx}`);
+        }
+      });
+    });
+
+    adscriptoEmpIdsVigentes.forEach((eId, qIdx) => {
+      const items = normalizeCollection(empAsigQueries[qIdx]?.data).items;
+      items.forEach((a, idx) => {
+        const targetEmpId = extractEntityId(
+          a,
+          "empleadoId",
+          "empleado_id",
+          "empleado",
+        );
+        if (!targetEmpId || targetEmpId === eId) {
+          register(a, "PERSONAL", `${eId}-${idx}`);
+        }
+      });
+    });
+
+    return Array.from(byId.values());
+  }, [
+    asignacionesDirectas,
+    oficinaIdsDependientes,
+    ofiAsigQueries,
+    adscriptoEmpIdsVigentes,
+    empAsigQueries,
+  ]);
+
   const bienMap = useHydratedBienMap(
-    asignaciones,
+    asignacionesConsolidadas,
     perms.canVerBien,
     visibleLimit,
   );
 
-  const vigentesCount = useMemo(
-    () => asignaciones.filter((a) => isVigenteRecord(a)).length,
-    [asignaciones],
+  const missingPadreIds = useMemo(() => {
+    if (!perms.canVerDireccion || !direccion) return [];
+    if (direccion.direccionPadre?.nombre) return [];
+    const pId = extractEntityId(
+      direccion,
+      "direccionPadreId",
+      "direccion_padre_id",
+      "direccionPadre",
+    );
+    return pId && pId !== strId ? [pId] : [];
+  }, [direccion, strId, perms.canVerDireccion]);
+
+  const padreDireccionMap = useHydratedEntityMap(
+    missingPadreIds,
+    "direccion",
+    direccionService.getById,
+    perms.canVerDireccion,
   );
+
+  const missingEmpresaIds = useMemo(() => {
+    if (!perms.canVerEmpresa || !direccion) return [];
+    if (direccion.empresa?.nombre || direccion.empresa?.razonSocial) return [];
+    const empId = extractEntityId(direccion, "empresaId", "empresa_id", "empresa");
+    return empId ? [empId] : [];
+  }, [direccion, perms.canVerEmpresa]);
+
+  const empresaMap = useHydratedEntityMap(
+    missingEmpresaIds,
+    "empresa",
+    empresaService.getById,
+    perms.canVerEmpresa,
+  );
+
+  const missingEmpIds = useMemo(() => {
+    if (!perms.canVerEmpleado) return [];
+    const ids = new Set();
+    for (const item of [...adscripciones, ...asignacionesConsolidadas]) {
+      if (item?.empleado?.apellido || item?.empleado?.nombre) continue;
+      const eId = extractEntityId(item, "empleadoId", "empleado_id", "empleado");
+      if (eId) ids.add(eId);
+    }
+    return Array.from(ids).slice(0, 35);
+  }, [adscripciones, asignacionesConsolidadas, perms.canVerEmpleado]);
+
+  const empleadoMap = useHydratedEntityMap(
+    missingEmpIds,
+    "empleado",
+    empleadoService.getById,
+    perms.canVerEmpleado,
+  );
+
+  const missingOfiIds = useMemo(() => {
+    if (!perms.canVerOficina) return [];
+    const ids = new Set();
+    for (const item of [...adscripciones, ...asignacionesConsolidadas]) {
+      if (item?.oficina?.nombre) continue;
+      const oId = extractEntityId(item, "oficinaId", "oficina_id", "oficina");
+      if (oId && !oficinasDependientesMap.has(oId)) ids.add(oId);
+    }
+    return Array.from(ids).slice(0, 25);
+  }, [
+    adscripciones,
+    asignacionesConsolidadas,
+    oficinasDependientesMap,
+    perms.canVerOficina,
+  ]);
+
+  const hydratedOficinaMap = useHydratedEntityMap(
+    missingOfiIds,
+    "oficina",
+    oficinaService.getById,
+    perms.canVerOficina,
+  );
+
+  const oficinaMap = useMemo(() => {
+    const merged = new Map(oficinasDependientesMap);
+    for (const [k, v] of hydratedOficinaMap.entries()) {
+      merged.set(k, v);
+    }
+    return merged;
+  }, [oficinasDependientesMap, hydratedOficinaMap]);
+
+  const direccionMeta = useMemo(() => {
+    if (!direccion) return { padreNombre: "", empresaNombre: "" };
+    const pId = extractEntityId(
+      direccion,
+      "direccionPadreId",
+      "direccion_padre_id",
+      "direccionPadre",
+    );
+    const resolvedPadre = resolveDireccionObj(
+      direccion.direccionPadre,
+      pId,
+      padreDireccionMap,
+    );
+    const empId = extractEntityId(direccion, "empresaId", "empresa_id", "empresa");
+    const hydratedEmpresa = empId ? empresaMap.get(empId) : null;
+    const empresaNombre =
+      direccion.empresa?.nombre ||
+      direccion.empresa?.razonSocial ||
+      hydratedEmpresa?.nombre ||
+      hydratedEmpresa?.razonSocial ||
+      "";
+    return {
+      padreNombre: resolvedPadre?.nombre || "",
+      empresaNombre,
+    };
+  }, [direccion, padreDireccionMap, empresaMap]);
+
+  const bienesResumen = useMemo(() => {
+    const seenBienes = new Map();
+    const priority = { DIRECTA: 3, OFICINA: 2, PERSONAL: 1 };
+    for (const asig of asignacionesConsolidadas) {
+      if (!isVigenteRecord(asig)) continue;
+      const bId =
+        extractEntityId(asig, "bienId", "bien_id", "bien") ||
+        `asig-${getEntityId(asig)}`;
+      const scope = asig._direccionScope || "DIRECTA";
+      const existing = seenBienes.get(bId);
+      if (!existing || (priority[scope] || 0) > (priority[existing] || 0)) {
+        seenBienes.set(bId, scope);
+      }
+    }
+    let directos = 0;
+    let enOficinas = 0;
+    let enPersonal = 0;
+    for (const scope of seenBienes.values()) {
+      if (scope === "DIRECTA") directos += 1;
+      else if (scope === "OFICINA") enOficinas += 1;
+      else enPersonal += 1;
+    }
+    return {
+      total: seenBienes.size,
+      directos,
+      enOficinas,
+      enPersonal,
+    };
+  }, [asignacionesConsolidadas]);
+
+  const adscriptosVigentesCount = adscripcionesVigentes.length;
 
   const auditoriasList = useMemo(
     () => normalizeCollection(audQuery.data).items,
@@ -1318,13 +1955,25 @@ function DireccionHistorialPanel({
     () =>
       mergeEntidadTimeline({
         tipoEntidad: "DIRECCION",
-        asignaciones,
+        asignaciones: asignacionesConsolidadas,
+        adscripciones,
         auditorias: auditoriasList,
         bienMap,
+        empleadoMap,
+        oficinaMap,
         usuarioMap,
         entidadLabel: direccion?.nombre || "",
       }),
-    [asignaciones, auditoriasList, bienMap, usuarioMap, direccion?.nombre],
+    [
+      asignacionesConsolidadas,
+      adscripciones,
+      auditoriasList,
+      bienMap,
+      empleadoMap,
+      oficinaMap,
+      usuarioMap,
+      direccion?.nombre,
+    ],
   );
 
   const filterChips = useMemo(() => {
@@ -1332,42 +1981,97 @@ function DireccionHistorialPanel({
       { value: "TODO", label: "Todo" },
       { value: "ASIGNACION", label: "Asignaciones / Custodia" },
     ];
+    if (perms.canVerAdscripcion) {
+      chips.push({ value: "ESTRUCTURA", label: "Personal adscripto" });
+    }
     if (perms.canVerAuditoria) {
       chips.push({ value: "AUDITORIA", label: "Auditoría" });
     }
     return chips;
-  }, [perms.canVerAuditoria]);
+  }, [perms.canVerAdscripcion, perms.canVerAuditoria]);
 
-  const isLoadingTimeline = asigQuery.isLoading || audQuery.isLoading;
+  const isLoadingTimeline =
+    asigQuery.isLoading ||
+    adsQuery.isLoading ||
+    ofiDirQuery.isLoading ||
+    audQuery.isLoading ||
+    ofiAsigQueries.some((q) => q.isLoading) ||
+    empAsigQueries.some((q) => q.isLoading);
   const firstError = dirQuery.error || asigQuery.error || null;
 
   return (
     <div className="space-y-4">
       <SectionCard
-        title={direccion?.nombre || `Dirección #${strId}`}
+        title={
+          direccion?.nombre ||
+          (dirQuery.isLoading ? "Cargando dirección..." : "Dirección")
+        }
         subtitle={
-          [direccion?.sigla, direccion?.codigo].filter(Boolean).join(" · ") ||
-          "Resumen patrimonial de la dirección."
+          [
+            direccion?.sigla,
+            direccion?.codigo,
+            direccionMeta.padreNombre
+              ? `Depende de ${direccionMeta.padreNombre}`
+              : "",
+            direccionMeta.empresaNombre,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "Resumen patrimonial de la dirección."
         }
       >
         {dirQuery.isLoading ? (
           <QuickModalBodySkeleton label="Cargando datos de la dirección..." />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
               <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
                 Dirección
               </p>
               <p className="mt-1 text-sm font-semibold text-on-surface">
-                {direccion?.nombre || `Dirección #${strId}`}
+                {direccion?.nombre || "Dirección"}
+              </p>
+              {(direccionMeta.padreNombre ||
+                direccionMeta.empresaNombre ||
+                oficinasDependientes.length > 0) && (
+                <p className="text-xs text-on-surface-variant">
+                  {[
+                    direccionMeta.padreNombre
+                      ? `Depende de ${direccionMeta.padreNombre}`
+                      : "",
+                    direccionMeta.empresaNombre,
+                    oficinasDependientes.length > 0
+                      ? `${oficinasDependientes.length} ${oficinasDependientes.length === 1 ? "oficina dependiente" : "oficinas dependientes"}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+            </div>
+            <div className="rounded border border-outline-variant bg-surface-container-low p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                Personal adscripto vigente
+              </p>
+              <p className="mt-1 text-xl font-semibold text-on-surface tabular-nums">
+                {adscriptosVigentesCount}
               </p>
             </div>
             <div className="rounded border border-outline-variant bg-surface-container-low p-3">
               <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Bienes bajo custodia vigente
+                Bienes bajo el área (vigentes)
               </p>
               <p className="mt-1 text-xl font-semibold text-primary tabular-nums">
-                {vigentesCount}
+                {bienesResumen.total}
+              </p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-on-surface-variant tabular-nums">
+                <span>
+                  {bienesResumen.directos}{" "}
+                  {bienesResumen.directos === 1 ? "directo" : "directos"}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{bienesResumen.enOficinas} en oficinas</span>
+                <span aria-hidden="true">·</span>
+                <span>{bienesResumen.enPersonal} en personal</span>
               </p>
             </div>
           </div>
@@ -1416,6 +2120,10 @@ export function Component() {
       canVerAuditoria: can(permiso(ACCIONES.VER, RECURSOS.AUDITORIA)),
       canVerUsuario: can(permiso(ACCIONES.VER, RECURSOS.USUARIO)),
       canVerUbicacion: can(permiso(ACCIONES.VER, RECURSOS.UBICACION)),
+      canVerEdificio: can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO)),
+      canVerEmpresa: can(permiso(ACCIONES.VER, RECURSOS.EMPRESA)),
+      canVerProveedor: can(permiso(ACCIONES.VER, RECURSOS.PROVEEDOR)),
+      canVerRemito: can(permiso(ACCIONES.VER, RECURSOS.REMITO)),
     }),
     [can],
   );
@@ -1738,7 +2446,7 @@ export function Component() {
                               .filter(Boolean)
                               .join(" · ");
                           } else if (activeTipo === "OFICINA") {
-                            primaryText = item.nombre || `Oficina #${itemId}`;
+                            primaryText = item.nombre || "Oficina sin nombre";
                             secondaryText = [
                               item.ubicacion?.edificio?.nombre ||
                                 item.edificio?.nombre,
@@ -1747,7 +2455,7 @@ export function Component() {
                               .filter(Boolean)
                               .join(" · ");
                           } else {
-                            primaryText = item.nombre || `Dirección #${itemId}`;
+                            primaryText = item.nombre || "Dirección sin nombre";
                             secondaryText = [item.sigla, item.codigo]
                               .filter(Boolean)
                               .join(" · ");

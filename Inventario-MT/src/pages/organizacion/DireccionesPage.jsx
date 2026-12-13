@@ -6,8 +6,8 @@ import {
   useEdificio,
   useEmpleado,
   useEmpresa,
-  useUbicacion,
 } from "@/hooks";
+import { oficinaService } from "@/services";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida } from "@/domain";
@@ -68,10 +68,6 @@ export function Component() {
     autoFetch: false,
     initialParams: { noPagination: true },
   });
-  const ubicaciones = useUbicacion({
-    autoFetch: false,
-    initialParams: { noPagination: true },
-  });
   const empleados = useEmpleado({
     autoFetch: false,
     initialParams: { noPagination: true },
@@ -111,7 +107,6 @@ export function Component() {
   const [ofiForm, setOfiForm] = useState({
     nombre: "",
     edificioId: "",
-    ubicacionId: "",
     numero: "",
     piso: "",
     internoTelefonico: "",
@@ -131,34 +126,6 @@ export function Component() {
       }),
     [edificios.data],
   );
-
-  const ubicacionOptions = useMemo(() => {
-    if (!ofiForm.edificioId) return [];
-    return ubicaciones.data
-      .filter(
-        (u) =>
-          String(u.edificioId ?? u.edificio?.id ?? "") ===
-          String(ofiForm.edificioId),
-      )
-      .map((u) => {
-        const id = getEntityId(u);
-        const label =
-          u.nombre ||
-          [u.piso, u.sector].filter(Boolean).join(" - ") ||
-          `Ubicación #${id}`;
-        const sublabel = [
-          u.piso ? `Piso ${u.piso}` : "",
-          u.sector ? `Sector ${u.sector}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return {
-          value: String(id),
-          label,
-          sublabel: sublabel !== label ? sublabel : "",
-        };
-      });
-  }, [ubicaciones.data, ofiForm.edificioId]);
 
   const empleadoOptions = useMemo(
     () =>
@@ -254,7 +221,6 @@ export function Component() {
       setCatalogsLoading(true);
       Promise.allSettled([
         edificios.fetchAll({ noPagination: true }, { silent: true }),
-        ubicaciones.fetchAll({ noPagination: true }, { silent: true }),
         empleados.fetchAll({ noPagination: true }, { silent: true }),
         bienes.fetchAll({ noPagination: true }, { silent: true }),
       ]).finally(() => {
@@ -662,7 +628,7 @@ export function Component() {
             ]) && (
               <div className="space-y-3">
                 {catalogsLoading && (
-                  <LoadingSpinner label="Cargando catálogos (edificios, ubicaciones, empleados y bienes)..." />
+                  <LoadingSpinner label="Cargando catálogos (edificios, empleados y bienes)..." />
                 )}
                 <div
                   role="tablist"
@@ -746,25 +712,19 @@ export function Component() {
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
-                        if (
-                          !ofiForm.nombre.trim() ||
-                          !ofiForm.edificioId ||
-                          !ofiForm.ubicacionId
-                        ) {
+                        if (!ofiForm.nombre.trim() || !ofiForm.edificioId) {
                           showError(
                             "Campos obligatorios",
-                            "Completá nombre, edificio y ubicación física para crear la oficina.",
+                            "Completá nombre y edificio para crear la oficina.",
                           );
                           return;
                         }
                         try {
-                          await direcciones.crearOficina(selectedId, {
-                            nombre: ofiForm.nombre.trim(),
+                          await oficinaService.create({
+                            direccionId: Number(selectedId) || selectedId,
                             edificioId:
                               Number(ofiForm.edificioId) || ofiForm.edificioId,
-                            ubicacionId:
-                              Number(ofiForm.ubicacionId) ||
-                              ofiForm.ubicacionId,
+                            nombre: ofiForm.nombre.trim(),
                             ...(ofiForm.numero.trim()
                               ? { numero: ofiForm.numero.trim() }
                               : {}),
@@ -781,7 +741,6 @@ export function Component() {
                           setOfiForm({
                             nombre: "",
                             edificioId: "",
-                            ubicacionId: "",
                             numero: "",
                             piso: "",
                             internoTelefonico: "",
@@ -801,7 +760,17 @@ export function Component() {
                       className="space-y-2 rounded border border-outline-variant p-3"
                     >
                       <p className="text-xs font-semibold">
-                        Crear un oficina que dependa de la dirección
+                        Crear una oficina que dependa de la dirección
+                      </p>
+                      <p className="flex items-start gap-2 rounded border border-primary/25 bg-primary-container/50 px-2.5 py-1.5 text-[11px] text-on-surface">
+                        <i
+                          className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          La oficina quedará registrada en el edificio
+                          seleccionado y disponible para asignar bienes.
+                        </span>
                       </p>
                       <div className="grid gap-2">
                         <label className="space-y-1 text-xs">
@@ -824,7 +793,6 @@ export function Component() {
                               setOfiForm((prev) => ({
                                 ...prev,
                                 edificioId: val,
-                                ubicacionId: "",
                               }))
                             }
                             options={edificioOptions}
@@ -834,26 +802,6 @@ export function Component() {
                                 : "Buscar edificio..."
                             }
                             disabled={catalogsLoading}
-                            required
-                          />
-                        </label>
-                        <label className="space-y-1 text-xs">
-                          <span>Tipo de ubicacion *</span>
-                          <SearchableSelect
-                            value={ofiForm.ubicacionId}
-                            onChange={(val) =>
-                              setOfiForm((prev) => ({
-                                ...prev,
-                                ubicacionId: val,
-                              }))
-                            }
-                            options={ubicacionOptions}
-                            placeholder={
-                              !ofiForm.edificioId
-                                ? "Seleccioná un edificio primero"
-                                : "Buscar un tipo de ubicación..."
-                            }
-                            disabled={!ofiForm.edificioId || catalogsLoading}
                             required
                           />
                         </label>

@@ -8,6 +8,7 @@ import { asignacionService } from "@/services/inventario/asignacionService";
 import { bienService } from "@/services/inventario/bienService";
 import { remitoService } from "@/services/inventario/remitoService";
 import { remitoDetalleService } from "@/services/inventario/remitoDetalleService";
+import { adscripcionEmpleadoService } from "@/services/organizacion/adscripcionEmpleadoService";
 import { direccionService } from "@/services/organizacion/direccionService";
 import { empleadoService } from "@/services/organizacion/empleadoService";
 import { empresaService } from "@/services/organizacion/empresaService";
@@ -911,34 +912,245 @@ export async function resolverComprobanteParaImpresion(params = {}) {
     resolvedRemito = extractEntity(rawRem, ["remito"]);
   }
 
+/**
+ * Hidrata detalles y ubicaciones faltantes cuando un snapshotDocumental trae IDs crudos
+ * o carece de ubicación de origen/destino en alguno de sus bienes.
+ */
+async function hidratarUbicacionesParaSnapshot({
+  remito,
+  remitoId,
+  snapshot,
+  remitoDetalles = [],
+  ubicacionOrigen = null,
+  ubicacionDestino = null,
+  bienes = [],
+  catalogos = {},
+  params = {},
+  requestOptions = {},
+}) {
+  let detalles = Array.isArray(remitoDetalles) ? [...remitoDetalles] : [];
+  const bienesSnap = Array.isArray(snapshot?.bienes) ? snapshot.bienes : [];
+
+  const faltaUbicEnSnapshot =
+    bienesSnap.length === 0 ||
+    bienesSnap.some(
+      (b) =>
+        (!b?.ubicacionOrigen && !b?.ubicacionAnterior) ||
+        (!b?.ubicacionDestino && !b?.ubicacionNueva),
+    );
+
+  if (detalles.length === 0 && (faltaUbicEnSnapshot || !Array.isArray(snapshot?.bienes))) {
+    const inlineDetalles = remito?.detalles ?? remito?.remitoDetalles;
+    if (Array.isArray(inlineDetalles) && inlineDetalles.length > 0) {
+      detalles = inlineDetalles;
+    } else if (remitoId) {
+      const rawDet = await remitoDetalleService
+        .getPorRemito(remitoId, requestOptions)
+        .catch(() => null);
+      detalles = extractCollectionItems(rawDet);
+    }
+  }
+
+  const ubicacionesMap = toEntityMap(
+    params.ubicacionesMap ?? catalogos.ubicaciones ?? params.ubicaciones,
+  );
+  const edificiosMap = toEntityMap(
+    params.edificiosMap ?? catalogos.edificios ?? params.edificios,
+  );
+  const empleadosMap = toEntityMap(
+    params.empleadosMap ?? catalogos.empleados ?? params.empleados,
+  );
+  const oficinasMap = toEntityMap(
+    params.oficinasMap ?? catalogos.oficinas ?? params.oficinas,
+  );
+
+  const idsToFetch = new Set();
+  const inspectUbicRef = (val) => {
+    if (val === null || val === undefined || val === "") return;
+    if (typeof val === "number" || (typeof val === "string" && /^\d+$/.test(val.trim()))) {
+      const key = String(val).trim();
+      const existing = ubicacionesMap.get(key);
+      if (!existing || !existing.nombre) {
+        idsToFetch.add(key);
+      }
+      return;
+    }
+    if (typeof val === "object") {
+      const id = val.ubicacionId ?? getEntityId(val);
+      if (id && val.nombre) {
+        ubicacionesMap.set(String(id), val);
+      } else if (id) {
+        const key = String(id);
+        const existing = ubicacionesMap.get(key);
+        if (!existing || !existing.nombre) {
+          idsToFetch.add(key);
+        }
+      }
+    }
+  };
+
+  // Si el destinatario/custodio es un EMPLEADO, hidratar su adscripción vigente -> oficina -> ubicación
+  const destTipoSnap = String(snapshot?.destinatario?.tipo ?? "").toUpperCase();
+  const isDevolucionSnap =
+    String(
+      snapshot?.tipoDocumento ?? snapshot?.tipoOperacion ?? "",
+    ).toUpperCase() === "DEVOLUCION";
+  const targetEmpId =
+    destTipoSnap === "EMPLEADO"
+      ? (snapshot?.destinatario?.empleadoId ??
+        snapshot?.destinatario?.id ??
+        (isDevolucionSnap
+          ? (snapshot?.emisor?.empleadoId ?? snapshot?.emisor?.id)
+          : (snapshot?.receptor?.empleadoId ?? snapshot?.receptor?.id)) ??
+        null)
+      : null;
+
+  if (targetEmpId) {
+    const empKey = String(targetEmpId);
+    const existingEmp = empleadosMap.get(empKey) || { id: targetEmpId };
+    let adscripciones = Array.isArray(existingEmp.adscripciones)
+      ? existingEmp.adscripciones
+      : [];
+    if (adscripciones.length === 0) {
+      const rawAds = await adscripcionEmpleadoService
+        .getPorEmpleado(targetEmpId, requestOptions)
+        .catch(() => null);
+      adscripciones = extractCollectionItems(rawAds);
+      if (adscripciones.length > 0) {
+        empleadosMap.set(empKey, { ...existingEmp, adscripciones });
+      }
+    }
+    const vigente =
+      adscripciones.find((a) => !a?.fechaHasta && a?.vigente !== false) ||
+      adscripciones[0] ||
+      null;
+    if (vigente) {
+      inspectUbicRef(vigente.ubicacion);
+      inspectUbicRef(vigente.ubicacionId);
+      const ofiId = vigente.oficinaId ?? getEntityId(vigente.oficina);
+      let ofiObj =
+        vigente.oficina && typeof vigente.oficina === "object"
+          ? vigente.oficina
+          : ofiId
+            ? oficinasMap.get(String(ofiId)) || null
+            : null;
+      if (ofiId && (!ofiObj || (!ofiObj.ubicacion && !ofiObj.ubicacionId))) {
+        const fetchedOfi = extractEntity(
+          await oficinaService.getById(ofiId, requestOptions).catch(() => null),
+          ["oficina"],
+        );
+        if (fetchedOfi) {
+          ofiObj = fetchedOfi;
+          oficinasMap.set(String(ofiId), fetchedOfi);
+        }
+      } else if (ofiId && ofiObj) {
+        oficinasMap.set(String(ofiId), ofiObj);
+      }
+      if (ofiObj) {
+        inspectUbicRef(ofiObj.ubicacion);
+        inspectUbicRef(ofiObj.ubicacionId);
+      }
+    }
+  }
+
+  inspectUbicRef(ubicacionOrigen);
+  inspectUbicRef(ubicacionDestino);
+  inspectUbicRef(snapshot?.destinatario?.ubicacion);
+  inspectUbicRef(snapshot?.destinatario?.ubicacionId);
+  inspectUbicRef(snapshot?.emisor?.ubicacion);
+  inspectUbicRef(snapshot?.emisor?.ubicacionId);
+  inspectUbicRef(snapshot?.receptor?.ubicacion);
+  inspectUbicRef(snapshot?.receptor?.ubicacionId);
+
+  for (const b of bienesSnap) {
+    inspectUbicRef(b?.ubicacionOrigen);
+    inspectUbicRef(b?.ubicacionAnterior);
+    inspectUbicRef(b?.ubicacionOrigenId);
+    inspectUbicRef(b?.ubicacionAnteriorId);
+    inspectUbicRef(b?.ubicacionDestino);
+    inspectUbicRef(b?.ubicacionNueva);
+    inspectUbicRef(b?.ubicacionDestinoId);
+    inspectUbicRef(b?.ubicacionNuevaId);
+    inspectUbicRef(b?.ubicacion);
+    inspectUbicRef(b?.ubicacionId);
+  }
+
+  for (const d of detalles) {
+    inspectUbicRef(d?.ubicacionOrigen);
+    inspectUbicRef(d?.ubicacionAnterior);
+    inspectUbicRef(d?.ubicacionOrigenId);
+    inspectUbicRef(d?.ubicacionAnteriorId);
+    inspectUbicRef(d?.ubicacionDestino);
+    inspectUbicRef(d?.ubicacionNueva);
+    inspectUbicRef(d?.ubicacionDestinoId);
+    inspectUbicRef(d?.ubicacionNuevaId);
+  }
+
+  const bienesList = Array.isArray(bienes) ? bienes : [];
+  for (const b of bienesList) {
+    if (b && typeof b === "object") {
+      inspectUbicRef(b.ubicacion);
+      inspectUbicRef(b.ubicacionId);
+    }
+  }
+
+  if (idsToFetch.size > 0) {
+    await Promise.all(
+      Array.from(idsToFetch).map(async (uId) => {
+        const fetched = extractEntity(
+          await ubicacionService.getById(uId, requestOptions).catch(() => null),
+          ["ubicacion"],
+        );
+        if (fetched) {
+          ubicacionesMap.set(String(uId), fetched);
+        }
+      }),
+    );
+  }
+
+  return { detalles, ubicacionesMap, edificiosMap, empleadosMap, oficinasMap };
+}
+
   const directSnapshot = parseSnapshotDocumental(
     resolvedRemito?.snapshotDocumental ?? resolvedRemito?.snapshot_documental,
   );
   if (resolvedRemito && directSnapshot) {
-    if (
-      resolvedDetalles.length === 0 &&
-      !Array.isArray(directSnapshot.bienes) &&
-      directRemitoId
-    ) {
-      const inlineDetalles =
-        resolvedRemito.detalles ?? resolvedRemito.remitoDetalles;
-      if (Array.isArray(inlineDetalles) && inlineDetalles.length > 0) {
-        resolvedDetalles = inlineDetalles;
-      } else {
-        const rawDet = await remitoDetalleService
-          .getPorRemito(directRemitoId, requestOptions)
-          .catch(() => null);
-        resolvedDetalles = extractCollectionItems(rawDet);
-      }
-    }
+    const {
+      detalles: hydratedDetalles,
+      ubicacionesMap: snapUbicacionesMap,
+      edificiosMap: snapEdificiosMap,
+      empleadosMap: snapEmpleadosMap,
+      oficinasMap: snapOficinasMap,
+    } = await hidratarUbicacionesParaSnapshot({
+      remito: resolvedRemito,
+      remitoId: directRemitoId,
+      snapshot: directSnapshot,
+      remitoDetalles: resolvedDetalles,
+      ubicacionOrigen,
+      ubicacionDestino,
+      bienes: params.bienes,
+      catalogos,
+      params,
+      requestOptions,
+    });
+    resolvedDetalles = hydratedDetalles;
 
     const actaData = buildActaPatrimonialData({
       remito: resolvedRemito,
       remitoDetalles: resolvedDetalles,
+      bienes: params.bienes,
       tipoOperacion: inputTipoOperacion,
+      ubicacionOrigen,
+      ubicacionDestino,
       observaciones,
       aclaracionAdicional,
       incluirRenglonesManuscritos,
+      catalogos,
+      empleadosMap: snapEmpleadosMap,
+      oficinasMap: snapOficinasMap,
+      ubicacionesMap: snapUbicacionesMap,
+      edificiosMap: snapEdificiosMap,
+      bienesMap: params.bienesMap,
     });
 
     return {
@@ -1085,13 +1297,48 @@ export async function resolverComprobanteParaImpresion(params = {}) {
               resolvedRemito?.snapshot_documental,
           );
           if (discoveredSnapshot) {
+            const {
+              detalles: hydratedDetalles,
+              ubicacionesMap: snapUbicacionesMap,
+              edificiosMap: snapEdificiosMap,
+              empleadosMap: snapEmpleadosMap,
+              oficinasMap: snapOficinasMap,
+            } = await hidratarUbicacionesParaSnapshot({
+              remito: resolvedRemito,
+              remitoId: candidateRemitoId,
+              snapshot: discoveredSnapshot,
+              remitoDetalles: resolvedDetalles,
+              ubicacionOrigen,
+              ubicacionDestino,
+              bienes: params.bienes,
+              catalogos,
+              params: {
+                ...params,
+                empleadosMap,
+                oficinasMap,
+                ubicacionesMap,
+                edificiosMap,
+              },
+              requestOptions,
+            });
+            resolvedDetalles = hydratedDetalles;
+
             const actaData = buildActaPatrimonialData({
               remito: resolvedRemito,
               remitoDetalles: resolvedDetalles,
+              bienes: params.bienes,
               tipoOperacion: inferredTipoOperacion,
+              ubicacionOrigen,
+              ubicacionDestino,
               observaciones,
               aclaracionAdicional,
               incluirRenglonesManuscritos,
+              catalogos,
+              empleadosMap: snapEmpleadosMap,
+              oficinasMap: snapOficinasMap,
+              ubicacionesMap: snapUbicacionesMap,
+              edificiosMap: snapEdificiosMap,
+              bienesMap,
             });
             return {
               actaData,

@@ -15,8 +15,10 @@ export const ubicacionService = Object.freeze({
     api.get(`${RESOURCE_PATH}/${encodeURIComponent(id)}/estructura`, options),
   getDependencias: (id, options = {}) =>
     api.get(`${RESOURCE_PATH}/${encodeURIComponent(id)}/dependencias`, options),
+  /** @deprecated Usar oficinaService.create (POST /api/oficina/nuevo), que crea la Ubicacion 1:1 automáticamente. */
   crearOficina: (id, data, options = {}) =>
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/oficinas`, data, options),
+  /** @deprecated Usar depositoService.create (POST /api/deposito/nuevo), que crea la Ubicacion 1:1 automáticamente. */
   crearDeposito: (id, data, options = {}) =>
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/depositos`, data, options),
   crearBien: (id, data, options = {}) =>

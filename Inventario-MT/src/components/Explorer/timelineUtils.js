@@ -103,7 +103,146 @@ function sortTimelineDesc(events) {
   });
 }
 
-function resolveBienLabel(bienObj, bienId) {
+export function extractEntityId(record, ...keys) {
+  if (!record || typeof record !== "object") return "";
+  for (const key of keys) {
+    const val = record[key];
+    if (val === "" || val == null) continue;
+    if (typeof val === "object") {
+      const nestedId = getEntityId(val);
+      if (nestedId !== "" && nestedId != null) return String(nestedId);
+    } else {
+      return String(val);
+    }
+  }
+  return "";
+}
+
+export function resolveEmpleadoObj(rawObj, empId, empleadoMap) {
+  if (rawObj && typeof rawObj === "object" && (rawObj.apellido || rawObj.nombre)) {
+    return rawObj;
+  }
+  const strId = empId !== "" && empId != null ? String(empId) : "";
+  if (strId && empleadoMap?.has(strId)) {
+    return empleadoMap.get(strId);
+  }
+  return null;
+}
+
+export function formatEmpleadoLabel(
+  rawObj,
+  empId,
+  empleadoMap,
+  fallbackTitle = "Empleado",
+) {
+  const resolved = resolveEmpleadoObj(rawObj, empId, empleadoMap);
+  if (resolved) {
+    const display = formatEmpleadoDisplay(resolved);
+    const title =
+      display.title && !/^Empleado\s+#/i.test(display.title)
+        ? display.title
+        : fallbackTitle;
+    return {
+      title,
+      subtitle: display.subtitle || "",
+    };
+  }
+  return {
+    title: fallbackTitle,
+    subtitle: "",
+  };
+}
+
+export function resolveOficinaObj(rawObj, ofiId, oficinaMap) {
+  if (rawObj && typeof rawObj === "object" && rawObj.nombre) {
+    return rawObj;
+  }
+  const strId = ofiId !== "" && ofiId != null ? String(ofiId) : "";
+  if (strId && oficinaMap?.has(strId)) {
+    return oficinaMap.get(strId);
+  }
+  return null;
+}
+
+export function resolveDireccionObj(rawObj, dirId, direccionMap) {
+  if (rawObj && typeof rawObj === "object" && rawObj.nombre) {
+    return rawObj;
+  }
+  const strId = dirId !== "" && dirId != null ? String(dirId) : "";
+  if (strId && direccionMap?.has(strId)) {
+    return direccionMap.get(strId);
+  }
+  return null;
+}
+
+export function resolveCustodia(
+  rawAsig,
+  {
+    empleadoMap = new Map(),
+    oficinaMap = new Map(),
+    direccionMap = new Map(),
+  } = {},
+) {
+  if (!rawAsig || typeof rawAsig !== "object") {
+    return { custodia: null, hydratedAsig: rawAsig };
+  }
+
+  const empId = extractEntityId(rawAsig, "empleadoId", "empleado_id", "empleado");
+  const ofiId = extractEntityId(rawAsig, "oficinaId", "oficina_id", "oficina");
+  const dirId = extractEntityId(rawAsig, "direccionId", "direccion_id", "direccion");
+
+  const resolvedEmp = resolveEmpleadoObj(rawAsig.empleado, empId, empleadoMap);
+  let resolvedOfi = resolveOficinaObj(rawAsig.oficina, ofiId, oficinaMap);
+  const ofiDirId = resolvedOfi
+    ? extractEntityId(resolvedOfi, "direccionId", "direccion_id", "direccion")
+    : "";
+  const resolvedDir = resolveDireccionObj(
+    rawAsig.direccion || resolvedOfi?.direccion,
+    dirId || ofiDirId,
+    direccionMap,
+  );
+
+  if (resolvedOfi && !resolvedOfi.direccion?.nombre && resolvedDir) {
+    resolvedOfi = { ...resolvedOfi, direccion: resolvedDir };
+  }
+
+  const needsPatch =
+    (resolvedEmp && resolvedEmp !== rawAsig.empleado) ||
+    (resolvedOfi && resolvedOfi !== rawAsig.oficina) ||
+    (resolvedDir && resolvedDir !== rawAsig.direccion);
+
+  const hydratedAsig = needsPatch
+    ? {
+        ...rawAsig,
+        ...(resolvedEmp ? { empleado: resolvedEmp } : {}),
+        ...(resolvedOfi ? { oficina: resolvedOfi } : {}),
+        ...(resolvedDir ? { direccion: resolvedDir } : {}),
+      }
+    : rawAsig;
+
+  const rawCustodia = describeAsignacionCustodia(hydratedAsig);
+  if (!rawCustodia) {
+    return { custodia: null, hydratedAsig };
+  }
+
+  let title = rawCustodia.title;
+  if (rawCustodia.tipo === "EMPLEADO" && /^Empleado\s+#/i.test(title)) {
+    title = "Empleado asignado";
+  } else if (rawCustodia.tipo === "OFICINA" && /^Oficina\s+#/i.test(title)) {
+    title = "Oficina asignada";
+  } else if (rawCustodia.tipo === "DIRECCION" && /^Direcci[oó]n\s+#/i.test(title)) {
+    title = "Dirección asignada";
+  } else if (rawCustodia.tipo === "DESCONOCIDO" && /^Asignaci[oó]n\s+#/i.test(title)) {
+    title = "Asignación registrada";
+  }
+
+  return {
+    custodia: { ...rawCustodia, title },
+    hydratedAsig,
+  };
+}
+
+function resolveBienLabel(bienObj) {
   if (bienObj && typeof bienObj === "object") {
     const summary = formatBienSummary(bienObj);
     const codes = [
@@ -112,15 +251,13 @@ function resolveBienLabel(bienObj, bienId) {
     ]
       .filter(Boolean)
       .join(" · ");
+    const safeTitle =
+      summary.descripcion && !/^Bien\s+#/i.test(summary.descripcion)
+        ? summary.descripcion
+        : "Bien patrimonial";
     return {
-      title: summary.descripcion,
+      title: safeTitle,
       subtitle: codes,
-    };
-  }
-  if (bienId !== "" && bienId != null) {
-    return {
-      title: `Bien #${bienId}`,
-      subtitle: "",
     };
   }
   return {
@@ -220,7 +357,7 @@ function summarizeAuditChanges(aud) {
   return `Campos modificados: ${shown}${extra}`;
 }
 
-function formatUsuarioActor(usuarioObj, fallbackId = null) {
+function formatUsuarioActor(usuarioObj) {
   if (usuarioObj && typeof usuarioObj === "object") {
     const emp = usuarioObj.empleado;
     const empName = emp
@@ -237,7 +374,7 @@ function formatUsuarioActor(usuarioObj, fallbackId = null) {
     }
     return fullName || usuarioObj.username || usuarioObj.email || "";
   }
-  return fallbackId ? `Usuario #${fallbackId}` : "";
+  return "";
 }
 
 function buildAuditoriaEvents(
@@ -256,15 +393,26 @@ function buildAuditoriaEvents(
 
     const uId =
       aud.usuarioId ?? aud.usuario_id ?? getEntityId(aud.usuario) ?? null;
-    const resolvedUsuario =
-      aud.usuario || (uId != null ? usuarioMap.get(String(uId)) : null);
-    const actor = formatUsuarioActor(resolvedUsuario, uId);
+    const hasUsuarioData = Boolean(
+      aud.usuario &&
+        (aud.usuario.nombre ||
+          aud.usuario.nombreCompleto ||
+          aud.usuario.username ||
+          aud.usuario.email ||
+          aud.usuario.empleado),
+    );
+    const resolvedUsuario = hasUsuarioData
+      ? aud.usuario
+      : uId != null
+        ? usuarioMap.get(String(uId)) || aud.usuario
+        : null;
+    const actor = formatUsuarioActor(resolvedUsuario);
 
     const cambiosResumen = summarizeAuditChanges(aud);
     const destinoTexto = entidadLabel
       ? `sobre ${entidadLabel}`
       : aud.entidadTipo
-        ? `sobre ${aud.entidadTipo}${aud.entidadId ? ` #${aud.entidadId}` : ""}`
+        ? `sobre ${aud.entidadTipo}`
         : "";
 
     const detalle =
@@ -362,6 +510,8 @@ export function mergeBienTimeline({
   oficinaMap = new Map(),
   direccionMap = new Map(),
   ubicacionEstructuraMap = new Map(),
+  remitoMap = new Map(),
+  proveedorMap = new Map(),
   entidadLabel = "",
 } = {}) {
   const events = [];
@@ -391,8 +541,18 @@ export function mergeBienTimeline({
     }
 
     const remitoObj =
-      mov.remito || (remitoId ? remitoInfoById.get(String(remitoId)) : null);
-    const remitoNumero = remitoObj?.numero || (remitoId ? `#${remitoId}` : "");
+      (mov.remito?.numero ? mov.remito : null) ||
+      (remitoId
+        ? remitoInfoById.get(String(remitoId)) ||
+          remitoMap.get(String(remitoId))
+        : null) ||
+      mov.remito ||
+      null;
+    const remitoLabel = remitoObj?.numero
+      ? `Remito ${remitoObj.numero}`
+      : remitoId
+        ? "Remito asociado"
+        : "";
     const tipoLabel = MOVIMIENTO_TIPO_LABELS[tipo] || tipo || "Movimiento";
 
     const origenId =
@@ -434,6 +594,10 @@ export function mergeBienTimeline({
       trasladoDesc = `Origen: ${origenLabel}`;
     }
 
+    const movEmpId = extractEntityId(mov, "empleadoId", "empleado_id", "empleado");
+    const movEmp = resolveEmpleadoObj(mov.empleado, movEmpId, empleadoMap);
+    const movEmpLabel = movEmp ? formatEmpleadoDisplay(movEmp).title : "";
+
     events.push({
       id: `mov-${movId || `${tipo}-${fecha}`}`,
       _orderId: Number(movId) || 0,
@@ -444,8 +608,9 @@ export function mergeBienTimeline({
       badgeClass: MOVIMIENTO_TIPO_BADGE_CLASSES[tipo] || NEUTRAL_BADGE,
       titulo: `Movimiento patrimonial: ${tipoLabel}`,
       subtitulo: [
-        remitoNumero ? `Remito ${remitoNumero}` : "",
+        remitoLabel,
         trasladoDesc,
+        movEmpLabel ? `Responsable: ${movEmpLabel}` : "",
       ]
         .filter(Boolean)
         .join(" · "),
@@ -461,29 +626,13 @@ export function mergeBienTimeline({
 
   for (const rawAsig of asignaciones) {
     if (!rawAsig || typeof rawAsig !== "object") continue;
-    const empId = rawAsig.empleadoId ?? rawAsig.empleado_id ?? getEntityId(rawAsig.empleado);
-    const ofiId = rawAsig.oficinaId ?? rawAsig.oficina_id ?? getEntityId(rawAsig.oficina);
-    const dirId = rawAsig.direccionId ?? rawAsig.direccion_id ?? getEntityId(rawAsig.direccion);
-
-    const hydratedEmp =
-      !rawAsig.empleado && empId != null ? empleadoMap.get(String(empId)) : null;
-    const hydratedOfi =
-      !rawAsig.oficina && ofiId != null ? oficinaMap.get(String(ofiId)) : null;
-    const hydratedDir =
-      !rawAsig.direccion && dirId != null ? direccionMap.get(String(dirId)) : null;
-
-    const asig =
-      hydratedEmp || hydratedOfi || hydratedDir
-        ? {
-            ...rawAsig,
-            ...(hydratedEmp ? { empleado: hydratedEmp } : {}),
-            ...(hydratedOfi ? { oficina: hydratedOfi } : {}),
-            ...(hydratedDir ? { direccion: hydratedDir } : {}),
-          }
-        : rawAsig;
+    const { custodia, hydratedAsig: asig } = resolveCustodia(rawAsig, {
+      empleadoMap,
+      oficinaMap,
+      direccionMap,
+    });
 
     const asigId = getEntityId(asig);
-    const custodia = describeAsignacionCustodia(asig);
     const fechaDesde =
       asig.fechaDesde ?? asig.fecha_desde ?? asig.createdAt ?? null;
     const fechaHasta = asig.fechaHasta ?? asig.fecha_hasta ?? null;
@@ -501,7 +650,7 @@ export function mergeBienTimeline({
       badgeClass: ASIGNACION_BADGE,
       titulo: custodia
         ? `Entregado a ${custodia.title}`
-        : `Asignación #${asigId}`,
+        : "Entrega / Asignación registrada",
       subtitulo: [
         custodia?.tipoLabel || "",
         custodia?.subtitle || "",
@@ -527,7 +676,7 @@ export function mergeBienTimeline({
         badgeClass: DEVOLUCION_BADGE,
         titulo: custodia
           ? `Devolución / cierre de custodia de ${custodia.title}`
-          : `Finalización de asignación #${asigId}`,
+          : "Devolución / cierre de custodia",
         subtitulo: `Período: ${formatDateValue(fechaDesde)} → ${formatDateValue(fechaHasta)}`,
         detalle:
           asig.motivoFinalizacion ||
@@ -551,13 +700,50 @@ export function mergeBienTimeline({
       // Ya está representado en la línea de tiempo por su movimiento patrimonial asociado.
       continue;
     }
-    const remito = det.remito || null;
+    const remito =
+      (det.remito?.numero ? det.remito : null) ||
+      (remitoId ? remitoMap.get(String(remitoId)) : null) ||
+      det.remito ||
+      null;
     const fecha =
       remito?.fecha ?? det.fecha ?? det.createdAt ?? det.created_at ?? null;
     const estadoRemito = String(remito?.estado ?? "").toUpperCase();
     const tipoOp = String(
       det.tipoOperacion ?? det.tipo_operacion ?? "",
     ).toUpperCase();
+
+    const detOrigenId =
+      det.ubicacionAnteriorId ??
+      det.ubicacion_anterior_id ??
+      det.ubicacionOrigenId ??
+      getEntityId(det.ubicacionAnterior ?? det.ubicacionOrigen) ??
+      null;
+    const detDestinoId =
+      det.ubicacionNuevaId ??
+      det.ubicacion_nueva_id ??
+      det.ubicacionDestinoId ??
+      getEntityId(det.ubicacionNueva ?? det.ubicacionDestino) ??
+      null;
+    const detOrigenLabel = formatMovimientoLugar(
+      det.ubicacionAnterior ?? det.ubicacionOrigen,
+      detOrigenId,
+      ubicacionEstructuraMap,
+    );
+    const detDestinoLabel = formatMovimientoLugar(
+      det.ubicacionNueva ?? det.ubicacionDestino,
+      detDestinoId,
+      ubicacionEstructuraMap,
+    );
+    const detTraslado =
+      detOrigenLabel && detDestinoLabel
+        ? detOrigenLabel.toLowerCase() === detDestinoLabel.toLowerCase()
+          ? `Mismo sector (${detDestinoLabel})`
+          : `${detOrigenLabel} → ${detDestinoLabel}`
+        : detDestinoLabel
+          ? `Destino: ${detDestinoLabel}`
+          : detOrigenLabel
+            ? `Origen: ${detOrigenLabel}`
+            : "";
 
     events.push({
       id: `remdet-${detId || `${remitoId}-${fecha}`}`,
@@ -569,10 +755,11 @@ export function mergeBienTimeline({
       badgeClass: REMITO_BADGE,
       titulo: remito?.numero
         ? `Remito ${remito.numero}`
-        : `Remito #${remitoId ?? detId}`,
+        : "Remito patrimonial",
       subtitulo: [
         tipoOp ? MOVIMIENTO_TIPO_LABELS[tipoOp] || tipoOp : "",
         estadoRemito ? REMITO_ESTADO_LABELS[estadoRemito] || estadoRemito : "",
+        detTraslado,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -594,11 +781,38 @@ export function mergeBienTimeline({
       rep.fechaInicio ??
       rep.createdAt ??
       null;
+
+    const provId = extractEntityId(rep, "proveedorId", "proveedor_id", "proveedor");
+    const hydratedProv = provId ? proveedorMap.get(provId) : null;
     const proveedorNombre =
       rep.proveedor?.razonSocial ||
       rep.proveedor?.nombre ||
+      hydratedProv?.razonSocial ||
+      hydratedProv?.nombre ||
       rep.taller ||
       "";
+
+    const tecEmpId = extractEntityId(
+      rep,
+      "tecnicoId",
+      "tecnico_id",
+      "tecnico",
+      "empleadoId",
+      "empleado_id",
+      "empleado",
+    );
+    const tecObj = resolveEmpleadoObj(
+      rep.tecnico || rep.empleado,
+      tecEmpId,
+      empleadoMap,
+    );
+    const tecnicoNombre = tecObj
+      ? formatEmpleadoDisplay(tecObj).title
+      : rep.tecnico?.nombre ||
+        rep.tecnicoNombre ||
+        "";
+
+    const ordenCodigo = rep.numeroOrden || rep.numero_orden || rep.codigo || "";
 
     events.push({
       id: `rep-${repId || fecha}`,
@@ -608,9 +822,12 @@ export function mergeBienTimeline({
       category: "MOVIMIENTO",
       badgeLabel: `Reparación · ${REPARACION_ESTADO_LABELS[estado] || estado}`,
       badgeClass: REPARACION_ESTADO_BADGE_CLASSES[estado] || NEUTRAL_BADGE,
-      titulo: `Orden de reparación #${repId || "—"}`,
+      titulo: ordenCodigo
+        ? `Orden de reparación ${ordenCodigo}`
+        : "Orden de reparación",
       subtitulo: [
         proveedorNombre ? `Taller / Proveedor: ${proveedorNombre}` : "",
+        tecnicoNombre ? `Técnico: ${tecnicoNombre}` : "",
         rep.fechaFin || rep.fecha_fin
           ? `Finalizada: ${formatDateValue(rep.fechaFin ?? rep.fecha_fin)}`
           : "",
@@ -632,7 +849,7 @@ export function mergeBienTimeline({
 }
 
 /**
- * Unifica historial de asignaciones, adscripciones, responsabilidades y auditoría
+ * Unifica historial de asignaciones, adscripciones, responsabilidades, reparaciones y auditoría
  * para un EMPLEADO, OFICINA o DIRECCION.
  */
 export function mergeEntidadTimeline({
@@ -640,22 +857,45 @@ export function mergeEntidadTimeline({
   asignaciones = [],
   adscripciones = [],
   responsabilidades = [],
+  reparaciones = [],
   auditorias = [],
   bienMap = new Map(),
+  empleadoMap = new Map(),
+  oficinaMap = new Map(),
+  direccionMap = new Map(),
   usuarioMap = new Map(),
   entidadLabel = "",
 } = {}) {
   const events = [];
+  const seenAsigIds = new Set();
 
-  for (const asig of asignaciones) {
-    if (!asig || typeof asig !== "object") continue;
+  for (const rawAsig of asignaciones) {
+    if (!rawAsig || typeof rawAsig !== "object") continue;
+    const rawAsigId = getEntityId(rawAsig);
+    if (rawAsigId !== "" && rawAsigId != null) {
+      const key = String(rawAsigId);
+      if (seenAsigIds.has(key)) continue;
+      seenAsigIds.add(key);
+    }
+
+    const { hydratedAsig: asig } = resolveCustodia(rawAsig, {
+      empleadoMap,
+      oficinaMap,
+      direccionMap,
+    });
+
     const asigId = getEntityId(asig);
     const rawBienId = asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
     const bienIdStr =
       rawBienId !== "" && rawBienId != null ? String(rawBienId) : "";
     const bienObj =
-      (bienIdStr && bienMap.get(bienIdStr)) || asig.bien || null;
-    const bienInfo = resolveBienLabel(bienObj, bienIdStr);
+      (asig.bien && (asig.bien.descripcion || asig.bien.nombre)
+        ? asig.bien
+        : null) ||
+      (bienIdStr && bienMap.get(bienIdStr)) ||
+      asig.bien ||
+      null;
+    const bienInfo = resolveBienLabel(bienObj);
     const fechaDesde =
       asig.fechaDesde ?? asig.fecha_desde ?? asig.createdAt ?? null;
     const fechaHasta = asig.fechaHasta ?? asig.fecha_hasta ?? null;
@@ -663,10 +903,60 @@ export function mergeEntidadTimeline({
       asig.remitoId ?? asig.remito_id ?? getEntityId(asig.remito) ?? null;
     const vigente = isVigenteRecord(asig);
 
+    const empId = extractEntityId(asig, "empleadoId", "empleado_id", "empleado");
+    const ofiId = extractEntityId(asig, "oficinaId", "oficina_id", "oficina");
+
+    const direccionScope =
+      tipoEntidad === "DIRECCION"
+        ? asig._direccionScope ||
+          (empId ? "PERSONAL" : ofiId ? "OFICINA" : "DIRECTA")
+        : "";
+
     const entregaTitulo =
       tipoEntidad === "EMPLEADO"
         ? `Bien recibido: ${bienInfo.title}`
-        : `Custodia institucional: ${bienInfo.title}`;
+        : tipoEntidad === "DIRECCION" && direccionScope === "PERSONAL"
+          ? `Custodia individual: ${bienInfo.title}`
+          : `Custodia institucional: ${bienInfo.title}`;
+
+    let contextMeta;
+    if (tipoEntidad === "DIRECCION") {
+      if (direccionScope === "PERSONAL") {
+        const empDisplay = formatEmpleadoLabel(
+          asig.empleado,
+          empId,
+          empleadoMap,
+          "Personal adscripto",
+        );
+        contextMeta = `Vía personal adscripto: ${empDisplay.title}`;
+      } else if (direccionScope === "OFICINA") {
+        const resolvedOfi = resolveOficinaObj(asig.oficina, ofiId, oficinaMap);
+        contextMeta = `Vía oficina: ${resolvedOfi?.nombre || "Oficina dependiente"}`;
+      } else {
+        contextMeta = "Custodia institucional (Dirección)";
+      }
+    } else {
+      const empCtx =
+        tipoEntidad !== "EMPLEADO" && asig.empleado
+          ? formatEmpleadoDisplay(asig.empleado).title
+          : "";
+      const ofiCtx =
+        tipoEntidad !== "OFICINA" && asig.oficina?.nombre
+          ? asig.oficina.nombre
+          : "";
+      const dirCtx =
+        tipoEntidad === "EMPLEADO" && !ofiCtx && asig.direccion?.nombre
+          ? asig.direccion.nombre
+          : "";
+
+      contextMeta = [
+        empCtx && !/^Empleado\s+#/i.test(empCtx) ? `Empleado: ${empCtx}` : "",
+        ofiCtx ? `Oficina: ${ofiCtx}` : "",
+        dirCtx ? `Dirección: ${dirCtx}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
 
     events.push({
       id: `ent-asig-inicio-${asigId || fechaDesde}`,
@@ -679,6 +969,7 @@ export function mergeEntidadTimeline({
       titulo: entregaTitulo,
       subtitulo: [
         bienInfo.subtitle,
+        contextMeta,
         vigente ? "Actualmente bajo custodia" : "",
       ]
         .filter(Boolean)
@@ -703,6 +994,7 @@ export function mergeEntidadTimeline({
         titulo: `Bien devuelto: ${bienInfo.title}`,
         subtitulo: [
           bienInfo.subtitle,
+          contextMeta,
           `Período: ${formatDateValue(fechaDesde)} → ${formatDateValue(fechaHasta)}`,
         ]
           .filter(Boolean)
@@ -721,23 +1013,43 @@ export function mergeEntidadTimeline({
     }
   }
 
-  // Adscripciones (solo relevante para EMPLEADO: ubicación de referencia / dependencia funcional).
-  if (tipoEntidad === "EMPLEADO") {
-    for (const ads of adscripciones) {
-      if (!ads || typeof ads !== "object") continue;
-      const adsId = getEntityId(ads);
-      const fechaDesde =
-        ads.fechaDesde ?? ads.fecha_desde ?? ads.createdAt ?? null;
-      const fechaHasta = ads.fechaHasta ?? ads.fecha_hasta ?? null;
-      const vigente = isVigenteRecord(ads);
-      const destino = [
-        ads.oficina?.nombre ||
-          (ads.oficinaId ? `Oficina #${ads.oficinaId}` : ""),
-        ads.direccion?.nombre ||
-          (ads.direccionId ? `Dirección #${ads.direccionId}` : ""),
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  // Adscripciones (EMPLEADO: destino funcional; OFICINA / DIRECCION: personal adscripto).
+  for (const ads of adscripciones) {
+    if (!ads || typeof ads !== "object") continue;
+    const adsId = getEntityId(ads);
+    const fechaDesde =
+      ads.fechaDesde ?? ads.fecha_desde ?? ads.createdAt ?? null;
+    const fechaHasta = ads.fechaHasta ?? ads.fecha_hasta ?? null;
+    const vigente = isVigenteRecord(ads);
+
+    const ofiId = extractEntityId(ads, "oficinaId", "oficina_id", "oficina");
+    const dirId = extractEntityId(ads, "direccionId", "direccion_id", "direccion");
+    const empId = extractEntityId(ads, "empleadoId", "empleado_id", "empleado");
+
+    const resolvedOfi = resolveOficinaObj(ads.oficina, ofiId, oficinaMap);
+    const ofiDirId = resolvedOfi
+      ? extractEntityId(resolvedOfi, "direccionId", "direccion_id", "direccion")
+      : "";
+    const resolvedDir = resolveDireccionObj(
+      ads.direccion || resolvedOfi?.direccion,
+      dirId || ofiDirId,
+      direccionMap,
+    );
+
+    const periodoTexto = fechaHasta
+      ? `Período: ${formatDateValue(fechaDesde)} → ${formatDateValue(fechaHasta)}`
+      : `Vigente desde ${formatDateValue(fechaDesde)}`;
+
+    if (tipoEntidad === "EMPLEADO") {
+      const destinoParts = [];
+      if (resolvedOfi?.nombre) destinoParts.push(resolvedOfi.nombre);
+      if (
+        resolvedDir?.nombre &&
+        resolvedDir.nombre !== resolvedOfi?.nombre
+      ) {
+        destinoParts.push(resolvedDir.nombre);
+      }
+      const destino = destinoParts.join(" · ");
 
       events.push({
         id: `ads-${adsId || fechaDesde}`,
@@ -749,12 +1061,44 @@ export function mergeEntidadTimeline({
           ? "Adscripción vigente (Ubicación de referencia)"
           : "Adscripción histórica",
         badgeClass: ADSCRIPCION_BADGE,
-        titulo: destino
-          ? `Adscripto a ${destino}`
-          : `Adscripción #${adsId || "—"}`,
-        subtitulo: fechaHasta
-          ? `Período: ${formatDateValue(fechaDesde)} → ${formatDateValue(fechaHasta)}`
-          : `Vigente desde ${formatDateValue(fechaDesde)}`,
+        titulo: destino ? `Adscripto a ${destino}` : "Adscripción registrada",
+        subtitulo: periodoTexto,
+        detalle: ads.observaciones || ads.cargo || "",
+        remitoId: null,
+        asignacion: null,
+        bienId: null,
+        source: ads,
+      });
+    } else {
+      const empDisplay = formatEmpleadoLabel(
+        ads.empleado,
+        empId,
+        empleadoMap,
+        "Empleado adscripto",
+      );
+      const extraMeta =
+        tipoEntidad === "DIRECCION"
+          ? resolvedOfi?.nombre
+            ? `Oficina: ${resolvedOfi.nombre}`
+            : ""
+          : resolvedDir?.nombre
+            ? `Dirección: ${resolvedDir.nombre}`
+            : "";
+
+      events.push({
+        id: `ads-${adsId || fechaDesde}`,
+        _orderId: Number(adsId) || 0,
+        fecha: fechaDesde,
+        tipo: "ADSCRIPCION",
+        category: "ESTRUCTURA",
+        badgeLabel: vigente
+          ? "Personal adscripto vigente"
+          : "Adscripción histórica",
+        badgeClass: ADSCRIPCION_BADGE,
+        titulo: `Personal adscripto: ${empDisplay.title}`,
+        subtitulo: [empDisplay.subtitle, extraMeta, periodoTexto]
+          .filter(Boolean)
+          .join(" · "),
         detalle: ads.observaciones || ads.cargo || "",
         remitoId: null,
         asignacion: null,
@@ -775,17 +1119,32 @@ export function mergeEntidadTimeline({
       const vigente = isVigenteRecord(resp);
 
       let titulo;
+      let extraSubtitle = "";
       if (tipoEntidad === "EMPLEADO") {
-        const ofiNombre =
-          resp.oficina?.nombre ||
-          (resp.oficinaId ? `Oficina #${resp.oficinaId}` : "Oficina");
+        const ofiId = extractEntityId(resp, "oficinaId", "oficina_id", "oficina");
+        const resolvedOfi = resolveOficinaObj(resp.oficina, ofiId, oficinaMap);
+        const ofiNombre = resolvedOfi?.nombre || "Oficina asignada";
         titulo = `Jefatura / Responsable de ${ofiNombre}`;
       } else {
-        const empId =
-          resp.empleadoId ?? resp.empleado_id ?? getEntityId(resp.empleado);
-        const empDisplay = formatEmpleadoDisplay(resp.empleado, empId);
+        const empId = extractEntityId(
+          resp,
+          "empleadoId",
+          "empleado_id",
+          "empleado",
+        );
+        const empDisplay = formatEmpleadoLabel(
+          resp.empleado,
+          empId,
+          empleadoMap,
+          "Responsable asignado",
+        );
         titulo = `Responsable designado: ${empDisplay.title}`;
+        extraSubtitle = empDisplay.subtitle;
       }
+
+      const periodoTexto = fechaHasta
+        ? `Período: ${formatDateValue(fechaDesde)} → ${formatDateValue(fechaHasta)}`
+        : `Vigente desde ${formatDateValue(fechaDesde)}`;
 
       events.push({
         id: `resp-${respId || fechaDesde}`,
@@ -798,9 +1157,7 @@ export function mergeEntidadTimeline({
           : "Jefatura de oficina histórica",
         badgeClass: JEFATURA_BADGE,
         titulo,
-        subtitulo: fechaHasta
-          ? `Período: ${formatDateValue(fechaDesde)} → ${formatDateValue(fechaHasta)}`
-          : `Vigente desde ${formatDateValue(fechaDesde)}`,
+        subtitulo: [extraSubtitle, periodoTexto].filter(Boolean).join(" · "),
         detalle: resp.observaciones || resp.resolucion || "",
         remitoId: null,
         asignacion: null,
@@ -808,6 +1165,53 @@ export function mergeEntidadTimeline({
         source: resp,
       });
     }
+  }
+
+  for (const rep of reparaciones) {
+    if (!rep || typeof rep !== "object") continue;
+    const repId = getEntityId(rep);
+    const estado = String(rep.estado ?? "PENDIENTE").toUpperCase();
+    const fecha =
+      rep.fechaIngreso ??
+      rep.fecha_ingreso ??
+      rep.fechaInicio ??
+      rep.createdAt ??
+      null;
+    const rawBienId = rep.bienId ?? rep.bien_id ?? getEntityId(rep.bien);
+    const bienIdStr =
+      rawBienId !== "" && rawBienId != null ? String(rawBienId) : "";
+    const bienObj =
+      (rep.bien && (rep.bien.descripcion || rep.bien.nombre) ? rep.bien : null) ||
+      (bienIdStr && bienMap.get(bienIdStr)) ||
+      rep.bien ||
+      null;
+    const bienInfo = resolveBienLabel(bienObj);
+
+    events.push({
+      id: `ent-rep-${repId || fecha}`,
+      _orderId: Number(repId) || 0,
+      fecha,
+      tipo: "REPARACION",
+      category: "ASIGNACION",
+      badgeLabel: `Reparación · ${REPARACION_ESTADO_LABELS[estado] || estado}`,
+      badgeClass: REPARACION_ESTADO_BADGE_CLASSES[estado] || NEUTRAL_BADGE,
+      titulo: `Reparación: ${bienInfo.title}`,
+      subtitulo: [
+        bienInfo.subtitle,
+        rep.fechaFin || rep.fecha_fin
+          ? `Finalizada: ${formatDateValue(rep.fechaFin ?? rep.fecha_fin)}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      detalle:
+        rep.motivo || rep.descripcionFalla || rep.diagnostico || rep.observaciones || "",
+      remitoId: null,
+      asignacion: null,
+      bienId: bienIdStr || null,
+      bienObj,
+      source: rep,
+    });
   }
 
   events.push(...buildAuditoriaEvents(auditorias, { usuarioMap, entidadLabel }));

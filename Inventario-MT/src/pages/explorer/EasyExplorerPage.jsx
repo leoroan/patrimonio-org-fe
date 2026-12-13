@@ -333,7 +333,6 @@ export function Component() {
   const [espacioPage, setEspacioPage] = useState(1);
   const [espacioLimit, setEspacioLimit] = useState(9);
   const [spaceSelectTick, setSpaceSelectTick] = useState(0);
-  const [showSharedSectorBienes, setShowSharedSectorBienes] = useState(false);
 
   // Estados de modales operativos bajo demanda.
   const [entregaModalState, setEntregaModalState] = useState(null);
@@ -531,6 +530,7 @@ export function Component() {
       );
       if (ubId) ubicacionesCubiertasPorOficina.add(ubId);
       const ubObj = ofi.ubicacion || (ubId ? ubicacionMap.get(ubId) : null);
+      const pisoValue = ofi.piso ?? ubObj?.piso ?? "";
 
       espacios.push({
         key: `ofi-${ofiId}`,
@@ -540,9 +540,9 @@ export function Component() {
         oficinaId: ofiId,
         ubicacionId: ubId,
         nombre: ofi.nombre || ubObj?.nombre || `Oficina #${ofiId}`,
-        piso: ubObj?.piso ? `Piso ${ubObj.piso}` : "",
+        piso: pisoValue ? `Piso ${pisoValue}` : "",
         sublabel: [
-          ubObj?.piso ? `Piso ${ubObj.piso}` : "",
+          pisoValue ? `Piso ${pisoValue}` : "",
           ofi.codigo ? `Cód. ${ofi.codigo}` : "",
           ofi.direccion?.nombre || "",
           ubObj?.nombre && ubObj.nombre !== ofi.nombre ? ubObj.nombre : "",
@@ -557,22 +557,27 @@ export function Component() {
     for (const ub of ubicacionesFiltradas) {
       const ubId = String(getEntityId(ub));
       if (!ubId || ubicacionesCubiertasPorOficina.has(ubId)) continue;
-      const tipo = String(ub.tipo || "UBICACION").toUpperCase();
+      const tipo = String(ub.tipo || "EDIFICIO").toUpperCase();
       const isDeposito = tipo === "DEPOSITO";
+      const isEspacioComun = tipo === "EDIFICIO";
 
       espacios.push({
         key: `ub-${ubId}`,
         kind: isDeposito ? "DEPOSITO" : "UBICACION",
-        kindLabel: isDeposito ? "Depósito" : "Ubicación física",
+        kindLabel: isDeposito
+          ? "Depósito"
+          : isEspacioComun
+            ? "Espacio común"
+            : "Espacio",
         icon: isDeposito ? "bi-archive" : "bi-geo-alt",
         oficinaId: "",
         ubicacionId: ubId,
-        nombre: ub.nombre || `Ubicación #${ubId}`,
+        nombre: ub.nombre || `Espacio #${ubId}`,
         piso: ub.piso ? `Piso ${ub.piso}` : "",
         sublabel: [
           ub.piso ? `Piso ${ub.piso}` : "",
+          ub.sector ? `Sector ${ub.sector}` : "",
           ub.codigo ? `Cód. ${ub.codigo}` : "",
-          tipo,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -854,7 +859,7 @@ export function Component() {
     return set;
   }, [missingAdscriptoEmpIds, hydratedAdscriptoEmpQueries]);
 
-  // Paso 3 (Depósito/Ubicación directo, o bajo demanda colapsable para Oficinas):
+  // Paso 3 (Depósito/Ubicación directo):
   // Bienes físicamente ubicados en esta ubicación (paginado limit: 15).
   const bienesFisicosParams = useMemo(
     () => ({
@@ -866,9 +871,7 @@ export function Component() {
   );
 
   const shouldFetchBienesFisicos = Boolean(
-    effectiveUbicacionId &&
-      canVerBien &&
-      (!isOficinaSelected || showSharedSectorBienes),
+    effectiveUbicacionId && canVerBien && !isOficinaSelected,
   );
 
   const bienesFisicosQuery = useQuery({
@@ -887,7 +890,6 @@ export function Component() {
   function handleSelectEdificio(edId) {
     setEspacioFilter("");
     setEspacioPage(1);
-    setShowSharedSectorBienes(false);
     setSearchParams({ edificioId: String(edId) });
   }
 
@@ -896,7 +898,6 @@ export function Component() {
     if (effectiveEdificioId) next.edificioId = String(effectiveEdificioId);
     if (esp.ubicacionId) next.ubicacionId = String(esp.ubicacionId);
     if (esp.oficinaId) next.oficinaId = String(esp.oficinaId);
-    setShowSharedSectorBienes(false);
     setSpaceSelectTick((prev) => prev + 1);
     setSearchParams(next);
   }
@@ -950,9 +951,6 @@ export function Component() {
     (effectiveOficinaId
       ? `Oficina #${effectiveOficinaId}`
       : `Ubicación #${effectiveUbicacionId}`);
-
-  const nombreSectorFisico =
-    selectedUbicacion?.nombre || `Ubicación #${effectiveUbicacionId}`;
 
   const effectiveOficina =
     selectedOficina ||
@@ -1270,6 +1268,19 @@ export function Component() {
         >
           {isOficinaSelected ? (
             <div className="space-y-5">
+              <p className="flex items-start gap-2 rounded border border-outline-variant bg-surface-container-low px-3 py-2 text-[11px] text-on-surface-variant">
+                <i
+                  className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  Aquí se distingue <strong>dónde está físicamente</strong> cada
+                  bien de <strong>quién tiene su custodia</strong>: arriba los
+                  bienes asignados a la oficina y abajo los bienes a cargo de
+                  cada empleado que trabaja aquí.
+                </span>
+              </p>
+
               {/* 3A: Responsable de la oficina (Jefatura / Firma) */}
               <div className="rounded border border-outline bg-surface-container-low p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1607,122 +1618,6 @@ export function Component() {
                   </div>
                 )}
               </div>
-
-              {/* Bloque 3: Sección colapsable opcional para el sector físico compartido */}
-              {effectiveUbicacionId && canVerBien && (
-                <div className="space-y-3 border-t border-outline-variant pt-4">
-                  <button
-                    type="button"
-                    aria-expanded={showSharedSectorBienes}
-                    onClick={() => setShowSharedSectorBienes((prev) => !prev)}
-                    className="inline-flex w-full items-center justify-between gap-2 rounded border border-outline bg-surface-container-low px-3.5 py-2.5 text-left text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
-                  >
-                    <span className="flex items-center gap-2">
-                      <i
-                        className="bi bi-geo-alt text-primary"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        Ver otros bienes registrados en el sector físico
-                        compartido ({nombreSectorFisico})
-                      </span>
-                    </span>
-                    <i
-                      className={`bi ${
-                        showSharedSectorBienes
-                          ? "bi-chevron-up"
-                          : "bi-chevron-down"
-                      } shrink-0`}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  {showSharedSectorBienes && (
-                    <div className="space-y-2.5 rounded border border-outline-variant bg-surface p-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs text-on-surface-variant">
-                          Activos cuyo campo de ubicación física apunta al
-                          sector <strong>{nombreSectorFisico}</strong> (este
-                          sector físico puede ser compartido por varias oficinas
-                          o incluir bienes disponibles).
-                        </p>
-                        {bienesFisicosQuery.isFetching &&
-                          !bienesFisicosQuery.isLoading && <FetchingBadge />}
-                      </div>
-
-                      {bienesFisicosQuery.isLoading ? (
-                        <CardListSkeleton
-                          count={3}
-                          variant="bien"
-                          label="Consultando bienes del sector físico compartido..."
-                        />
-                      ) : bienesFisicosQuery.error ? (
-                        <ErrorMessage
-                          message={extractErrorMessage(
-                            bienesFisicosQuery.error,
-                          )}
-                        />
-                      ) : bienesFisicosResult.items.length === 0 ? (
-                        <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
-                          No se registran bienes ubicados físicamente en este
-                          sector.
-                        </p>
-                      ) : (
-                        <>
-                          <div
-                            className={`space-y-2 transition-opacity ${
-                              bienesFisicosQuery.isFetching ? "opacity-60" : ""
-                            }`}
-                          >
-                            {bienesFisicosResult.items.map((bien) => {
-                              const bId = String(getEntityId(bien));
-                              return (
-                                <BienResultCard
-                                  key={bId}
-                                  bien={bien}
-                                  contextBadge={
-                                    <span className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface">
-                                      <i
-                                        className="bi bi-geo-alt text-primary"
-                                        aria-hidden="true"
-                                      />
-                                      <span>
-                                        Sector físico: {nombreSectorFisico}
-                                      </span>
-                                    </span>
-                                  }
-                                  canAssign={canCrearAsignacion}
-                                  canReturn={canEditarAsignacion}
-                                  resolvingReturn={
-                                    resolvingReturnBienId === bId
-                                  }
-                                  onAssign={(target) =>
-                                    setEntregaModalState({
-                                      bienPreseleccionado: target,
-                                    })
-                                  }
-                                  onReturn={handleRequestReturnFromBien}
-                                  onQuickView={(target) =>
-                                    setQuickBienTarget(target)
-                                  }
-                                />
-                              );
-                            })}
-                          </div>
-
-                          <Pagination
-                            size="small"
-                            pagination={bienesFisicosResult.pagination}
-                            onPageChange={handleBienesPageChange}
-                            loading={bienesFisicosQuery.isFetching}
-                            hideIfSinglePage
-                          />
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           ) : (
             /* Depósito o ubicación física independiente (sin oficinaId) */

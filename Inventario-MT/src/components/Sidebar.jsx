@@ -37,11 +37,6 @@ const SUBDOMAIN_GROUPS = Object.freeze([
         label: "Edificios",
         permiso: permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
       },
-      {
-        to: "/infraestructura/ubicaciones",
-        label: "Ubicaciones",
-        permiso: permiso(ACCIONES.VER, RECURSOS.UBICACION),
-      },
     ],
   },
   {

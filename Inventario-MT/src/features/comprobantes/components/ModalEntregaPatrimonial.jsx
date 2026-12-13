@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDireccion, useEmpleado, useOficina } from "@/hooks";
 import { bienService } from "@/services/inventario/bienService";
+import { adscripcionEmpleadoService } from "@/services/organizacion/adscripcionEmpleadoService";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { TIPOS_DESTINATARIO_ASIGNACION } from "@/domain/patrimonioConstants";
@@ -226,6 +227,8 @@ function ModalEntregaPatrimonialBody({
 
   const effectiveOficinaId =
     tipoDestinatario === "OFICINA" ? destinatarioId : "";
+  const effectiveDireccionId =
+    tipoDestinatario === "DIRECCION" ? destinatarioId : "";
 
   const responsablesOficinaQuery = useQuery({
     queryKey: queryKeys.custom(
@@ -239,9 +242,39 @@ function ModalEntregaPatrimonialBody({
     staleTime: 1000 * 30,
   });
 
+  const adscriptosDireccionQuery = useQuery({
+    queryKey: queryKeys.custom(
+      "adscripcionempleado",
+      "vigentes-direccion",
+      String(effectiveDireccionId),
+    ),
+    queryFn: async ({ signal }) => {
+      const raw = await adscripcionEmpleadoService.getVigentes(
+        { direccionId: effectiveDireccionId },
+        { signal },
+      );
+      const payload = raw?.payload ?? raw;
+      const items = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload?.rows)
+            ? payload.rows
+            : [];
+      return items.filter((a) => !a?.fechaHasta && a?.vigente !== false);
+    },
+    enabled: Boolean(effectiveDireccionId),
+    staleTime: 1000 * 30,
+  });
+
   const responsablesVigentes = useMemo(
     () => responsablesOficinaQuery.data ?? [],
     [responsablesOficinaQuery.data],
+  );
+
+  const adscriptosDireccionVigentes = useMemo(
+    () => adscriptosDireccionQuery.data ?? [],
+    [adscriptosDireccionQuery.data],
   );
 
   const defaultOficinaReceptorId = useMemo(() => {
@@ -253,10 +286,29 @@ function ModalEntregaPatrimonialBody({
     return empId ? String(empId) : "";
   }, [tipoDestinatario, responsablesVigentes]);
 
+  const defaultDireccionReceptorId = useMemo(() => {
+    if (
+      tipoDestinatario !== "DIRECCION" ||
+      adscriptosDireccionVigentes.length === 0
+    ) {
+      return "";
+    }
+    const autoridad =
+      adscriptosDireccionVigentes.find((a) =>
+        /director|jefe|responsable|titular/i.test(
+          `${a?.funcion ?? ""} ${a?.empleado?.cargo ?? ""}`,
+        ),
+      ) || adscriptosDireccionVigentes[0];
+    const empId = autoridad?.empleadoId ?? getEntityId(autoridad?.empleado);
+    return empId ? String(empId) : "";
+  }, [tipoDestinatario, adscriptosDireccionVigentes]);
+
   const effectiveReceptorId =
     tipoDestinatario === "EMPLEADO"
       ? destinatarioId
-      : manualReceptorId || defaultOficinaReceptorId;
+      : manualReceptorId ||
+        defaultOficinaReceptorId ||
+        defaultDireccionReceptorId;
 
   const bienesDisponiblesMap = useMemo(() => {
     const map = new Map();
@@ -846,7 +898,17 @@ function ModalEntregaPatrimonialBody({
           )}
 
           {tipoDestinatario === "DIRECCION" && destinatarioId && (
-            <div className="space-y-1 text-xs">
+            <div className="space-y-1.5 text-xs">
+              {adscriptosDireccionQuery.isLoading ? (
+                <div className="text-[11px] text-on-surface-variant">
+                  Verificando referente/adscripto vigente de la Dirección...
+                </div>
+              ) : defaultDireccionReceptorId ? (
+                <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  Se detectó referente/adscripto vigente en la Dirección (podés
+                  cambiarlo si firma otra persona).
+                </div>
+              ) : null}
               <span className="font-medium text-on-surface-variant">
                 Autoridad o agente firmante que recibe por la Dirección
                 (opcional)

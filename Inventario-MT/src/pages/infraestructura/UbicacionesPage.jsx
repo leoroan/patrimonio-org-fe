@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import { useEdificio, useUbicacion } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
-import { TIPOS_UBICACION } from "@/domain";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -32,7 +31,7 @@ export function Component() {
   const { can } = useAuth();
   const ubicaciones = useUbicacion({
     autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
+    initialParams: { tipo: "EDIFICIO", page: 1, limit: 10 },
   });
   const edificios = useEdificio({
     autoFetch: true,
@@ -62,26 +61,24 @@ export function Component() {
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroEdificioId, setFiltroEdificioId] = useState("");
   const [soloActivas, setSoloActivas] = useState(false);
   const [selectedUbicacion, setSelectedUbicacion] = useState(null);
 
   const [form, setForm] = useState({
     nombre: "",
-    tipo: "OFICINA",
+    tipo: "EDIFICIO",
     edificioId: "",
     piso: "",
   });
 
   function aplicarFiltros({
-    tipo = filtroTipo,
     edificioId = filtroEdificioId,
     activas = soloActivas,
   } = {}) {
     ubicaciones
       .setFilters({
-        tipo: tipo || undefined,
+        tipo: "EDIFICIO",
         edificioId: edificioId ? Number(edificioId) || edificioId : undefined,
         activo: activas ? true : undefined,
       })
@@ -89,7 +86,7 @@ export function Component() {
   }
 
   function handleLimpiar() {
-    setForm({ nombre: "", tipo: "OFICINA", edificioId: "", piso: "" });
+    setForm({ nombre: "", tipo: "EDIFICIO", edificioId: "", piso: "" });
     setEditingId(null);
     setShowForm(false);
   }
@@ -99,7 +96,7 @@ export function Component() {
       handleLimpiar();
       return;
     }
-    setForm({ nombre: "", tipo: "OFICINA", edificioId: "", piso: "" });
+    setForm({ nombre: "", tipo: "EDIFICIO", edificioId: "", piso: "" });
     setEditingId(null);
     setShowForm(true);
   }
@@ -173,15 +170,15 @@ export function Component() {
     <div className="space-y-6">
       <PageHeader
         subdomain="Infraestructura"
-        title="Ubicaciones físicas"
-        description="Espacios físicos tipificados (EDIFICIO, OFICINA, DEPOSITO) con acciones contextuales según su clasificación."
+        title="Espacios comunes"
+        description="Áreas generales de los edificios que no son oficina ni depósito (hall, pasillo, playón, recepción) para ubicar bienes de uso común."
         backTo="/panel"
         backLabel="Panel de dominio"
       />
 
       <ErrorMessage message={extractErrorMessage(ubicaciones.error)} />
       {ubicaciones.mutating && (
-        <LoadingSpinner label="Procesando ubicaciones..." />
+        <LoadingSpinner label="Procesando espacios comunes..." />
       )}
 
       {showForm &&
@@ -190,34 +187,35 @@ export function Component() {
           : can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION))) && (
           <SectionCard
             title={
-              editingId ? `Editar ubicación física` : "Nueva ubicación física"
+              editingId ? "Editar espacio común" : "Nuevo espacio común"
             }
             focusKey={
               editingId ? `editar-ubicacion-${editingId}` : "nueva-ubicacion"
             }
           >
+            <p className="flex items-start gap-2 rounded border border-primary/25 bg-primary-container/50 px-3 py-2 text-xs text-on-surface">
+              <i
+                className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>
+                Usá esta sección solo para áreas generales del edificio que no
+                son oficina ni depósito (ej. hall, pasillo, playón o recepción),
+                para poder ubicar bienes como matafuegos, cámaras o mobiliario
+                común.
+              </span>
+            </p>
             <form
               onSubmit={handleGuardarUbicacion}
               className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
             >
               <input
-                placeholder="Nombre *"
+                placeholder="Nombre del espacio común *"
                 value={form.nombre}
                 onChange={(e) => setForm({ ...form, nombre: e.target.value })}
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 required
               />
-              <select
-                value={form.tipo}
-                onChange={(e) => setForm({ ...form, tipo: e.target.value })}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              >
-                {TIPOS_UBICACION.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
               <SearchableSelect
                 value={form.edificioId}
                 onChange={(val) => setForm({ ...form, edificioId: val })}
@@ -226,13 +224,13 @@ export function Component() {
                 emptyMessage="Sin edificios coincidentes"
                 required
               />
-              {/* <input
-                placeholder="Piso"
+              <input
+                placeholder="Piso (opcional)"
                 value={form.piso}
                 onChange={(e) => setForm({ ...form, piso: e.target.value })}
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              /> */}
-              <div className="flex items-center justify-end gap-2 md:col-span-2 lg:col-span-4">
+              />
+              <div className="flex items-center justify-end gap-2 md:col-span-2 lg:col-span-3">
                 <button
                   type="submit"
                   disabled={ubicaciones.mutating}
@@ -246,7 +244,7 @@ export function Component() {
                         : "Creando..."
                       : editingId
                         ? "Guardar cambios"
-                        : "Crear ubicación"}
+                        : "Crear espacio común"}
                   </span>
                 </button>
                 <button
@@ -262,7 +260,7 @@ export function Component() {
         )}
 
       <SectionCard
-        title="Listado de ubicaciones"
+        title="Listado de espacios comunes"
         actions={
           can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) ? (
             <button
@@ -270,7 +268,7 @@ export function Component() {
               onClick={handleNuevaUbicacion}
               className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
             >
-              {showForm ? "Cerrar formulario" : "+ Nueva ubicación"}
+              {showForm ? "Cerrar formulario" : "+ Nuevo espacio común"}
             </button>
           ) : null
         }
@@ -281,43 +279,22 @@ export function Component() {
           searchPlaceholder="Buscar por nombre o piso..."
           sortOptions={[
             { value: "nombre", label: "Nombre" },
-            { value: "tipo", label: "Tipo" },
             { value: "activo", label: "Estado" },
           ]}
           defaultOrder="nombre"
           extraFilters={{
-            tipo: filtroTipo || undefined,
+            tipo: "EDIFICIO",
             edificioId: filtroEdificioId
               ? Number(filtroEdificioId) || filtroEdificioId
               : undefined,
             activo: soloActivas ? true : undefined,
           }}
-          hasExtraFilters={Boolean(
-            filtroTipo || filtroEdificioId || soloActivas,
-          )}
+          hasExtraFilters={Boolean(filtroEdificioId || soloActivas)}
           onResetExtraFilters={() => {
-            setFiltroTipo("");
             setFiltroEdificioId("");
             setSoloActivas(false);
           }}
         >
-          <select
-            aria-label="Filtrar por tipo de ubicación"
-            value={filtroTipo}
-            onChange={(e) => {
-              const next = e.target.value;
-              setFiltroTipo(next);
-              aplicarFiltros({ tipo: next });
-            }}
-            className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-          >
-            <option value="">Tipo: Todos</option>
-            {TIPOS_UBICACION.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
           <SearchableSelect
             value={filtroEdificioId}
             onChange={(val) => {
@@ -342,17 +319,17 @@ export function Component() {
                 : "border-outline bg-surface"
             }`}
           >
-            Solo activas
+            Solo activos
           </button>
         </TableToolbar>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
             { key: "nombre", label: "Nombre" },
-            { key: "tipo", label: "Tipo" },
+            { key: "piso", label: "Piso", render: (r) => r.piso || "—" },
             {
               key: "edificio",
-              label: "Edificio perteneciente",
+              label: "Edificio",
               render: (r) => {
                 const ed =
                   r.edificio || edificioMap.get(String(r.edificioId ?? ""));

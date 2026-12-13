@@ -236,6 +236,51 @@ function buildPersonaSnapshot(emp, fallbackId = null, cargoOverride = "") {
   };
 }
 
+function resolveEmpleadoUbicacion(
+  emp,
+  oficinasMap,
+  ubicacionesMap,
+  edificiosMap,
+) {
+  if (!emp || typeof emp !== "object") return "";
+  if (emp.ubicacion || emp.ubicacionId) {
+    const formatted = formatUbicacionDetalle(
+      emp.ubicacion,
+      emp.ubicacionId,
+      ubicacionesMap,
+      edificiosMap,
+    );
+    if (formatted && formatted !== "—") return formatted;
+  }
+  const adscripcionVigente = Array.isArray(emp.adscripciones)
+    ? emp.adscripciones.find((a) => !a.fechaHasta) || emp.adscripciones[0]
+    : null;
+  if (adscripcionVigente?.ubicacion || adscripcionVigente?.ubicacionId) {
+    const formatted = formatUbicacionDetalle(
+      adscripcionVigente.ubicacion,
+      adscripcionVigente.ubicacionId,
+      ubicacionesMap,
+      edificiosMap,
+    );
+    if (formatted && formatted !== "—") return formatted;
+  }
+  const ofiAdscripta = resolveEntity(
+    adscripcionVigente?.oficina || emp.oficina,
+    adscripcionVigente?.oficinaId ?? emp.oficinaId,
+    oficinasMap,
+  );
+  if (ofiAdscripta?.ubicacion || ofiAdscripta?.ubicacionId) {
+    const formatted = formatUbicacionDetalle(
+      ofiAdscripta.ubicacion,
+      ofiAdscripta.ubicacionId,
+      ubicacionesMap,
+      edificiosMap,
+    );
+    if (formatted && formatted !== "—") return formatted;
+  }
+  return "";
+}
+
 function formatUbicacionDetalle(
   ubicObj,
   fallbackId,
@@ -371,14 +416,20 @@ function resolveCustodiaAsignacion({
       titularCustodia: persona.nombreCompleto || `Empleado #${empId}`,
       unidadOrganizativa:
         unidadParts.join(" · ") || "Asignación personal directa",
-      ubicacionReferencia: ofiAdscripta?.ubicacionId
-        ? formatUbicacionDetalle(
-            ofiAdscripta.ubicacion,
-            ofiAdscripta.ubicacionId,
-            ubicacionesMap,
-            edificiosMap,
-          )
-        : "",
+      ubicacionReferencia:
+        ofiAdscripta?.ubicacion || ofiAdscripta?.ubicacionId
+          ? formatUbicacionDetalle(
+              ofiAdscripta.ubicacion,
+              ofiAdscripta.ubicacionId,
+              ubicacionesMap,
+              edificiosMap,
+            )
+          : resolveEmpleadoUbicacion(
+              emp,
+              oficinasMap,
+              ubicacionesMap,
+              edificiosMap,
+            ),
       personaFirmante: persona,
     };
   }
@@ -530,20 +581,29 @@ function buildBienRow({
     estadoDisplay = formatEstadoBien(estadoBienCode);
   }
 
+  const rawUbicOrigenObj =
+    detalle?.ubicacionOrigen ?? detalle?.ubicacionAnterior ?? null;
+  const rawUbicOrigenId =
+    detalle?.ubicacionOrigenId ?? detalle?.ubicacionAnteriorId ?? null;
   const ubicOrigen =
-    detalle?.ubicacionOrigen || detalle?.ubicacionOrigenId
+    rawUbicOrigenObj || rawUbicOrigenId
       ? formatUbicacionDetalle(
-          detalle?.ubicacionOrigen,
-          detalle?.ubicacionOrigenId,
+          rawUbicOrigenObj,
+          rawUbicOrigenId,
           ubicacionesMap,
           edificiosMap,
         )
       : "";
+
+  const rawUbicDestinoObj =
+    detalle?.ubicacionDestino ?? detalle?.ubicacionNueva ?? null;
+  const rawUbicDestinoId =
+    detalle?.ubicacionDestinoId ?? detalle?.ubicacionNuevaId ?? null;
   const ubicDestino =
-    detalle?.ubicacionDestino || detalle?.ubicacionDestinoId
+    rawUbicDestinoObj || rawUbicDestinoId
       ? formatUbicacionDetalle(
-          detalle?.ubicacionDestino,
-          detalle?.ubicacionDestinoId,
+          rawUbicDestinoObj,
+          rawUbicDestinoId,
           ubicacionesMap,
           edificiosMap,
         )
@@ -603,16 +663,52 @@ function buildClausulaConformidad(tipoOperacion, esAnulado) {
   }
 }
 
-function formatSnapshotUbicacion(value) {
+function formatSnapshotUbicacion(
+  value,
+  ubicacionesMap = null,
+  edificiosMap = null,
+) {
   if (!value) return "";
-  if (typeof value === "string") return cleanText(value);
+  const resolveIdFromMap = (idVal) => {
+    if (idVal === null || idVal === undefined || !ubicacionesMap?.size) {
+      return "";
+    }
+    const ubic = ubicacionesMap.get(String(idVal));
+    if (!ubic) return "";
+    const resolved = formatUbicacionDetalle(
+      ubic,
+      idVal,
+      ubicacionesMap,
+      edificiosMap || new Map(),
+    );
+    return resolved && resolved !== "—" ? resolved : "";
+  };
+
+  if (typeof value === "string") {
+    const trimmed = cleanText(value);
+    if (!trimmed || trimmed === "—") return "";
+    if (/^\d+$/.test(trimmed)) {
+      return resolveIdFromMap(trimmed);
+    }
+    return trimmed;
+  }
+  if (typeof value === "number") {
+    return resolveIdFromMap(value);
+  }
   if (typeof value === "object") {
+    const edificioNombre =
+      cleanText(value.edificioNombre ?? value.edificio?.nombre) ||
+      (typeof value.edificio === "string" ? cleanText(value.edificio) : "");
     const parts = [
-      cleanText(value.nombre ?? value.ubicacionNombre),
+      cleanText(value.nombre ?? value.ubicacionNombre ?? value.descripcion),
       cleanText(value.piso) ? `Piso ${cleanText(value.piso)}` : "",
-      cleanText(value.edificioNombre ?? value.edificio?.nombre),
+      edificioNombre,
     ].filter(Boolean);
-    return parts.join(" · ");
+    if (parts.length > 0) return parts.join(" · ");
+    const idFallback = value.ubicacionId ?? getEntityId(value);
+    if (idFallback) {
+      return resolveIdFromMap(idFallback);
+    }
   }
   return "";
 }
@@ -657,7 +753,12 @@ function buildPersonaFromSnapshot(personSnap, cargoFallback = "") {
   };
 }
 
-function buildBienRowFromSnapshot(item, index, tipoOperacionGlobal) {
+function buildBienRowFromSnapshot(
+  item,
+  index,
+  tipoOperacionGlobal,
+  { ubicacionesMap = null, edificiosMap = null } = {},
+) {
   const b = item && typeof item === "object" ? item : {};
   const resolvedId = b.bienId ?? b.id ?? null;
   const marcaNombre =
@@ -715,8 +816,22 @@ function buildBienRowFromSnapshot(item, index, tipoOperacionGlobal) {
     tipoOperacionLabel:
       TIPOS_OPERACION_PATRIMONIAL_LABELS[opLinea] || opLinea || "—",
     estado: estadoDisplay,
-    ubicacionOrigen: formatSnapshotUbicacion(b.ubicacionOrigen),
-    ubicacionDestino: formatSnapshotUbicacion(b.ubicacionDestino),
+    ubicacionOrigen: formatSnapshotUbicacion(
+      b.ubicacionOrigen ??
+        b.ubicacionAnterior ??
+        b.ubicacionOrigenId ??
+        b.ubicacionAnteriorId,
+      ubicacionesMap,
+      edificiosMap,
+    ),
+    ubicacionDestino: formatSnapshotUbicacion(
+      b.ubicacionDestino ??
+        b.ubicacionNueva ??
+        b.ubicacionDestinoId ??
+        b.ubicacionNuevaId,
+      ubicacionesMap,
+      edificiosMap,
+    ),
     observaciones: cleanText(b.observaciones),
   };
 }
@@ -724,11 +839,18 @@ function buildBienRowFromSnapshot(item, index, tipoOperacionGlobal) {
 function buildActaFromImmutableSnapshot({
   remito,
   snapshot,
+  remitoDetalles = [],
   explicitTipoOperacion = "",
   explicitObservaciones = "",
+  explicitUbicOrigen = null,
+  explicitUbicDestino = null,
   aclaracionAdicional = "",
   incluirRenglonesManuscritos,
   fechaEmision = new Date(),
+  empleadosMap = new Map(),
+  oficinasMap = new Map(),
+  ubicacionesMap = new Map(),
+  edificiosMap = new Map(),
 }) {
   const empSnap =
     snapshot.empresa && typeof snapshot.empresa === "object"
@@ -796,17 +918,96 @@ function buildActaFromImmutableSnapshot({
   const fechaHoraEmision = formatDateTimeEmision(fechaEmision);
 
   const renglonesBienes = rawBienesSnap.map((b, idx) =>
-    buildBienRowFromSnapshot(b, idx + 1, tipoOperacion),
+    buildBienRowFromSnapshot(b, idx + 1, tipoOperacion, {
+      ubicacionesMap,
+      edificiosMap,
+    }),
+  );
+
+  const detallesFallback = Array.isArray(remitoDetalles)
+    ? remitoDetalles
+    : Array.isArray(remito?.detalles)
+      ? remito.detalles
+      : Array.isArray(remito?.remitoDetalles)
+        ? remito.remitoDetalles
+        : [];
+
+  const detallesUbicOrigen = detallesFallback
+    .map((d) =>
+      formatSnapshotUbicacion(
+        d?.ubicacionOrigen ??
+          d?.ubicacionAnterior ??
+          d?.ubicacionOrigenId ??
+          d?.ubicacionAnteriorId,
+        ubicacionesMap,
+        edificiosMap,
+      ),
+    )
+    .filter(Boolean);
+
+  const detallesUbicDestino = detallesFallback
+    .map((d) =>
+      formatSnapshotUbicacion(
+        d?.ubicacionDestino ??
+          d?.ubicacionNueva ??
+          d?.ubicacionDestinoId ??
+          d?.ubicacionNuevaId,
+        ubicacionesMap,
+        edificiosMap,
+      ),
+    )
+    .filter(Boolean);
+
+  const ubicacionOrigenExplicita = formatSnapshotUbicacion(
+    explicitUbicOrigen,
+    ubicacionesMap,
+    edificiosMap,
+  );
+  const ubicacionDestinoExplicita = formatSnapshotUbicacion(
+    explicitUbicDestino,
+    ubicacionesMap,
+    edificiosMap,
   );
 
   const ubicacionOrigenTexto = summarizeDistinctValues(
-    renglonesBienes.map((r) => r.ubicacionOrigen),
+    [
+      ...renglonesBienes.map((r) => r.ubicacionOrigen),
+      ...detallesUbicOrigen,
+    ],
     "—",
   );
   const ubicacionDestinoTexto = summarizeDistinctValues(
-    renglonesBienes.map((r) => r.ubicacionDestino),
+    [
+      ...renglonesBienes.map((r) => r.ubicacionDestino),
+      ...detallesUbicDestino,
+    ],
     "—",
   );
+
+  const resolvePersonSnapUbicacion = (personSnap) => {
+    if (!personSnap || typeof personSnap !== "object") return "";
+    const direct = formatSnapshotUbicacion(
+      personSnap.ubicacion ??
+        personSnap.ubicacionNombre ??
+        personSnap.ubicacionId ??
+        personSnap.oficina?.ubicacion ??
+        personSnap.oficina?.ubicacionId,
+      ubicacionesMap,
+      edificiosMap,
+    );
+    if (direct) return direct;
+    const empId = personSnap.empleadoId ?? personSnap.id ?? null;
+    const empEntity = resolveEntity(null, empId, empleadosMap);
+    return resolveEmpleadoUbicacion(
+      empEntity,
+      oficinasMap,
+      ubicacionesMap,
+      edificiosMap,
+    );
+  };
+
+  const emisorUbicacion = resolvePersonSnapUbicacion(snapshot.emisor);
+  const receptorUbicacion = resolvePersonSnapUbicacion(snapshot.receptor);
 
   const dest =
     snapshot.destinatario && typeof snapshot.destinatario === "object"
@@ -815,13 +1016,65 @@ function buildActaFromImmutableSnapshot({
   const destTipo = cleanText(dest?.tipo).toUpperCase();
   const destNombre = cleanText(dest?.nombre);
   const destDireccion = cleanText(dest?.direccionNombre);
-  const destUbicacion = [
-    cleanText(dest?.ubicacionNombre),
-    cleanText(dest?.piso) ? `Piso ${cleanText(dest.piso)}` : "",
-    cleanText(dest?.edificioNombre),
+  const destOficinaEntity =
+    destTipo === "OFICINA"
+      ? resolveEntity(null, dest?.oficinaId ?? dest?.id, oficinasMap)
+      : null;
+  const destEmpleadoEntity =
+    destTipo === "EMPLEADO"
+      ? resolveEntity(
+          null,
+          dest?.empleadoId ??
+            dest?.id ??
+            (tipoOperacion === "DEVOLUCION"
+              ? (snapshot.emisor?.empleadoId ?? snapshot.emisor?.id)
+              : (snapshot.receptor?.empleadoId ?? snapshot.receptor?.id)),
+          empleadosMap,
+        )
+      : null;
+  const destEmpAdscripcion =
+    destEmpleadoEntity && Array.isArray(destEmpleadoEntity.adscripciones)
+      ? destEmpleadoEntity.adscripciones.find(
+          (a) => !a?.fechaHasta && a?.vigente !== false,
+        ) || destEmpleadoEntity.adscripciones[0]
+      : null;
+  const destEmpOficina = destEmpAdscripcion
+    ? resolveEntity(
+        destEmpAdscripcion.oficina,
+        destEmpAdscripcion.oficinaId,
+        oficinasMap,
+      )
+    : null;
+  const destEmpUnidad = [
+    cleanText(destEmpOficina?.nombre),
+    cleanText(
+      destEmpAdscripcion?.direccion?.nombre || destEmpOficina?.direccion?.nombre,
+    ),
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const destUbicacion =
+    formatSnapshotUbicacion(dest?.ubicacion, ubicacionesMap, edificiosMap) ||
+    [
+      cleanText(dest?.ubicacionNombre),
+      cleanText(dest?.piso) ? `Piso ${cleanText(dest.piso)}` : "",
+      cleanText(dest?.edificioNombre),
+    ]
+      .filter(Boolean)
+      .join(" · ") ||
+    formatSnapshotUbicacion(dest?.ubicacionId, ubicacionesMap, edificiosMap) ||
+    formatSnapshotUbicacion(
+      destOficinaEntity?.ubicacion ?? destOficinaEntity?.ubicacionId,
+      ubicacionesMap,
+      edificiosMap,
+    ) ||
+    resolveEmpleadoUbicacion(
+      destEmpleadoEntity,
+      oficinasMap,
+      ubicacionesMap,
+      edificiosMap,
+    );
 
   let datosEntrega;
   let datosRecepcion;
@@ -889,7 +1142,9 @@ function buildActaFromImmutableSnapshot({
     );
     const esUnidad = destTipo === "OFICINA" || destTipo === "DIRECCION";
     const unidadSaliente =
-      [destNombre, destDireccion].filter(Boolean).join(" · ") || "—";
+      destTipo === "EMPLEADO"
+        ? destEmpUnidad || destDireccion || "Asignación personal directa"
+        : [destNombre, destDireccion].filter(Boolean).join(" · ") || "—";
 
     datosEntrega = {
       tituloSeccion: "DATOS DE DEVOLUCIÓN / CUSTODIA SALIENTE",
@@ -907,7 +1162,10 @@ function buildActaFromImmutableSnapshot({
       ubicacion:
         ubicacionOrigenTexto !== "—"
           ? ubicacionOrigenTexto
-          : destUbicacion || "—",
+          : destUbicacion ||
+            emisorUbicacion ||
+            ubicacionOrigenExplicita ||
+            "—",
     };
 
     datosRecepcion = {
@@ -918,7 +1176,10 @@ function buildActaFromImmutableSnapshot({
       responsableNombre: personaReceptora.nombreCompleto || "—",
       responsableDocumento: personaReceptora.documentoLegajo || "—",
       responsableCargo: personaReceptora.cargo || "Control Patrimonial",
-      ubicacion: ubicacionDestinoTexto,
+      ubicacion:
+        ubicacionDestinoTexto !== "—"
+          ? ubicacionDestinoTexto
+          : receptorUbicacion || ubicacionDestinoExplicita || "—",
     };
 
     firmanteEntrega = {
@@ -948,7 +1209,9 @@ function buildActaFromImmutableSnapshot({
     );
     const esUnidad = destTipo === "OFICINA" || destTipo === "DIRECCION";
     const unidadDestino =
-      [destNombre, destDireccion].filter(Boolean).join(" · ") || "—";
+      destTipo === "EMPLEADO"
+        ? destEmpUnidad || destDireccion || "Asignación personal directa"
+        : [destNombre, destDireccion].filter(Boolean).join(" · ") || "—";
 
     datosEntrega = {
       tituloSeccion: "DATOS DE ENTREGA / ORIGEN",
@@ -958,7 +1221,10 @@ function buildActaFromImmutableSnapshot({
       responsableNombre: personaEmisora.nombreCompleto || "—",
       responsableDocumento: personaEmisora.documentoLegajo || "—",
       responsableCargo: personaEmisora.cargo || "Control Patrimonial",
-      ubicacion: ubicacionOrigenTexto,
+      ubicacion:
+        ubicacionOrigenTexto !== "—"
+          ? ubicacionOrigenTexto
+          : ubicacionOrigenExplicita || emisorUbicacion || "—",
     };
 
     datosRecepcion = {
@@ -982,7 +1248,10 @@ function buildActaFromImmutableSnapshot({
       ubicacion:
         ubicacionDestinoTexto !== "—"
           ? ubicacionDestinoTexto
-          : destUbicacion || "—",
+          : destUbicacion ||
+            receptorUbicacion ||
+            ubicacionDestinoExplicita ||
+            "—",
     };
 
     firmanteEntrega = {
@@ -1108,21 +1377,6 @@ export function buildActaPatrimonialData(input = {}) {
     catalogos = {},
   } = input;
 
-  const snapshot = parseSnapshotDocumental(
-    remito?.snapshotDocumental ?? remito?.snapshot_documental,
-  );
-  if (snapshot) {
-    return buildActaFromImmutableSnapshot({
-      remito,
-      snapshot,
-      explicitTipoOperacion,
-      explicitObservaciones,
-      aclaracionAdicional,
-      incluirRenglonesManuscritos,
-      fechaEmision,
-    });
-  }
-
   const empleadosMap = toEntityMap(
     input.empleadosMap ?? catalogos.empleados ?? input.empleados,
   );
@@ -1139,6 +1393,28 @@ export function buildActaPatrimonialData(input = {}) {
     input.edificiosMap ?? catalogos.edificios ?? input.edificios,
   );
   const bienesMap = toEntityMap(input.bienesMap ?? catalogos.bienes ?? bienes);
+
+  const snapshot = parseSnapshotDocumental(
+    remito?.snapshotDocumental ?? remito?.snapshot_documental,
+  );
+  if (snapshot) {
+    return buildActaFromImmutableSnapshot({
+      remito,
+      snapshot,
+      remitoDetalles,
+      explicitTipoOperacion,
+      explicitObservaciones,
+      explicitUbicOrigen,
+      explicitUbicDestino,
+      aclaracionAdicional,
+      incluirRenglonesManuscritos,
+      fechaEmision,
+      empleadosMap,
+      oficinasMap,
+      ubicacionesMap,
+      edificiosMap,
+    });
+  }
   const categoriasMap = toEntityMap(
     input.categoriasMap ?? catalogos.categorias ?? input.categorias,
   );
@@ -1503,7 +1779,15 @@ export function buildActaPatrimonialData(input = {}) {
       responsableNombre: personaQueRecibe.nombreCompleto || "—",
       responsableDocumento: personaQueRecibe.documentoLegajo || "—",
       responsableCargo: personaQueRecibe.cargo || "Control Patrimonial",
-      ubicacion: ubicacionDestinoTexto,
+      ubicacion:
+        ubicacionDestinoTexto !== "—"
+          ? ubicacionDestinoTexto
+          : resolveEmpleadoUbicacion(
+              remitoReceptorObj || operadorObj,
+              oficinasMap,
+              ubicacionesMap,
+              edificiosMap,
+            ) || "—",
     };
 
     firmanteEntrega = {
@@ -1560,7 +1844,15 @@ export function buildActaPatrimonialData(input = {}) {
       responsableNombre: personaEmisora.nombreCompleto || "—",
       responsableDocumento: personaEmisora.documentoLegajo || "—",
       responsableCargo: personaEmisora.cargo || "Control Patrimonial",
-      ubicacion: ubicacionOrigenTexto,
+      ubicacion:
+        ubicacionOrigenTexto !== "—"
+          ? ubicacionOrigenTexto
+          : resolveEmpleadoUbicacion(
+              remitoEmisorObj || operadorObj,
+              oficinasMap,
+              ubicacionesMap,
+              edificiosMap,
+            ) || "—",
     };
 
     const esCustodiaUnidad =
@@ -1586,7 +1878,15 @@ export function buildActaPatrimonialData(input = {}) {
         ubicacionDestinoExplicita ||
         (detallesArray.length > 0 && ubicacionDestinoTexto !== "—"
           ? ubicacionDestinoTexto
-          : custodiaInfo?.ubicacionReferencia || ubicacionDestinoTexto || "—"),
+          : custodiaInfo?.ubicacionReferencia ||
+            (ubicacionDestinoTexto !== "—" ? ubicacionDestinoTexto : "") ||
+            resolveEmpleadoUbicacion(
+              remitoReceptorObj,
+              oficinasMap,
+              ubicacionesMap,
+              edificiosMap,
+            ) ||
+            "—"),
     };
 
     firmanteEntrega = {

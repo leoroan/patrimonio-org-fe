@@ -20,7 +20,6 @@ import {
 } from "@/features/comprobantes";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
-import { TIPOS_UBICACION } from "@/domain";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 import {
   extractErrorMessage,
@@ -143,18 +142,19 @@ export function Component() {
   // Formularios de creación
   const [ubiForm, setUbiForm] = useState({
     nombre: "",
-    tipo: "OFICINA",
+    tipo: "EDIFICIO",
     piso: "",
     sector: "",
   });
   const [ofiForm, setOfiForm] = useState({
     nombre: "",
-    ubicacionId: "",
     direccionId: "",
+    numero: "",
+    piso: "",
   });
   const [depForm, setDepForm] = useState({
     nombre: "",
-    ubicacionId: "",
+    codigo: "",
     descripcion: "",
   });
 
@@ -164,7 +164,6 @@ export function Component() {
     numero: "",
     piso: "",
     internoTelefonico: "",
-    ubicacionId: "",
     direccionId: "",
   });
   const [respForm, setRespForm] = useState({
@@ -204,6 +203,14 @@ export function Component() {
     [ubicaciones.data, id],
   );
 
+  const espaciosComunesEdificio = useMemo(
+    () =>
+      ubicacionesEdificio.filter(
+        (u) => String(u.tipo || "").toUpperCase() === "EDIFICIO",
+      ),
+    [ubicacionesEdificio],
+  );
+
   const ubicacionIdsEdificio = useMemo(
     () => new Set(ubicacionesEdificio.map((u) => String(getEntityId(u)))),
     [ubicacionesEdificio],
@@ -233,45 +240,6 @@ export function Component() {
         return true;
       }),
     [depositos.data, id, ubicacionIdsEdificio],
-  );
-
-  const ubicacionesTipoOficina = useMemo(
-    () => ubicacionesEdificio.filter((u) => u.tipo === "OFICINA"),
-    [ubicacionesEdificio],
-  );
-  const ubicacionesTipoDeposito = useMemo(
-    () => ubicacionesEdificio.filter((u) => u.tipo === "DEPOSITO"),
-    [ubicacionesEdificio],
-  );
-
-  const ubicacionesOficinaOptions = useMemo(
-    () =>
-      ubicacionesTipoOficina.map((u) => {
-        const uId = getEntityId(u);
-        return {
-          value: String(uId),
-          label: u.nombre || `Ubicación #${uId}`,
-          sublabel: [u.piso ? `Piso ${u.piso}` : null, `#${uId}`]
-            .filter(Boolean)
-            .join(" · "),
-        };
-      }),
-    [ubicacionesTipoOficina],
-  );
-
-  const ubicacionesDepositoOptions = useMemo(
-    () =>
-      ubicacionesTipoDeposito.map((u) => {
-        const uId = getEntityId(u);
-        return {
-          value: String(uId),
-          label: u.nombre || `Ubicación #${uId}`,
-          sublabel: [u.piso ? `Piso ${u.piso}` : null, `#${uId}`]
-            .filter(Boolean)
-            .join(" · "),
-        };
-      }),
-    [ubicacionesTipoDeposito],
   );
 
   const direccionesOptions = useMemo(
@@ -358,11 +326,11 @@ export function Component() {
     try {
       await edificio.crearUbicacion(id, {
         nombre: ubiForm.nombre.trim(),
-        tipo: ubiForm.tipo,
+        tipo: ubiForm.tipo || "EDIFICIO",
         ...(ubiForm.piso.trim() ? { piso: ubiForm.piso.trim() } : {}),
         ...(ubiForm.sector.trim() ? { sector: ubiForm.sector.trim() } : {}),
       });
-      setUbiForm({ nombre: "", tipo: "OFICINA", piso: "", sector: "" });
+      setUbiForm({ nombre: "", tipo: "EDIFICIO", piso: "", sector: "" });
       showSuccess("Ubicación creada");
       await ubicaciones.fetchAll({ edificioId: id, noPagination: true });
     } catch (err) {
@@ -373,14 +341,19 @@ export function Component() {
   async function handleCrearOficina(event) {
     event.preventDefault();
     try {
-      await edificio.crearOficina(id, {
-        nombre: ofiForm.nombre.trim(),
-        ubicacionId: Number(ofiForm.ubicacionId) || ofiForm.ubicacionId,
+      await oficinas.create({
+        edificioId: Number(id) || id,
         direccionId: Number(ofiForm.direccionId) || ofiForm.direccionId,
+        nombre: ofiForm.nombre.trim(),
+        ...(ofiForm.numero.trim() ? { numero: ofiForm.numero.trim() } : {}),
+        ...(ofiForm.piso.trim() ? { piso: ofiForm.piso.trim() } : {}),
       });
-      setOfiForm({ nombre: "", ubicacionId: "", direccionId: "" });
+      setOfiForm({ nombre: "", direccionId: "", numero: "", piso: "" });
       showSuccess("Oficina creada");
-      await oficinas.fetchAll({ edificioId: id, noPagination: true });
+      await Promise.all([
+        oficinas.fetchAll({ edificioId: id, noPagination: true }),
+        ubicaciones.fetchAll({ edificioId: id, noPagination: true }),
+      ]);
     } catch (err) {
       showError("Error al crear oficina", extractErrorMessage(err));
     }
@@ -389,16 +362,20 @@ export function Component() {
   async function handleCrearDeposito(event) {
     event.preventDefault();
     try {
-      await edificio.crearDeposito(id, {
+      await depositos.create({
+        edificioId: Number(id) || id,
         nombre: depForm.nombre.trim(),
-        ubicacionId: Number(depForm.ubicacionId) || depForm.ubicacionId,
+        ...(depForm.codigo.trim() ? { codigo: depForm.codigo.trim() } : {}),
         ...(depForm.descripcion.trim()
           ? { descripcion: depForm.descripcion.trim() }
           : {}),
       });
-      setDepForm({ nombre: "", ubicacionId: "", descripcion: "" });
+      setDepForm({ nombre: "", codigo: "", descripcion: "" });
       showSuccess("Depósito creado");
-      await depositos.fetchAll({ edificioId: id, noPagination: true });
+      await Promise.all([
+        depositos.fetchAll({ edificioId: id, noPagination: true }),
+        ubicaciones.fetchAll({ edificioId: id, noPagination: true }),
+      ]);
     } catch (err) {
       showError("Error al crear depósito", extractErrorMessage(err));
     }
@@ -419,8 +396,6 @@ export function Component() {
       numero: oficinaRow.numero ?? "",
       piso: oficinaRow.piso ?? "",
       internoTelefonico: oficinaRow.internoTelefonico ?? "",
-      ubicacionId:
-        oficinaRow.ubicacionId != null ? String(oficinaRow.ubicacionId) : "",
       direccionId:
         oficinaRow.direccionId != null ? String(oficinaRow.direccionId) : "",
     });
@@ -435,17 +410,13 @@ export function Component() {
     if (!selectedOficina) return;
     const oId = getEntityId(selectedOficina);
     try {
+      const nextNombre = editOfiForm.nombre.trim();
+      const nextPiso = editOfiForm.piso.trim() || null;
       const payload = {
-        nombre: editOfiForm.nombre.trim(),
+        nombre: nextNombre,
         numero: editOfiForm.numero.trim() || null,
-        piso: editOfiForm.piso.trim() || null,
+        piso: nextPiso,
         internoTelefonico: editOfiForm.internoTelefonico.trim() || null,
-        ...(editOfiForm.ubicacionId
-          ? {
-              ubicacionId:
-                Number(editOfiForm.ubicacionId) || editOfiForm.ubicacionId,
-            }
-          : {}),
         ...(editOfiForm.direccionId
           ? {
               direccionId:
@@ -454,9 +425,47 @@ export function Component() {
           : {}),
       };
       await oficinas.update(oId, payload);
+
+      // Sincronización 1:1 con la Ubicacion física asociada si cambió nombre o piso.
+      const ubicacionId =
+        selectedOficina.ubicacionId ?? getEntityId(selectedOficina.ubicacion);
+      const prevNombre = String(selectedOficina.nombre ?? "").trim();
+      const prevPiso = String(selectedOficina.piso ?? "").trim() || null;
+      const shouldSyncUbicacion =
+        Boolean(ubicacionId) &&
+        (nextNombre !== prevNombre || nextPiso !== prevPiso);
+
+      if (shouldSyncUbicacion) {
+        await ubicaciones.update(ubicacionId, {
+          nombre: nextNombre,
+          piso: nextPiso,
+        });
+      }
+
       showSuccess("Oficina actualizada");
-      setSelectedOficina((prev) => (prev ? { ...prev, ...payload } : prev));
-      await oficinas.fetchAll({ edificioId: id, noPagination: true });
+      setSelectedOficina((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...payload,
+              ...(shouldSyncUbicacion && prev.ubicacion
+                ? {
+                    ubicacion: {
+                      ...prev.ubicacion,
+                      nombre: nextNombre,
+                      piso: nextPiso,
+                    },
+                  }
+                : {}),
+            }
+          : prev,
+      );
+      await Promise.all([
+        oficinas.fetchAll({ edificioId: id, noPagination: true }),
+        ...(shouldSyncUbicacion
+          ? [ubicaciones.fetchAll({ edificioId: id, noPagination: true })]
+          : []),
+      ]);
     } catch (err) {
       showError("Error al actualizar oficina", extractErrorMessage(err));
     }
@@ -542,8 +551,8 @@ export function Component() {
     { key: "depositos", label: "Depósitos", count: depositosEdificio.length },
     {
       key: "ubicaciones",
-      label: "Tipos de ubicaciones",
-      count: ubicacionesEdificio.length,
+      label: "Espacios comunes",
+      count: espaciosComunesEdificio.length,
     },
     { key: "estructura", label: "Estructura y dependencias" },
   ];
@@ -603,7 +612,7 @@ export function Component() {
           {showOfiForm && can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) && (
             <SectionCard
               title="Nueva oficina"
-              subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
+              subtitle="Vinculada a este edificio y a una Dirección organizativa"
               focusKey="nueva-oficina"
               actions={
                 <button
@@ -615,12 +624,22 @@ export function Component() {
                 </button>
               }
             >
+              <p className="flex items-start gap-2 rounded border border-primary/25 bg-primary-container/50 px-3 py-2 text-xs text-on-surface">
+                <i
+                  className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  La oficina quedará registrada en este edificio y disponible
+                  para asignar responsables y bienes patrimoniales.
+                </span>
+              </p>
               <form
                 onSubmit={async (e) => {
                   await handleCrearOficina(e);
                   setShowOfiForm(false);
                 }}
-                className="grid gap-2 md:grid-cols-4"
+                className="grid gap-2 md:grid-cols-5"
               >
                 <input
                   placeholder="Nombre de oficina *"
@@ -632,16 +651,6 @@ export function Component() {
                   required
                 />
                 <SearchableSelect
-                  value={ofiForm.ubicacionId}
-                  onChange={(val) =>
-                    setOfiForm({ ...ofiForm, ubicacionId: val })
-                  }
-                  options={ubicacionesOficinaOptions}
-                  placeholder="Ubicación (tipo OFICINA) *"
-                  emptyMessage="Sin ubicaciones tipo OFICINA"
-                  required
-                />
-                <SearchableSelect
                   value={ofiForm.direccionId}
                   onChange={(val) =>
                     setOfiForm({ ...ofiForm, direccionId: val })
@@ -650,6 +659,22 @@ export function Component() {
                   placeholder="Dirección organizativa *"
                   emptyMessage="Sin direcciones coincidentes"
                   required
+                />
+                <input
+                  placeholder="Número (ej: 204)"
+                  value={ofiForm.numero}
+                  onChange={(e) =>
+                    setOfiForm({ ...ofiForm, numero: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                />
+                <input
+                  placeholder="Piso (ej: 2 / PB)"
+                  value={ofiForm.piso}
+                  onChange={(e) =>
+                    setOfiForm({ ...ofiForm, piso: e.target.value })
+                  }
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 />
                 <button
                   type="submit"
@@ -663,7 +688,7 @@ export function Component() {
 
           <SectionCard
             title="Oficinas del edificio"
-            subtitle="Especializa una Ubicación de tipo OFICINA vinculada a una Dirección organizativa"
+            subtitle="Oficinas registradas en esta sede, vinculadas a su Dirección organizativa y responsables"
             actions={
               can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA)) ? (
                 <button
@@ -868,16 +893,19 @@ export function Component() {
                 </div>
                 <div className="rounded border border-outline-variant bg-surface-container-low p-3">
                   <p className="text-[11px] text-on-surface-variant">
-                    Ubicación física
+                    Número / Piso
                   </p>
                   <p className="text-xs font-semibold text-on-surface">
-                    {selectedOficinaUbicacion?.nombre ||
-                      (selectedOficina.ubicacionId
-                        ? `Ubicación #${selectedOficina.ubicacionId}`
-                        : "—")}
-                    {selectedOficinaUbicacion?.piso
-                      ? ` · Piso ${selectedOficinaUbicacion.piso}`
-                      : ""}
+                    {[
+                      selectedOficina.numero
+                        ? `N.º ${selectedOficina.numero}`
+                        : null,
+                      selectedOficina.piso || selectedOficinaUbicacion?.piso
+                        ? `Piso ${selectedOficina.piso || selectedOficinaUbicacion.piso}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "—"}
                   </p>
                 </div>
                 <div className="rounded border border-outline-variant bg-surface-container-low p-3">
@@ -973,21 +1001,7 @@ export function Component() {
                         className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs"
                       />
                     </label>
-                    <div className="space-y-1 text-xs">
-                      <span className="font-medium text-on-surface-variant">
-                        Ubicación (tipo OFICINA)
-                      </span>
-                      <SearchableSelect
-                        value={editOfiForm.ubicacionId}
-                        onChange={(val) =>
-                          setEditOfiForm({ ...editOfiForm, ubicacionId: val })
-                        }
-                        options={ubicacionesOficinaOptions}
-                        placeholder="Ubicación (tipo OFICINA)"
-                        emptyMessage="Sin ubicaciones tipo OFICINA"
-                      />
-                    </div>
-                    <div className="space-y-1 text-xs">
+                    <div className="space-y-1 text-xs md:col-span-2">
                       <span className="font-medium text-on-surface-variant">
                         Dirección organizativa
                       </span>
@@ -1291,7 +1305,7 @@ export function Component() {
           {showDepForm && can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) && (
             <SectionCard
               title="Nuevo depósito"
-              subtitle="Especializa una Ubicación de tipo DEPOSITO dentro de este edificio"
+              subtitle="Espacio de resguardo dentro de este edificio"
               focusKey="nuevo-deposito"
               actions={
                 <button
@@ -1303,6 +1317,16 @@ export function Component() {
                 </button>
               }
             >
+              <p className="flex items-start gap-2 rounded border border-primary/25 bg-primary-container/50 px-3 py-2 text-xs text-on-surface">
+                <i
+                  className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  El depósito quedará registrado en este edificio para
+                  resguardar bienes disponibles, en tránsito o stock de insumos.
+                </span>
+              </p>
               <form
                 onSubmit={async (e) => {
                   await handleCrearDeposito(e);
@@ -1319,15 +1343,13 @@ export function Component() {
                   className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                   required
                 />
-                <SearchableSelect
-                  value={depForm.ubicacionId}
-                  onChange={(val) =>
-                    setDepForm({ ...depForm, ubicacionId: val })
+                <input
+                  placeholder="Código (ej: DEP-CENTRAL)"
+                  value={depForm.codigo}
+                  onChange={(e) =>
+                    setDepForm({ ...depForm, codigo: e.target.value })
                   }
-                  options={ubicacionesDepositoOptions}
-                  placeholder="Ubicación (tipo DEPOSITO) *"
-                  emptyMessage="Sin ubicaciones tipo DEPOSITO"
-                  required
+                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 />
                 <input
                   placeholder="Descripción"
@@ -1349,7 +1371,7 @@ export function Component() {
 
           <SectionCard
             title="Depósitos de resguardo"
-            subtitle="Especializa una Ubicación de tipo DEPOSITO. Resguarda bienes disponibles o en tránsito, pero no es destinatario de asignaciones."
+            subtitle="Espacios de resguardo para bienes disponibles o en tránsito (no son destinatarios de asignaciones)."
             actions={
               can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO)) ? (
                 <button
@@ -1394,17 +1416,14 @@ export function Component() {
               columns={[
                 { key: "nombre", label: "Nombre" },
                 {
-                  key: "ubicacion",
-                  label: "Ubicación",
-                  render: (r) => {
-                    const ub =
-                      r.ubicacion ||
-                      ubicacionMap.get(String(r.ubicacionId ?? ""));
-                    return (
-                      ub?.nombre ||
-                      (r.ubicacionId ? `Ubicación #${r.ubicacionId}` : "—")
-                    );
-                  },
+                  key: "codigo",
+                  label: "Código",
+                  render: (r) => r.codigo || "—",
+                },
+                {
+                  key: "descripcion",
+                  label: "Descripción",
+                  render: (r) => r.descripcion || "—",
                 },
                 { key: "estado", label: "Estado", render: formatEstadoActivo },
               ]}
@@ -1562,16 +1581,27 @@ export function Component() {
 
       {activeTab === "ubicaciones" && (
         <SectionCard
-          title="Tipos de ubicaciones físicas del edificio"
-          subtitle="Tipos posibles, admitidos: EDIFICIO, OFICINA, DEPOSITO"
+          title="Espacios comunes del edificio"
+          subtitle="Áreas generales del edificio fuera de oficinas y depósitos"
         >
+          <p className="flex items-start gap-2 rounded border border-primary/25 bg-primary-container/50 px-3 py-2 text-xs text-on-surface">
+            <i
+              className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <span>
+              Usá esta sección solo para áreas generales del edificio que no son
+              oficina ni depósito (ej. hall, pasillo, playón o recepción), para
+              poder ubicar bienes como matafuegos, cámaras o mobiliario común.
+            </span>
+          </p>
           {can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION)) && (
             <form
               onSubmit={handleCrearUbicacion}
-              className="grid gap-2 md:grid-cols-5"
+              className="grid gap-2 md:grid-cols-4"
             >
               <input
-                placeholder="Nombre de ubicación *"
+                placeholder="Nombre del espacio común *"
                 value={ubiForm.nombre}
                 onChange={(e) =>
                   setUbiForm({ ...ubiForm, nombre: e.target.value })
@@ -1579,19 +1609,6 @@ export function Component() {
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 required
               />
-              <select
-                value={ubiForm.tipo}
-                onChange={(e) =>
-                  setUbiForm({ ...ubiForm, tipo: e.target.value })
-                }
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              >
-                {TIPOS_UBICACION.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
               <input
                 placeholder="Piso"
                 value={ubiForm.piso}
@@ -1612,7 +1629,7 @@ export function Component() {
                 type="submit"
                 className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
               >
-                Crear ubicación
+                Crear espacio común
               </button>
             </form>
           )}
@@ -1620,11 +1637,15 @@ export function Component() {
           <DataTable
             columns={[
               { key: "nombre", label: "Nombre" },
-              { key: "tipo", label: "Tipo" },
               { key: "piso", label: "Piso", render: (r) => r.piso || "—" },
+              {
+                key: "sector",
+                label: "Sector",
+                render: (r) => r.sector || "—",
+              },
               { key: "estado", label: "Estado", render: formatEstadoActivo },
             ]}
-            rows={ubicacionesEdificio}
+            rows={espaciosComunesEdificio}
             loading={ubicaciones.loading}
           />
         </SectionCard>

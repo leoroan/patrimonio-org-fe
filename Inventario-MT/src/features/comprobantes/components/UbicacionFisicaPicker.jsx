@@ -58,7 +58,9 @@ function buildSelectedMeta(entity, spaceType) {
       : entity.ubicacion?.piso
         ? `Piso ${entity.ubicacion.piso}`
         : "",
-    spaceType !== "UBICACION" && entity.ubicacion?.nombre
+    spaceType !== "UBICACION" &&
+    entity.ubicacion?.nombre &&
+    entity.ubicacion.nombre !== entity.nombre
       ? entity.ubicacion.nombre
       : "",
     spaceType === "OFICINA" && entity.direccion?.nombre
