@@ -50,6 +50,8 @@ export const authService = Object.freeze({
   async getSession() {
     return queryClient.fetchQuery({
       queryKey: queryKeys.perfil(),
+      staleTime: 1000 * 60 * 15,
+      gcTime: 1000 * 60 * 30,
       queryFn: async () => {
         try {
           const profile = await usuarioService.getPerfil();

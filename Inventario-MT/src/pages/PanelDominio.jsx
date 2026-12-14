@@ -9,7 +9,8 @@ const AREAS = Object.freeze([
   {
     clave: "organizacion",
     titulo: "Organización",
-    descripcion: "Administrá empresas, direcciones y el personal de la institución.",
+    descripcion:
+      "Administrá empresas, direcciones y el personal de la institución.",
     icono: "bi-diagram-3",
     enlaces: [
       {
@@ -32,7 +33,8 @@ const AREAS = Object.freeze([
   {
     clave: "infraestructura",
     titulo: "Infraestructura",
-    descripcion: "Gestioná edificios, oficinas, depósitos y ubicaciones físicas.",
+    descripcion:
+      "Gestioná edificios, oficinas, depósitos y ubicaciones físicas.",
     icono: "bi-building",
     enlaces: [
       {
@@ -50,7 +52,8 @@ const AREAS = Object.freeze([
   {
     clave: "catalogo",
     titulo: "Catálogo",
-    descripcion: "Administrá marcas, modelos de equipos y compatibilidad con insumos.",
+    descripcion:
+      "Administrá marcas, modelos de equipos y compatibilidad con insumos.",
     icono: "bi-tags",
     enlaces: [
       {
@@ -68,7 +71,8 @@ const AREAS = Object.freeze([
   {
     clave: "compras",
     titulo: "Compras",
-    descripcion: "Gestioná proveedores y órdenes de compra para bienes e insumos.",
+    descripcion:
+      "Gestioná proveedores y órdenes de compra para bienes e insumos.",
     icono: "bi-cart-check",
     enlaces: [
       {
@@ -86,7 +90,8 @@ const AREAS = Object.freeze([
   {
     clave: "inventario",
     titulo: "Inventario",
-    descripcion: "Registrá categorías, bienes patrimoniales y operaciones vigentes.",
+    descripcion:
+      "Registrá categorías, bienes patrimoniales y operaciones vigentes.",
     icono: "bi-box-seam",
     enlaces: [
       {
@@ -143,7 +148,8 @@ const AREAS = Object.freeze([
   {
     clave: "trazabilidad",
     titulo: "Trazabilidad",
-    descripcion: "Emití remitos patrimoniales y consultá el historial de movimientos de cada bien.",
+    descripcion:
+      "Emití remitos patrimoniales y consultá el historial de movimientos de cada bien.",
     icono: "bi-arrow-left-right",
     enlaces: [
       {
@@ -161,7 +167,8 @@ const AREAS = Object.freeze([
   {
     clave: "acceso",
     titulo: "Acceso y auditoría",
-    descripcion: "Administrá usuarios, roles de acceso y el registro de actividad.",
+    descripcion:
+      "Administrá usuarios, roles de acceso y el registro de actividad.",
     icono: "bi-shield-lock",
     enlaces: [
       {
@@ -225,8 +232,8 @@ export function Component() {
       {areasVisibles.length === 0 ? (
         <SectionCard title="Sin accesos habilitados">
           <p className="text-sm text-on-surface-variant">
-            Tu usuario todavía no tiene permisos asignados para acceder a los módulos.
-            Consultá con un administrador si necesitás acceso.
+            Tu usuario todavía no tiene permisos asignados para acceder a los
+            módulos. Consultá con un administrador si necesitás acceso.
           </p>
         </SectionCard>
       ) : (
@@ -236,7 +243,10 @@ export function Component() {
               key={area.clave}
               title={
                 <span className="flex items-center gap-2">
-                  <span aria-hidden="true" className={`bi ${area.icono} text-primary`} />
+                  <span
+                    aria-hidden="true"
+                    className={`bi ${area.icono} text-primary`}
+                  />
                   {area.titulo}
                 </span>
               }
@@ -271,8 +281,12 @@ export function Component() {
               key={paso.titulo}
               className="rounded border border-outline-variant bg-surface-container-low p-3"
             >
-              <h3 className="text-xs font-semibold text-on-surface">{paso.titulo}</h3>
-              <p className="mt-1 text-xs text-on-surface-variant">{paso.detalle}</p>
+              <h3 className="text-xs font-semibold text-on-surface">
+                {paso.titulo}
+              </h3>
+              <p className="mt-1 text-xs text-on-surface-variant">
+                {paso.detalle}
+              </p>
             </div>
           ))}
         </div>
