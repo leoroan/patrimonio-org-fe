@@ -16,6 +16,7 @@ import {
   marcaService,
   modeloService,
   ordenCompraService,
+  ubicacionService,
 } from "@/services";
 import { normalizeCollection } from "@/features/ui-mode/easyCatalog";
 import { ModalEntregaPatrimonial } from "@/features/comprobantes";
@@ -35,6 +36,7 @@ import {
 } from "@/components/Explorer/ExplorerSkeletons";
 import {
   formatBienSummary,
+  formatUbicacionEstructura,
   unwrapEntity,
 } from "@/components/Explorer/explorerUtils";
 import { showError, showSuccess, showWarning } from "@/utils/alerts";
@@ -1483,7 +1485,9 @@ function AltaLoteTab({
 }
 
 function ModalEditarBienRapidoBody({ bien, onClose }) {
+  const { can } = useAuth();
   const queryClient = useQueryClient();
+  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
   const [form, setForm] = useState(() => ({
     descripcion: bien?.descripcion ?? bien?.nombre ?? "",
     numeroPatrimonio: bien?.numeroPatrimonio ?? "",
@@ -1495,15 +1499,47 @@ function ModalEditarBienRapidoBody({ bien, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
+  const bienUbicacionId =
+    bien?.ubicacionId ?? bien?.ubicacion_id ?? getEntityId(bien?.ubicacion);
+  const bienUbicacionIdStr =
+    bienUbicacionId !== "" && bienUbicacionId != null
+      ? String(bienUbicacionId)
+      : "";
+
+  const ubicacionActualQuery = useQuery({
+    queryKey: queryKeys.custom("ubicacion", "estructura", bienUbicacionIdStr),
+    queryFn: ({ signal }) =>
+      ubicacionService.getEstructura(bienUbicacionIdStr, { signal }),
+    enabled: Boolean(
+      bienUbicacionIdStr && !bien?.ubicacion?.nombre && canVerUbicacion,
+    ),
+    staleTime: 1000 * 60 * 5,
+  });
+
   const currentUbicacionLabel = useMemo(() => {
     const summary = formatBienSummary(bien);
-    if (!summary.ubicacionNombre) {
-      return bien?.ubicacionId
-        ? `Mantener ubicación actual (#${bien.ubicacionId})`
-        : "Mantener ubicación actual";
+    if (summary.ubicacionNombre) {
+      return `Mantener actual: ${summary.ubicacionNombre}${summary.edificioNombre ? ` (${summary.edificioNombre})` : ""}`;
     }
-    return `Mantener actual: ${summary.ubicacionNombre}${summary.edificioNombre ? ` (${summary.edificioNombre})` : ""}`;
-  }, [bien]);
+    const hydrated = unwrapEntity(ubicacionActualQuery.data);
+    if (hydrated) {
+      const formatted = formatUbicacionEstructura(hydrated);
+      const nombre =
+        hydrated?.oficina?.nombre ||
+        hydrated?.deposito?.nombre ||
+        hydrated?.nombre ||
+        formatted?.title ||
+        "";
+      const edificio =
+        hydrated?.edificio?.nombre ||
+        hydrated?.ubicacion?.edificio?.nombre ||
+        "";
+      if (nombre) {
+        return `Mantener actual: ${nombre}${edificio ? ` (${edificio})` : ""}`;
+      }
+    }
+    return "Mantener ubicación actual";
+  }, [bien, ubicacionActualQuery.data]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -2233,7 +2269,8 @@ export function Component() {
 
       <BienQuickModal
         open={Boolean(quickBien)}
-        bien={quickBien}
+        bienId={getEntityId(quickBien)}
+        initialBien={quickBien}
         onClose={() => setQuickBien(null)}
       />
 

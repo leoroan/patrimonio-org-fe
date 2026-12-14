@@ -36,6 +36,7 @@ import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
+import EasyEmpleadoModal from "@/components/Explorer/EasyEmpleadoModal";
 import EmpleadoQuickModal from "@/components/Explorer/EmpleadoQuickModal";
 import {
   CardListSkeleton,
@@ -278,6 +279,7 @@ export function Component() {
 
   const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
   const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
+  const canCrearEmpleado = can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO));
   const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
   const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
   const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
@@ -338,6 +340,7 @@ export function Component() {
   const [pdfModalState, setPdfModalState] = useState(null);
   const [quickBienTarget, setQuickBienTarget] = useState(null);
   const [quickEmpleadoTarget, setQuickEmpleadoTarget] = useState(null);
+  const [empleadoModalOpen, setEmpleadoModalOpen] = useState(false);
   const [resolvingReturnBienId, setResolvingReturnBienId] = useState("");
 
   useEffect(() => {
@@ -664,6 +667,17 @@ export function Component() {
                   className="h-10 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface-variant hover:bg-surface-container focus-ring"
                 >
                   Limpiar
+                </button>
+              )}
+
+              {activeScope === "empleados" && canCrearEmpleado && (
+                <button
+                  type="button"
+                  onClick={() => setEmpleadoModalOpen(true)}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded bg-primary px-3.5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
+                >
+                  <i className="bi bi-person-plus" aria-hidden="true" />
+                  <span>Nuevo empleado</span>
                 </button>
               )}
             </div>
@@ -1211,6 +1225,22 @@ export function Component() {
         movimiento={pdfModalState?.movimiento ?? null}
         bien={pdfModalState?.bien ?? null}
         tipoOperacion={pdfModalState?.tipoOperacion ?? ""}
+      />
+
+      <EasyEmpleadoModal
+        open={empleadoModalOpen}
+        onClose={() => setEmpleadoModalOpen(false)}
+        onCreated={(created) => {
+          const searchTerm = String(
+            created?.dni || created?.apellido || created?.nombre || "",
+          ).trim();
+          if (searchTerm.length >= 2) {
+            setSelectedScope("empleados");
+            setSearchInput(searchTerm);
+            setDebouncedQuery(searchTerm);
+            setSearchPage(1);
+          }
+        }}
       />
     </div>
   );

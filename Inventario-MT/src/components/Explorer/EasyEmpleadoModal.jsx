@@ -1,0 +1,537 @@
+// Modal del Modo Fácil para dar de alta un nuevo empleado con pertenencia organizativa inicial opcional.
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { queryKeys } from "@/lib/queryClient";
+import { extractErrorMessage, getEntityId } from "@/lib/formatters";
+import {
+  adscripcionEmpleadoService,
+  direccionService,
+  empleadoService,
+  oficinaService,
+} from "@/services";
+import { normalizeCollection } from "@/features/ui-mode";
+import ModalBase from "@/features/comprobantes/components/ModalBase";
+import ErrorMessage from "@/components/ErrorMessage";
+import ButtonSpinner from "@/components/base/ButtonSpinner";
+import SearchableSelect from "@/components/base/SearchableSelect";
+import { unwrapEntity } from "@/components/Explorer/explorerUtils";
+import { showSuccess, showWarning } from "@/utils/alerts";
+
+const EMPLEADOS_ACTIVOS_PARAMS = Object.freeze({
+  noPagination: true,
+  activo: true,
+});
+const NO_PAGINATION_PARAMS = Object.freeze({ noPagination: true });
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DNI_ALLOWED_CHARS_REGEX = /^[\d.\-\s]+$/;
+const DNI_DIGITS_REGEX = /^\d{7,11}$/;
+
+const INITIAL_FORM = Object.freeze({
+  nombre: "",
+  apellido: "",
+  dni: "",
+  legajo: "",
+  email: "",
+  telefono: "",
+  cargo: "",
+  superiorId: "",
+  direccionId: "",
+  oficinaId: "",
+});
+
+function getTodayLocalIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function EasyEmpleadoModalBody({ onClose, onCreated }) {
+  const queryClient = useQueryClient();
+  const { can } = useAuth();
+
+  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
+  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
+  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
+  const canCrearAdscripcion = can(
+    permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO),
+  );
+  const showOrgSection = canCrearAdscripcion && canVerDireccion;
+
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  const superioresQuery = useQuery({
+    queryKey: queryKeys.list("empleado", EMPLEADOS_ACTIVOS_PARAMS),
+    queryFn: ({ signal }) =>
+      empleadoService.getAll(EMPLEADOS_ACTIVOS_PARAMS, { signal }),
+    enabled: canVerEmpleado,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const direccionesQuery = useQuery({
+    queryKey: queryKeys.list("direccion", NO_PAGINATION_PARAMS),
+    queryFn: ({ signal }) =>
+      direccionService.getAll(NO_PAGINATION_PARAMS, { signal }),
+    enabled: showOrgSection,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const oficinasParams = useMemo(
+    () => ({
+      direccionId: form.direccionId,
+      activo: true,
+      noPagination: true,
+    }),
+    [form.direccionId],
+  );
+
+  const oficinasQuery = useQuery({
+    queryKey: queryKeys.list("oficina", oficinasParams),
+    queryFn: ({ signal }) => oficinaService.getAll(oficinasParams, { signal }),
+    enabled: Boolean(showOrgSection && form.direccionId && canVerOficina),
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const superioresOptions = useMemo(() => {
+    const { items } = normalizeCollection(superioresQuery.data);
+    return items
+      .filter((emp) => emp.activo !== false && !emp.deletedAt && !emp.eliminado)
+      .map((emp) => {
+        const eId = getEntityId(emp);
+        const fullName = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+        const sublabel = [
+          emp.cargo || "",
+          emp.legajo ? `Legajo ${emp.legajo}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          value: String(eId),
+          label: fullName || emp.email || "Empleado sin nombre",
+          ...(sublabel ? { sublabel } : {}),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, "es"));
+  }, [superioresQuery.data]);
+
+  const direccionesOptions = useMemo(() => {
+    const { items } = normalizeCollection(direccionesQuery.data);
+    return items
+      .filter((dir) => dir.activo !== false && !dir.deletedAt && !dir.eliminado)
+      .map((dir) => {
+        const dId = getEntityId(dir);
+        return {
+          value: String(dId),
+          label: dir.nombre || "Dirección sin nombre",
+          ...(dir.codigo ? { sublabel: `Cód. ${dir.codigo}` } : {}),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, "es"));
+  }, [direccionesQuery.data]);
+
+  const oficinasOptions = useMemo(() => {
+    if (!form.direccionId) return [];
+    const { items } = normalizeCollection(oficinasQuery.data);
+    return items
+      .filter((ofi) => {
+        if (ofi.activo === false || ofi.deletedAt || ofi.eliminado) {
+          return false;
+        }
+        const ofiDirId =
+          ofi.direccionId ?? ofi.direccion_id ?? getEntityId(ofi.direccion);
+        return (
+          ofiDirId == null ||
+          ofiDirId === "" ||
+          String(ofiDirId) === String(form.direccionId)
+        );
+      })
+      .map((ofi) => {
+        const oId = getEntityId(ofi);
+        const edificioNombre =
+          ofi.edificio?.nombre || ofi.ubicacion?.edificio?.nombre || "";
+        const sublabel = [
+          edificioNombre,
+          ofi.piso ? `Piso ${ofi.piso}` : "",
+          ofi.numero ? `N.º ${ofi.numero}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          value: String(oId),
+          label: ofi.nombre || "Oficina sin nombre",
+          ...(sublabel ? { sublabel } : {}),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, "es"));
+  }, [oficinasQuery.data, form.direccionId]);
+
+  const formId = "easy-nuevo-empleado-form";
+
+  function handleDireccionChange(val) {
+    setForm((prev) => ({
+      ...prev,
+      direccionId: val,
+      oficinaId: "",
+    }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (saving) return;
+
+    setSubmitError("");
+
+    const nombre = form.nombre.trim();
+    const apellido = form.apellido.trim();
+    const rawDni = form.dni.trim();
+    const legajo = form.legajo.trim();
+    const email = form.email.trim();
+    const telefono = form.telefono.trim();
+    const cargo = form.cargo.trim();
+
+    if (nombre.length < 2) {
+      setSubmitError("El nombre es obligatorio y debe tener al menos 2 caracteres.");
+      return;
+    }
+
+    if (apellido.length < 2) {
+      setSubmitError(
+        "El apellido es obligatorio y debe tener al menos 2 caracteres.",
+      );
+      return;
+    }
+
+    if (!rawDni) {
+      setSubmitError("El DNI es obligatorio.");
+      return;
+    }
+
+    const normalizedDni = rawDni.replace(/[.\-\s]/g, "");
+    if (
+      !DNI_ALLOWED_CHARS_REGEX.test(rawDni) ||
+      !DNI_DIGITS_REGEX.test(normalizedDni)
+    ) {
+      setSubmitError(
+        "El DNI ingresado no es válido. Debe contener entre 7 y 11 dígitos.",
+      );
+      return;
+    }
+
+    if (email && !EMAIL_REGEX.test(email)) {
+      setSubmitError("El correo electrónico ingresado no tiene un formato válido.");
+      return;
+    }
+
+    const payload = {
+      nombre,
+      apellido,
+      dni: normalizedDni,
+      ...(legajo ? { legajo } : {}),
+      ...(email ? { email } : {}),
+      ...(telefono ? { telefono } : {}),
+      ...(cargo ? { cargo } : {}),
+      superiorId: form.superiorId
+        ? Number(form.superiorId) || form.superiorId
+        : null,
+    };
+
+    setSaving(true);
+    try {
+      const response = await empleadoService.create(payload);
+      const createdEmpleado = unwrapEntity(response) || response;
+      const createdId = getEntityId(createdEmpleado);
+
+      let adscripcionErrorMsg = "";
+      if (showOrgSection && form.direccionId && createdId != null && createdId !== "") {
+        try {
+          await adscripcionEmpleadoService.create({
+            empleadoId: Number(createdId) || createdId,
+            direccionId: Number(form.direccionId) || form.direccionId,
+            oficinaId: form.oficinaId
+              ? Number(form.oficinaId) || form.oficinaId
+              : null,
+            fechaDesde: getTodayLocalIso(),
+          });
+        } catch (adsErr) {
+          adscripcionErrorMsg = extractErrorMessage(adsErr);
+        }
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.all("empleado") }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.all("adscripcionempleado"),
+        }),
+      ]);
+
+      if (adscripcionErrorMsg) {
+        showWarning(
+          "Empleado creado con advertencia",
+          `El empleado quedó registrado, pero no se pudo vincular su pertenencia organizativa inicial: ${adscripcionErrorMsg}`,
+        );
+      } else {
+        showSuccess("Empleado creado");
+      }
+
+      onCreated?.(createdEmpleado);
+      onClose?.();
+    } catch (err) {
+      setSubmitError(extractErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalBase
+      open
+      onClose={onClose}
+      busy={saving}
+      title="Nuevo empleado"
+      subtitle="Registrá a una persona en la nómina para poder asignarle bienes o responsabilidades."
+      maxWidthClass="max-w-2xl"
+      footer={
+        <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onClose?.()}
+            className="h-9 rounded border border-outline bg-surface px-3.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            disabled={saving}
+            className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring disabled:opacity-50"
+          >
+            {saving && <ButtonSpinner />}
+            <span>{saving ? "Guardando..." : "Crear empleado"}</span>
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-5">
+        {submitError && <ErrorMessage message={submitError} />}
+
+        {/* Sección 1: Datos del empleado */}
+        <section className="space-y-3">
+          <h3 className="border-b border-outline-variant pb-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+            1. Datos del empleado
+          </h3>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface">Nombre *</span>
+              <input
+                type="text"
+                value={form.nombre}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, nombre: e.target.value }))
+                }
+                placeholder="Ej: María"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                required
+                minLength={2}
+                disabled={saving}
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface">Apellido *</span>
+              <input
+                type="text"
+                value={form.apellido}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, apellido: e.target.value }))
+                }
+                placeholder="Ej: González"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                required
+                minLength={2}
+                disabled={saving}
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface">DNI *</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={form.dni}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, dni: e.target.value }))
+                }
+                placeholder="Ej: 32456789"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                required
+                disabled={saving}
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface">Legajo</span>
+              <input
+                type="text"
+                value={form.legajo}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, legajo: e.target.value }))
+                }
+                placeholder="Ej: 10452"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                disabled={saving}
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface">Email</span>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, email: e.target.value }))
+                }
+                placeholder="Ej: nombre@organismo.gob.ar"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                disabled={saving}
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-on-surface">Teléfono</span>
+              <input
+                type="tel"
+                value={form.telefono}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, telefono: e.target.value }))
+                }
+                placeholder="Ej: 261 456-7890"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                disabled={saving}
+              />
+            </label>
+
+            <label className="space-y-1 text-xs sm:col-span-2">
+              <span className="font-medium text-on-surface">
+                Cargo / Función
+              </span>
+              <input
+                type="text"
+                value={form.cargo}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, cargo: e.target.value }))
+                }
+                placeholder="Ej: Técnico Administrativo"
+                className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
+                disabled={saving}
+              />
+              <span className="block text-[11px] text-on-surface-variant">
+                Aparece en actas y remitos patrimoniales.
+              </span>
+            </label>
+
+            {canVerEmpleado && (
+              <div className="space-y-1 text-xs sm:col-span-2">
+                <span className="font-medium text-on-surface">
+                  Superior directo
+                </span>
+                <SearchableSelect
+                  value={form.superiorId}
+                  onChange={(val) =>
+                    setForm((prev) => ({ ...prev, superiorId: val }))
+                  }
+                  options={superioresOptions}
+                  placeholder={
+                    superioresQuery.isLoading
+                      ? "Cargando personal activo..."
+                      : "Sin superior asignado"
+                  }
+                  emptyMessage="Sin empleados coincidentes"
+                  disabled={saving || superioresQuery.isLoading}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Sección 2: Pertenencia organizativa inicial (opcional) */}
+        {showOrgSection && (
+          <section className="space-y-3 rounded border border-outline-variant bg-surface-container-low p-3.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
+              2. Pertenencia organizativa inicial (opcional)
+            </h3>
+
+            <p className="flex items-start gap-2 rounded border border-primary/25 bg-primary-container/50 px-3 py-2 text-xs text-on-surface">
+              <i
+                className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>
+                Opcional: vinculá al empleado con su Dirección (y Oficina de
+                referencia). Así el sistema sabrá automáticamente dónde ubicar
+                los bienes que se le asignen y qué área mostrar en los
+                comprobantes PDF.
+              </span>
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1 text-xs">
+                <span className="font-medium text-on-surface">Dirección</span>
+                <SearchableSelect
+                  value={form.direccionId}
+                  onChange={handleDireccionChange}
+                  options={direccionesOptions}
+                  placeholder={
+                    direccionesQuery.isLoading
+                      ? "Cargando direcciones..."
+                      : "Seleccionar dirección..."
+                  }
+                  emptyMessage="Sin direcciones coincidentes"
+                  disabled={saving || direccionesQuery.isLoading}
+                />
+              </div>
+
+              {canVerOficina && (
+                <div className="space-y-1 text-xs">
+                  <span className="font-medium text-on-surface">
+                    Oficina de referencia (opcional)
+                  </span>
+                  <SearchableSelect
+                    value={form.oficinaId}
+                    onChange={(val) =>
+                      setForm((prev) => ({ ...prev, oficinaId: val }))
+                    }
+                    options={oficinasOptions}
+                    placeholder={
+                      !form.direccionId
+                        ? "Elegí primero una dirección..."
+                        : oficinasQuery.isLoading
+                          ? "Cargando oficinas..."
+                          : "Seleccionar oficina..."
+                    }
+                    emptyMessage="Sin oficinas activas en esta dirección"
+                    disabled={
+                      saving || !form.direccionId || oficinasQuery.isLoading
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </form>
+    </ModalBase>
+  );
+}
+
+export default function EasyEmpleadoModal(props) {
+  if (!props.open) return null;
+  return <EasyEmpleadoModalBody {...props} />;
+}
