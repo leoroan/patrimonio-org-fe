@@ -2261,6 +2261,10 @@ export function Component() {
                           try {
                             await reparaciones.finalizar(rId, {});
                             showSuccess("Reparación finalizada correctamente");
+                            await Promise.allSettled([
+                              fetchOne(id, { force: true }),
+                              movimientos.fetchPorBien(id),
+                            ]);
                           } catch (err) {
                             showError(
                               "Error al finalizar reparación",
@@ -2286,6 +2290,10 @@ export function Component() {
                           try {
                             await reparaciones.cancelar(rId, {});
                             showSuccess("Reparación cancelada correctamente");
+                            await Promise.allSettled([
+                              fetchOne(id, { force: true }),
+                              movimientos.fetchPorBien(id),
+                            ]);
                           } catch (err) {
                             showError(
                               "Error al cancelar reparación",

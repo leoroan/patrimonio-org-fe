@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { useAutoFocusSection } from "@/hooks/useAutoFocusSection";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
@@ -2336,15 +2337,26 @@ export function Component() {
     [selectorQuery.data],
   );
 
+  const [selectTick, setSelectTick] = useState(0);
+
+  const detailFocusKey =
+    selectedId && selectTick > 0
+      ? `${activeTipo}:${selectedId}:${selectTick}`
+      : undefined;
+  const { ref: detailPanelRef, isHighlighted: isDetailHighlighted } =
+    useAutoFocusSection(detailFocusKey, { block: "start" });
+
   function handleChangeTipo(nextTipo) {
     setSearchInput("");
     setDebouncedSearch("");
     setShowFirstTen(false);
+    setSelectTick(0);
     setSearchParams({ tipo: nextTipo }, { replace: true });
   }
 
   function handleSelectEntity(id) {
     if (!id) return;
+    setSelectTick((prev) => prev + 1);
     setSearchParams({ tipo: activeTipo, id: String(id) });
   }
 
@@ -2595,50 +2607,62 @@ export function Component() {
             </div>
           )}
 
-          {selectedId && activeTipo === "BIEN" && (
-            <BienHistorialPanel
-              key={selectedId}
-              entityId={selectedId}
-              perms={perms}
-              onAssign={(bien) =>
-                setEntregaModalState({ bienPreseleccionado: bien })
-              }
-              onReturn={({ asignacion, bien }) =>
-                setDevolucionModalState({ asignacion, bien })
-              }
-              onOpenPdf={setPdfModalState}
-              onQuickViewBien={setQuickBienTarget}
-            />
-          )}
+          {selectedId && (
+            <div
+              ref={detailPanelRef}
+              tabIndex={-1}
+              className={`scroll-mt-4 rounded outline-none transition-shadow ${
+                isDetailHighlighted
+                  ? "ring-2 ring-primary/40 ring-offset-2 ring-offset-surface"
+                  : ""
+              }`}
+            >
+              {activeTipo === "BIEN" && (
+                <BienHistorialPanel
+                  key={selectedId}
+                  entityId={selectedId}
+                  perms={perms}
+                  onAssign={(bien) =>
+                    setEntregaModalState({ bienPreseleccionado: bien })
+                  }
+                  onReturn={({ asignacion, bien }) =>
+                    setDevolucionModalState({ asignacion, bien })
+                  }
+                  onOpenPdf={setPdfModalState}
+                  onQuickViewBien={setQuickBienTarget}
+                />
+              )}
 
-          {selectedId && activeTipo === "EMPLEADO" && (
-            <EmpleadoHistorialPanel
-              key={selectedId}
-              entityId={selectedId}
-              perms={perms}
-              onOpenPdf={setPdfModalState}
-              onQuickViewBien={setQuickBienTarget}
-            />
-          )}
+              {activeTipo === "EMPLEADO" && (
+                <EmpleadoHistorialPanel
+                  key={selectedId}
+                  entityId={selectedId}
+                  perms={perms}
+                  onOpenPdf={setPdfModalState}
+                  onQuickViewBien={setQuickBienTarget}
+                />
+              )}
 
-          {selectedId && activeTipo === "OFICINA" && (
-            <OficinaHistorialPanel
-              key={selectedId}
-              entityId={selectedId}
-              perms={perms}
-              onOpenPdf={setPdfModalState}
-              onQuickViewBien={setQuickBienTarget}
-            />
-          )}
+              {activeTipo === "OFICINA" && (
+                <OficinaHistorialPanel
+                  key={selectedId}
+                  entityId={selectedId}
+                  perms={perms}
+                  onOpenPdf={setPdfModalState}
+                  onQuickViewBien={setQuickBienTarget}
+                />
+              )}
 
-          {selectedId && activeTipo === "DIRECCION" && (
-            <DireccionHistorialPanel
-              key={selectedId}
-              entityId={selectedId}
-              perms={perms}
-              onOpenPdf={setPdfModalState}
-              onQuickViewBien={setQuickBienTarget}
-            />
+              {activeTipo === "DIRECCION" && (
+                <DireccionHistorialPanel
+                  key={selectedId}
+                  entityId={selectedId}
+                  perms={perms}
+                  onOpenPdf={setPdfModalState}
+                  onQuickViewBien={setQuickBienTarget}
+                />
+              )}
+            </div>
           )}
         </>
       )}

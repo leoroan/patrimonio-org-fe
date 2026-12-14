@@ -96,6 +96,7 @@ function formatCosto(value) {
 }
 
 function ModalNuevaReparacionBody({
+  initialBien = null,
   canVerBien,
   canVerProveedor,
   canVerEmpleado,
@@ -107,7 +108,7 @@ function ModalNuevaReparacionBody({
   const [bienSearch, setBienSearch] = useState("");
   const [debouncedBienSearch, setDebouncedBienSearch] = useState("");
   const [showFirst12, setShowFirst12] = useState(false);
-  const [selectedBien, setSelectedBien] = useState(null);
+  const [selectedBien, setSelectedBien] = useState(initialBien);
 
   const [motivo, setMotivo] = useState("");
   const [proveedorId, setProveedorId] = useState("");
@@ -297,13 +298,13 @@ function ModalNuevaReparacionBody({
             1. Seleccionar bien *
           </label>
 
-          {!canVerBien ? (
+          {!canVerBien && !selectedBienSummary ? (
             <p className="rounded border border-outline-variant bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
               Tu cuenta no tiene permisos para consultar el padrón de bienes.
             </p>
           ) : (
             <div className="space-y-2 rounded border border-outline bg-surface p-3">
-              {selectedBienSummary && (
+              {selectedBienSummary ? (
                 <div className="flex items-center justify-between gap-2 rounded border border-primary/30 bg-primary-container px-3 py-2 text-xs text-on-primary-container">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">
@@ -325,126 +326,130 @@ function ModalNuevaReparacionBody({
                         .join(" · ")}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBien(null)}
-                    className="shrink-0 rounded border border-primary/40 bg-surface px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-surface-container"
-                  >
-                    Cambiar
-                  </button>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="search"
-                  value={bienSearch}
-                  onChange={(e) => {
-                    setBienSearch(e.target.value);
-                    if (showFirst12) setShowFirst12(false);
-                  }}
-                  placeholder="Buscar por MT, N.º patrimonio, serie o descripción (mín. 2 caracteres)..."
-                  aria-label="Buscar bien para reparación"
-                  className="h-9 min-w-0 flex-1 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface placeholder:text-on-surface-variant/80 focus-ring"
-                />
-                {!hasBienQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setShowFirst12((prev) => !prev)}
-                    className="h-9 shrink-0 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
-                  >
-                    {showFirst12 ? "Ocultar lista" : "Ver primeros 12"}
-                  </button>
-                )}
-              </div>
-
-              {!shouldFetchBienes ? (
-                <p className="text-[11px] text-on-surface-variant">
-                  Escribí al menos 2 caracteres para buscar el equipo o tocá
-                  &ldquo;Ver primeros 12&rdquo;.
-                </p>
-              ) : (
-                <div className="max-h-48 overflow-y-auto rounded border border-outline-variant bg-surface-container-low">
-                  {bienesQuery.isLoading ? (
-                    <div className="p-2">
-                      <CardListSkeleton
-                        count={2}
-                        variant="compact"
-                        label="Buscando bienes..."
-                      />
-                    </div>
-                  ) : bienesQuery.error ? (
-                    <p className="px-3 py-2 text-xs text-error">
-                      {extractErrorMessage(bienesQuery.error)}
-                    </p>
-                  ) : bienesList.length === 0 ? (
-                    <p className="px-3 py-2 text-xs text-on-surface-variant">
-                      No se encontraron bienes con ese criterio.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-outline-variant">
-                      {bienesList.map((bien) => {
-                        const bId = String(getEntityId(bien));
-                        const summary = formatBienSummary(bien);
-                        const isBlocked =
-                          summary.estado === "BAJA" ||
-                          summary.estado === "EN_REPARACION";
-                        const isSelected =
-                          selectedBien &&
-                          String(getEntityId(selectedBien)) === bId;
-
-                        return (
-                          <li key={bId}>
-                            <button
-                              type="button"
-                              disabled={isBlocked}
-                              onClick={() => setSelectedBien(bien)}
-                              className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
-                                isBlocked
-                                  ? "cursor-not-allowed bg-surface-container-low opacity-60"
-                                  : isSelected
-                                    ? "bg-primary-container font-semibold text-primary"
-                                    : "bg-surface text-on-surface hover:bg-surface-container-low"
-                              }`}
-                            >
-                              <div className="min-w-0 space-y-0.5">
-                                <p className="truncate font-medium">
-                                  {summary.descripcion}
-                                </p>
-                                <p className="truncate text-[11px] text-on-surface-variant tabular-nums">
-                                  {[
-                                    summary.mt ? `MT ${summary.mt}` : "",
-                                    summary.patrimonio
-                                      ? `Pat. ${summary.patrimonio}`
-                                      : "",
-                                    summary.serie
-                                      ? `Serie ${summary.serie}`
-                                      : "",
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ") || `Bien #${bId}`}
-                                </p>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-1.5">
-                                <span
-                                  className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold ${summary.estadoBadgeClass}`}
-                                >
-                                  {summary.estadoLabel}
-                                </span>
-                                {isSelected && (
-                                  <i
-                                    className="bi bi-check-lg text-primary"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                              </div>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                  {canVerBien && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBien(null)}
+                      className="shrink-0 rounded border border-primary/40 bg-surface px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-surface-container"
+                    >
+                      Cambiar
+                    </button>
                   )}
                 </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="search"
+                      value={bienSearch}
+                      onChange={(e) => {
+                        setBienSearch(e.target.value);
+                        if (showFirst12) setShowFirst12(false);
+                      }}
+                      placeholder="Buscar por MT, N.º patrimonio, serie o descripción (mín. 2 caracteres)..."
+                      aria-label="Buscar bien para reparación"
+                      className="h-9 min-w-0 flex-1 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface placeholder:text-on-surface-variant/80 focus-ring"
+                    />
+                    {!hasBienQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFirst12((prev) => !prev)}
+                        className="h-9 shrink-0 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
+                      >
+                        {showFirst12 ? "Ocultar lista" : "Ver primeros 12"}
+                      </button>
+                    )}
+                  </div>
+
+                  {!shouldFetchBienes ? (
+                    <p className="text-[11px] text-on-surface-variant">
+                      Escribí al menos 2 caracteres para buscar el equipo o tocá
+                      &ldquo;Ver primeros 12&rdquo;.
+                    </p>
+                  ) : (
+                    <div className="max-h-48 overflow-y-auto rounded border border-outline-variant bg-surface-container-low">
+                      {bienesQuery.isLoading ? (
+                        <div className="p-2">
+                          <CardListSkeleton
+                            count={2}
+                            variant="compact"
+                            label="Buscando bienes..."
+                          />
+                        </div>
+                      ) : bienesQuery.error ? (
+                        <p className="px-3 py-2 text-xs text-error">
+                          {extractErrorMessage(bienesQuery.error)}
+                        </p>
+                      ) : bienesList.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-on-surface-variant">
+                          No se encontraron bienes con ese criterio.
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-outline-variant">
+                          {bienesList.map((bien) => {
+                            const bId = String(getEntityId(bien));
+                            const summary = formatBienSummary(bien);
+                            const isBlocked =
+                              summary.estado === "BAJA" ||
+                              summary.estado === "EN_REPARACION";
+                            const isSelected =
+                              selectedBien &&
+                              String(getEntityId(selectedBien)) === bId;
+
+                            return (
+                              <li key={bId}>
+                                <button
+                                  type="button"
+                                  disabled={isBlocked}
+                                  onClick={() => setSelectedBien(bien)}
+                                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                                    isBlocked
+                                      ? "cursor-not-allowed bg-surface-container-low opacity-60"
+                                      : isSelected
+                                        ? "bg-primary-container font-semibold text-primary"
+                                        : "bg-surface text-on-surface hover:bg-surface-container-low"
+                                  }`}
+                                >
+                                  <div className="min-w-0 space-y-0.5">
+                                    <p className="truncate font-medium">
+                                      {summary.descripcion}
+                                    </p>
+                                    <p className="truncate text-[11px] text-on-surface-variant tabular-nums">
+                                      {[
+                                        summary.mt ? `MT ${summary.mt}` : "",
+                                        summary.patrimonio
+                                          ? `Pat. ${summary.patrimonio}`
+                                          : "",
+                                        summary.serie
+                                          ? `Serie ${summary.serie}`
+                                          : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ") || `Bien #${bId}`}
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold ${summary.estadoBadgeClass}`}
+                                    >
+                                      {summary.estadoLabel}
+                                    </span>
+                                    {isSelected && (
+                                      <i
+                                        className="bi bi-check-lg text-primary"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </div>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -532,6 +537,18 @@ function ModalNuevaReparacionBody({
   );
 }
 
+function ModalNuevaReparacion({ open, initialBien = null, ...props }) {
+  if (!open) return null;
+  const bienKey = initialBien ? String(getEntityId(initialBien)) : "new";
+  return (
+    <ModalNuevaReparacionBody
+      key={bienKey}
+      initialBien={initialBien}
+      {...props}
+    />
+  );
+}
+
 function ModalFinalizarReparacionBody({
   reparacion,
   bienSummary,
@@ -539,9 +556,7 @@ function ModalFinalizarReparacionBody({
   onFinalized,
 }) {
   const queryClient = useQueryClient();
-  const [diagnostico, setDiagnostico] = useState(
-    reparacion?.diagnostico ?? "",
-  );
+  const [diagnostico, setDiagnostico] = useState(reparacion?.diagnostico ?? "");
   const [observaciones, setObservaciones] = useState(
     reparacion?.observaciones ?? "",
   );
@@ -690,9 +705,7 @@ export function Component() {
   const queryClient = useQueryClient();
   const { can } = useAuth();
 
-  const canVerReparacion = can(
-    permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
-  );
+  const canVerReparacion = can(permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN));
   const canCrearReparacion = can(
     permiso(ACCIONES.CREAR, RECURSOS.REPARACION_BIEN),
   );
@@ -700,6 +713,7 @@ export function Component() {
     permiso(ACCIONES.EDITAR, RECURSOS.REPARACION_BIEN),
   );
   const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
+  const canEditarBien = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));
   const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
   const canVerProveedor = can(permiso(ACCIONES.VER, RECURSOS.PROVEEDOR));
   const canVerHistorial =
@@ -718,9 +732,87 @@ export function Component() {
   const [clientPage, setClientPage] = useState(1);
 
   const [nuevaModalOpen, setNuevaModalOpen] = useState(false);
+  const [nuevaModalInitialBien, setNuevaModalInitialBien] = useState(null);
   const [finalizarTarget, setFinalizarTarget] = useState(null);
   const [quickBien, setQuickBien] = useState(null);
   const [busyRepId, setBusyRepId] = useState("");
+  const [busyBienId, setBusyBienId] = useState("");
+
+  function openNuevaModal(initialBien = null) {
+    setNuevaModalInitialBien(initialBien);
+    setNuevaModalOpen(true);
+  }
+
+  function closeNuevaModal() {
+    setNuevaModalOpen(false);
+    setNuevaModalInitialBien(null);
+  }
+
+  const bienesEnReparacionQuery = useQuery({
+    queryKey: queryKeys.list("bien", {
+      estado: "EN_REPARACION",
+      noPagination: true,
+    }),
+    queryFn: ({ signal }) =>
+      bienService.getAll(
+        { estado: "EN_REPARACION", noPagination: true },
+        { signal },
+      ),
+    enabled: Boolean(canVerBien),
+  });
+
+  const reparacionesAbiertasQuery = useQuery({
+    queryKey: queryKeys.custom("reparacionbien", "abiertas"),
+    queryFn: ({ signal }) =>
+      reparacionBienService.getAbiertas({ noPagination: true }, { signal }),
+    enabled: Boolean(canVerReparacion),
+  });
+
+  const bienesSinOrdenAbierta = useMemo(() => {
+    if (!canVerBien || !canVerReparacion) return [];
+    if (
+      bienesEnReparacionQuery.isLoading ||
+      bienesEnReparacionQuery.error ||
+      reparacionesAbiertasQuery.isLoading ||
+      reparacionesAbiertasQuery.error
+    ) {
+      return [];
+    }
+
+    const bienesEnReparacion = normalizeCollection(
+      bienesEnReparacionQuery.data,
+    ).items;
+    if (bienesEnReparacion.length === 0) return [];
+
+    const abiertasItems = normalizeCollection(
+      reparacionesAbiertasQuery.data,
+    ).items;
+
+    const bienIdsConOrdenAbierta = new Set();
+    for (const rep of abiertasItems) {
+      const estado = String(rep.estado || "").toUpperCase();
+      if (estado && estado !== "PENDIENTE" && estado !== "EN_CURSO") continue;
+      const rawBienId = rep.bienId ?? rep.bien_id ?? getEntityId(rep.bien);
+      if (rawBienId !== "" && rawBienId != null) {
+        bienIdsConOrdenAbierta.add(String(rawBienId));
+      }
+    }
+
+    return bienesEnReparacion.filter((bien) => {
+      const bienId = getEntityId(bien);
+      if (bienId === "" || bienId == null) return false;
+      return !bienIdsConOrdenAbierta.has(String(bienId));
+    });
+  }, [
+    canVerBien,
+    canVerReparacion,
+    bienesEnReparacionQuery.isLoading,
+    bienesEnReparacionQuery.error,
+    bienesEnReparacionQuery.data,
+    reparacionesAbiertasQuery.isLoading,
+    reparacionesAbiertasQuery.error,
+    reparacionesAbiertasQuery.data,
+  ]);
 
   const trimmedQuickFilter = quickFilter.trim().toLowerCase();
   const hasQuickFilter = Boolean(trimmedQuickFilter);
@@ -884,7 +976,12 @@ export function Component() {
       total,
       totalPages,
     };
-  }, [useServerPaging, normalized.pagination, filteredItems.length, clientPage]);
+  }, [
+    useServerPaging,
+    normalized.pagination,
+    filteredItems.length,
+    clientPage,
+  ]);
 
   function handleFilterChange(nextFilter) {
     setActiveFilter(nextFilter);
@@ -944,6 +1041,31 @@ export function Component() {
     }
   }
 
+  async function handleMarcarDisponible(bien) {
+    const bienId = String(getEntityId(bien));
+    if (!bienId) return;
+    const ok = await confirmAction({
+      title: "¿Marcar bien como Disponible?",
+      text: "El bien pasará al estado Disponible y saldrá de la lista de equipos en reparación.",
+      confirmText: "Sí, marcar disponible",
+    });
+    if (!ok) return;
+
+    setBusyBienId(bienId);
+    try {
+      await bienService.cambiarEstado(bienId, { estado: "DISPONIBLE" });
+      await invalidateReparacionCaches(queryClient);
+      showSuccess("Bien marcado como disponible correctamente");
+    } catch (err) {
+      showError(
+        "Error al marcar bien como disponible",
+        extractErrorMessage(err),
+      );
+    } finally {
+      setBusyBienId("");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -957,7 +1079,7 @@ export function Component() {
             {canCrearReparacion && (
               <button
                 type="button"
-                onClick={() => setNuevaModalOpen(true)}
+                onClick={() => openNuevaModal(null)}
                 className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
               >
                 <i className="bi bi-plus-lg" aria-hidden="true" />
@@ -979,6 +1101,106 @@ export function Component() {
           </div>
         }
       />
+
+      {bienesSinOrdenAbierta.length > 0 && (
+        <section
+          aria-label="Bienes en reparación sin orden abierta"
+          className="space-y-3 rounded-lg border border-warning/40 bg-warning-container/40 p-4"
+        >
+          <div className="flex items-start gap-2.5">
+            <i
+              className="bi bi-exclamation-triangle-fill mt-0.5 shrink-0 text-sm text-warning"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 space-y-0.5">
+              <h2 className="text-sm font-semibold text-on-surface">
+                Bienes en estado &ldquo;En reparación&rdquo; sin orden abierta (
+                {bienesSinOrdenAbierta.length})
+              </h2>
+              <p className="text-xs text-on-surface-variant">
+                Estos bienes fueron marcados manualmente En reparación pero
+                todavía no tienen una orden de seguimiento registrada.
+              </p>
+            </div>
+          </div>
+
+          <ul className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface">
+            {bienesSinOrdenAbierta.map((bien) => {
+              const bienId = String(getEntityId(bien));
+              const summary = formatBienSummary(bien);
+              const isBusyBien = busyBienId === bienId;
+              return (
+                <li
+                  key={bienId}
+                  className="flex flex-col justify-between gap-2.5 px-3 py-2.5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {summary.mt && (
+                        <span className="rounded border border-outline bg-surface-container-low px-2 py-0.5 text-[11px] font-semibold text-on-surface tabular-nums">
+                          MT: {summary.mt}
+                        </span>
+                      )}
+                      {summary.patrimonio && (
+                        <span className="rounded border border-outline bg-surface-container-low px-2 py-0.5 text-[11px] font-medium text-on-surface tabular-nums">
+                          Pat.: {summary.patrimonio}
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-xs font-semibold text-on-surface">
+                      {summary.descripcion}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {canCrearReparacion && (
+                      <button
+                        type="button"
+                        onClick={() => openNuevaModal(bien)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring"
+                      >
+                        <i
+                          className="bi bi-wrench-adjustable"
+                          aria-hidden="true"
+                        />
+                        <span>Crear orden</span>
+                      </button>
+                    )}
+                    {canEditarBien && (
+                      <button
+                        type="button"
+                        disabled={isBusyBien}
+                        onClick={() => handleMarcarDisponible(bien)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded border border-success/40 bg-success-container px-2.5 text-xs font-semibold text-on-success-container hover:bg-success-container/80 disabled:opacity-50 focus-ring"
+                      >
+                        {isBusyBien ? (
+                          <ButtonSpinner />
+                        ) : (
+                          <i
+                            className="bi bi-check-circle"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>Marcar como Disponible</span>
+                      </button>
+                    )}
+                    {canVerBien && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickBien(bien)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
+                      >
+                        <i className="bi bi-eye" aria-hidden="true" />
+                        <span>Detalle</span>
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <SectionCard
         title="Órdenes de servicio técnico"
@@ -1125,8 +1347,8 @@ export function Component() {
                       null;
                     const isLoadingTecnico = Boolean(
                       tecnicoIdStr &&
-                        !tecnicoObj &&
-                        loadingTecnicoIds.has(tecnicoIdStr),
+                      !tecnicoObj &&
+                      loadingTecnicoIds.has(tecnicoIdStr),
                     );
                     const tecnicoDisplay =
                       tecnicoObj || tecnicoIdStr
@@ -1156,7 +1378,7 @@ export function Component() {
                     return (
                       <article
                         key={repId}
-                        className="flex flex-col justify-between gap-3 rounded border border-outline-variant bg-surface p-4 transition-colors hover:border-outline lg:flex-row lg:items-start"
+                        className="flex flex-col gap-3 rounded border border-outline-variant bg-surface p-4 transition-colors hover:border-outline"
                       >
                         <div className="min-w-0 flex-1 space-y-2">
                           {/* Fila superior: estado + identificadores del bien */}
@@ -1287,52 +1509,45 @@ export function Component() {
                           </div>
                         </div>
 
-                        {/* Acciones de la tarjeta */}
-                        <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:max-w-xs lg:justify-end">
-                          {canEditarReparacion && estado === "PENDIENTE" && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleIniciar(rep)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring disabled:opacity-50"
-                            >
-                              {isBusy ? (
-                                <ButtonSpinner />
-                              ) : (
-                                <i
-                                  className="bi bi-play-fill"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>Iniciar reparación</span>
-                            </button>
-                          )}
-
-                          {canEditarReparacion && isAbierta && (
-                            <>
+                        {/* Barra inferior de acciones ordenada por jerarquía */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/70 pt-3">
+                          {/* Izquierda: acciones de consulta */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {canVerBien && bienIdStr && (
                               <button
                                 type="button"
-                                disabled={isBusy}
                                 onClick={() =>
-                                  setFinalizarTarget({
-                                    reparacion: rep,
-                                    bienSummary,
-                                  })
+                                  setQuickBien(bienObj || { id: bienIdStr })
                                 }
-                                className="inline-flex h-8 items-center gap-1.5 rounded border border-success/40 bg-success-container px-2.5 text-xs font-semibold text-on-success-container hover:opacity-90 focus-ring disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container focus-ring"
+                              >
+                                <i className="bi bi-eye" aria-hidden="true" />
+                                <span>Detalle bien</span>
+                              </button>
+                            )}
+
+                            {canVerHistorial && bienIdStr && (
+                              <Link
+                                to={`/facil/historial?tipo=BIEN&id=${encodeURIComponent(bienIdStr)}`}
+                                className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container focus-ring"
                               >
                                 <i
-                                  className="bi bi-check2-circle"
+                                  className="bi bi-clock-history"
                                   aria-hidden="true"
                                 />
-                                <span>Finalizar</span>
-                              </button>
+                                <span>Historia</span>
+                              </Link>
+                            )}
+                          </div>
 
+                          {/* Derecha: acciones de estado (1 primaria + secundarias sobrias) */}
+                          {canEditarReparacion && isAbierta && (
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleCancelar(rep)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded border border-error/40 bg-error-container px-2.5 text-xs font-semibold text-error hover:opacity-90 focus-ring disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded border border-outline-variant bg-surface px-3 text-xs font-medium text-on-surface-variant transition-colors hover:border-error/40 hover:bg-error-container hover:text-error focus-ring disabled:opacity-50"
                               >
                                 <i
                                   className="bi bi-x-circle"
@@ -1340,33 +1555,64 @@ export function Component() {
                                 />
                                 <span>Cancelar</span>
                               </button>
-                            </>
-                          )}
 
-                          {canVerBien && bienIdStr && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setQuickBien(bienObj || { id: bienIdStr })
-                              }
-                              className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
-                            >
-                              <i className="bi bi-eye" aria-hidden="true" />
-                              <span>Detalle bien</span>
-                            </button>
-                          )}
+                              {estado === "PENDIENTE" ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      setFinalizarTarget({
+                                        reparacion: rep,
+                                        bienSummary,
+                                      })
+                                    }
+                                    className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:border-success/40 hover:bg-success-container hover:text-on-success-container focus-ring disabled:opacity-50"
+                                  >
+                                    <i
+                                      className="bi bi-check2-circle text-success"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Finalizar</span>
+                                  </button>
 
-                          {canVerHistorial && bienIdStr && (
-                            <Link
-                              to={`/facil/historial?tipo=BIEN&id=${encodeURIComponent(bienIdStr)}`}
-                              className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
-                            >
-                              <i
-                                className="bi bi-clock-history"
-                                aria-hidden="true"
-                              />
-                              <span>Historia 360°</span>
-                            </Link>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleIniciar(rep)}
+                                    className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
+                                  >
+                                    {isBusy ? (
+                                      <ButtonSpinner />
+                                    ) : (
+                                      <i
+                                        className="bi bi-play-fill"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span>Iniciar reparación</span>
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    setFinalizarTarget({
+                                      reparacion: rep,
+                                      bienSummary,
+                                    })
+                                  }
+                                  className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
+                                >
+                                  <i
+                                    className="bi bi-check2-circle"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Finalizar reparación</span>
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       </article>
@@ -1386,18 +1632,18 @@ export function Component() {
         </div>
       </SectionCard>
 
-      {nuevaModalOpen && (
-        <ModalNuevaReparacionBody
-          canVerBien={canVerBien}
-          canVerProveedor={canVerProveedor}
-          canVerEmpleado={canVerEmpleado}
-          onClose={() => setNuevaModalOpen(false)}
-          onCreated={() => {
-            setServerPage(1);
-            setClientPage(1);
-          }}
-        />
-      )}
+      <ModalNuevaReparacion
+        open={nuevaModalOpen}
+        initialBien={nuevaModalInitialBien}
+        canVerBien={canVerBien}
+        canVerProveedor={canVerProveedor}
+        canVerEmpleado={canVerEmpleado}
+        onClose={closeNuevaModal}
+        onCreated={() => {
+          setServerPage(1);
+          setClientPage(1);
+        }}
+      />
 
       {finalizarTarget && (
         <ModalFinalizarReparacionBody
@@ -1409,7 +1655,8 @@ export function Component() {
 
       <BienQuickModal
         open={Boolean(quickBien)}
-        bien={quickBien}
+        bienId={quickBien ? getEntityId(quickBien) : null}
+        initialBien={quickBien}
         onClose={() => setQuickBien(null)}
       />
     </div>
