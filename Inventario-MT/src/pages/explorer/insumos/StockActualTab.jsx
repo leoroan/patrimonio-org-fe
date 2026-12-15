@@ -15,6 +15,7 @@ import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import EntregaRapidaInsumoModal from "@/pages/explorer/insumos/EntregaRapidaInsumoModal";
 import {
   formatEmpleadoNombre,
   formatInsumoNombre,
@@ -61,6 +62,7 @@ export default function StockActualTab({
   const [filtroInsumoId, setFiltroInsumoId] = useState("");
   const [ajusteForm, setAjusteForm] = useState(INITIAL_AJUSTE_FORM);
   const [formError, setFormError] = useState("");
+  const [entregaRow, setEntregaRow] = useState(null);
 
   const insumosById = useMemo(() => {
     const map = new Map();
@@ -244,7 +246,7 @@ export default function StockActualTab({
                 className="inline-flex h-9 items-center gap-1.5 rounded border border-primary bg-primary-container px-3.5 text-xs font-semibold text-primary hover:opacity-90 focus-ring"
               >
                 <i className="bi bi-arrow-left-right" aria-hidden="true" />
-                <span>Entregar / Mover</span>
+                <span>Remito / Traslado</span>
               </button>
             </>
           )}
@@ -503,6 +505,32 @@ export default function StockActualTab({
               },
             },
           ]}
+          renderActions={
+            canCrearRemito
+              ? (r) => {
+                  const disponible = Number(r.cantidad ?? 0);
+                  if (disponible <= 0) return null;
+                  const enrichedRow = {
+                    ...r,
+                    insumo:
+                      r.insumo ?? insumosById.get(String(r.insumoId ?? "")),
+                    ubicacion:
+                      r.ubicacion ??
+                      ubicacionesById.get(String(r.ubicacionId ?? "")),
+                  };
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setEntregaRow(enrichedRow)}
+                      className="inline-flex items-center gap-1 rounded border border-primary bg-primary-container px-2.5 py-1 text-xs font-semibold text-primary hover:opacity-90 focus-ring"
+                    >
+                      <i className="bi bi-send" aria-hidden="true" />
+                      <span>Entregar</span>
+                    </button>
+                  );
+                }
+              : undefined
+          }
         />
         <Pagination
           pagination={stock.pagination}
@@ -511,6 +539,15 @@ export default function StockActualTab({
           loading={stock.loading}
         />
       </SectionCard>
+
+      <EntregaRapidaInsumoModal
+        open={Boolean(entregaRow)}
+        stockRow={entregaRow}
+        onClose={() => setEntregaRow(null)}
+        onSuccess={() => {
+          recargarVista();
+        }}
+      />
     </div>
   );
 }

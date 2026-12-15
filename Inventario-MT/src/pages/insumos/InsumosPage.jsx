@@ -502,7 +502,7 @@ export function Component() {
             {
               key: "activo",
               header: "Estado",
-              render: (r) => formatEstadoActivo(r.activo),
+              render: (r) => formatEstadoActivo(r),
             },
           ]}
           actionsWidthClass="w-52"

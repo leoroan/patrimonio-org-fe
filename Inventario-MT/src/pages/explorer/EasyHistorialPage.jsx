@@ -20,7 +20,9 @@ import {
   edificioService,
   empleadoService,
   empresaService,
+  insumoService,
   movimientoBienService,
+  movimientoInsumoService,
   oficinaService,
   proveedorService,
   remitoDetalleService,
@@ -194,6 +196,101 @@ function useHydratedUsuarioMap(auditorias, canVerUsuario) {
     usuarioService.getById,
     canVerUsuario,
   );
+}
+
+const INSUMOS_MOV_PARAMS = Object.freeze({
+  noPagination: true,
+  order: "createdAt",
+  direction: "DESC",
+});
+
+function useInsumoMovimientosEntidad({
+  tipoEntidad,
+  entityId,
+  oficinaIds = [],
+  perms,
+}) {
+  const strId = String(entityId ?? "");
+  const enabledMov = Boolean(strId && perms.canVerMovimientoInsumo);
+
+  const movInsumoQuery = useQuery({
+    queryKey: queryKeys.list("movimientoinsumo", INSUMOS_MOV_PARAMS),
+    queryFn: ({ signal }) =>
+      movimientoInsumoService.getAll(INSUMOS_MOV_PARAMS, { signal }),
+    enabled: enabledMov,
+    staleTime: 1000 * 30,
+  });
+
+  const insumoCatalogQuery = useQuery({
+    queryKey: queryKeys.list("insumo", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      insumoService.getAll({ noPagination: true }, { signal }),
+    enabled: Boolean(enabledMov && perms.canVerInsumo),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const insumoMap = useMemo(() => {
+    const map = new Map();
+    for (const ins of normalizeCollection(insumoCatalogQuery.data).items) {
+      const id = getEntityId(ins);
+      if (id !== "" && id != null) map.set(String(id), ins);
+    }
+    return map;
+  }, [insumoCatalogQuery.data]);
+
+  const oficinaIdSet = useMemo(
+    () => new Set(oficinaIds.map((id) => String(id))),
+    [oficinaIds],
+  );
+
+  const movimientosInsumo = useMemo(() => {
+    if (!enabledMov) return [];
+    const items = normalizeCollection(movInsumoQuery.data).items;
+    return items.filter((mov) => {
+      if (!mov || typeof mov !== "object") return false;
+      if (tipoEntidad === "EMPLEADO") {
+        const empDestId = extractEntityId(
+          mov,
+          "empleadoDestinoId",
+          "empleado_destino_id",
+          "empleadoDestino",
+        );
+        return empDestId === strId;
+      }
+      if (tipoEntidad === "OFICINA") {
+        const ofiDestId = extractEntityId(
+          mov,
+          "oficinaDestinoId",
+          "oficina_destino_id",
+          "oficinaDestino",
+        );
+        return ofiDestId === strId;
+      }
+      if (tipoEntidad === "DIRECCION") {
+        const dirDestId = extractEntityId(
+          mov,
+          "direccionDestinoId",
+          "direccion_destino_id",
+          "direccionDestino",
+        );
+        if (dirDestId === strId) return true;
+        const ofiDestId = extractEntityId(
+          mov,
+          "oficinaDestinoId",
+          "oficina_destino_id",
+          "oficinaDestino",
+        );
+        return Boolean(ofiDestId && oficinaIdSet.has(ofiDestId));
+      }
+      return false;
+    });
+  }, [enabledMov, movInsumoQuery.data, tipoEntidad, strId, oficinaIdSet]);
+
+  return {
+    movimientosInsumo,
+    insumoMap,
+    isLoading: movInsumoQuery.isLoading,
+  };
 }
 
 function TimelineList({
@@ -1073,6 +1170,12 @@ function EmpleadoHistorialPanel({
     perms.canVerUsuario,
   );
 
+  const insumosEntidad = useInsumoMovimientosEntidad({
+    tipoEntidad: "EMPLEADO",
+    entityId: strId,
+    perms,
+  });
+
   const timelineEvents = useMemo(
     () =>
       mergeEntidadTimeline({
@@ -1081,7 +1184,9 @@ function EmpleadoHistorialPanel({
         adscripciones,
         responsabilidades,
         auditorias: auditoriasList,
+        movimientosInsumo: insumosEntidad.movimientosInsumo,
         bienMap,
+        insumoMap: insumosEntidad.insumoMap,
         oficinaMap,
         direccionMap,
         usuarioMap,
@@ -1092,7 +1197,9 @@ function EmpleadoHistorialPanel({
       adscripciones,
       responsabilidades,
       auditoriasList,
+      insumosEntidad.movimientosInsumo,
       bienMap,
+      insumosEntidad.insumoMap,
       oficinaMap,
       direccionMap,
       usuarioMap,
@@ -1107,17 +1214,21 @@ function EmpleadoHistorialPanel({
       { value: "ASIGNACION", label: "Asignaciones / Custodia" },
       { value: "ESTRUCTURA", label: "Estructura / Adscripciones" },
     ];
+    if (perms.canVerMovimientoInsumo) {
+      chips.push({ value: "INSUMOS", label: "Insumos" });
+    }
     if (perms.canVerAuditoria) {
       chips.push({ value: "AUDITORIA", label: "Auditoría" });
     }
     return chips;
-  }, [perms.canVerAuditoria]);
+  }, [perms.canVerMovimientoInsumo, perms.canVerAuditoria]);
 
   const isLoadingTimeline =
     asigQuery.isLoading ||
     adsQuery.isLoading ||
     respQuery.isLoading ||
-    audQuery.isLoading;
+    audQuery.isLoading ||
+    insumosEntidad.isLoading;
   const firstError = empQuery.error || asigQuery.error || null;
 
   return (
@@ -1491,6 +1602,12 @@ function OficinaHistorialPanel({
     perms.canVerUsuario,
   );
 
+  const insumosEntidad = useInsumoMovimientosEntidad({
+    tipoEntidad: "OFICINA",
+    entityId: strId,
+    perms,
+  });
+
   const timelineEvents = useMemo(
     () =>
       mergeEntidadTimeline({
@@ -1499,7 +1616,9 @@ function OficinaHistorialPanel({
         adscripciones,
         responsabilidades,
         auditorias: auditoriasList,
+        movimientosInsumo: insumosEntidad.movimientosInsumo,
         bienMap,
+        insumoMap: insumosEntidad.insumoMap,
         empleadoMap,
         direccionMap,
         usuarioMap,
@@ -1510,7 +1629,9 @@ function OficinaHistorialPanel({
       adscripciones,
       responsabilidades,
       auditoriasList,
+      insumosEntidad.movimientosInsumo,
       bienMap,
+      insumosEntidad.insumoMap,
       empleadoMap,
       direccionMap,
       usuarioMap,
@@ -1524,17 +1645,21 @@ function OficinaHistorialPanel({
       { value: "ASIGNACION", label: "Asignaciones / Custodia" },
       { value: "ESTRUCTURA", label: "Jefaturas / Adscripciones" },
     ];
+    if (perms.canVerMovimientoInsumo) {
+      chips.push({ value: "INSUMOS", label: "Insumos" });
+    }
     if (perms.canVerAuditoria) {
       chips.push({ value: "AUDITORIA", label: "Auditoría" });
     }
     return chips;
-  }, [perms.canVerAuditoria]);
+  }, [perms.canVerMovimientoInsumo, perms.canVerAuditoria]);
 
   const isLoadingTimeline =
     asigQuery.isLoading ||
     respQuery.isLoading ||
     adsQuery.isLoading ||
-    audQuery.isLoading;
+    audQuery.isLoading ||
+    insumosEntidad.isLoading;
   const firstError = ofiQuery.error || asigQuery.error || null;
 
   const responsableInfo = useMemo(() => {
@@ -2032,6 +2157,13 @@ function DireccionHistorialPanel({
     perms.canVerUsuario,
   );
 
+  const insumosEntidad = useInsumoMovimientosEntidad({
+    tipoEntidad: "DIRECCION",
+    entityId: strId,
+    oficinaIds: oficinaIdsDependientes,
+    perms,
+  });
+
   const timelineEvents = useMemo(
     () =>
       mergeEntidadTimeline({
@@ -2039,7 +2171,9 @@ function DireccionHistorialPanel({
         asignaciones: asignacionesConsolidadas,
         adscripciones,
         auditorias: auditoriasList,
+        movimientosInsumo: insumosEntidad.movimientosInsumo,
         bienMap,
+        insumoMap: insumosEntidad.insumoMap,
         empleadoMap,
         oficinaMap,
         usuarioMap,
@@ -2049,7 +2183,9 @@ function DireccionHistorialPanel({
       asignacionesConsolidadas,
       adscripciones,
       auditoriasList,
+      insumosEntidad.movimientosInsumo,
       bienMap,
+      insumosEntidad.insumoMap,
       empleadoMap,
       oficinaMap,
       usuarioMap,
@@ -2065,17 +2201,25 @@ function DireccionHistorialPanel({
     if (perms.canVerAdscripcion) {
       chips.push({ value: "ESTRUCTURA", label: "Personal adscripto" });
     }
+    if (perms.canVerMovimientoInsumo) {
+      chips.push({ value: "INSUMOS", label: "Insumos" });
+    }
     if (perms.canVerAuditoria) {
       chips.push({ value: "AUDITORIA", label: "Auditoría" });
     }
     return chips;
-  }, [perms.canVerAdscripcion, perms.canVerAuditoria]);
+  }, [
+    perms.canVerAdscripcion,
+    perms.canVerMovimientoInsumo,
+    perms.canVerAuditoria,
+  ]);
 
   const isLoadingTimeline =
     asigQuery.isLoading ||
     adsQuery.isLoading ||
     ofiDirQuery.isLoading ||
     audQuery.isLoading ||
+    insumosEntidad.isLoading ||
     ofiAsigQueries.some((q) => q.isLoading) ||
     empAsigQueries.some((q) => q.isLoading);
   const firstError = dirQuery.error || asigQuery.error || null;
@@ -2190,6 +2334,10 @@ export function Component() {
       canCrearAsignacion: can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)),
       canEditarAsignacion: can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)),
       canVerMovimientos: can(permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN)),
+      canVerMovimientoInsumo: can(
+        permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
+      ),
+      canVerInsumo: can(permiso(ACCIONES.VER, RECURSOS.INSUMO)),
       canVerRemitoDetalle: can(permiso(ACCIONES.VER, RECURSOS.REMITO_DETALLE)),
       canVerReparacion: can(permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN)),
       canVerAdscripcion: can(

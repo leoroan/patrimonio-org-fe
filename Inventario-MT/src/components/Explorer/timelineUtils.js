@@ -1,5 +1,9 @@
 // Utilidades puras de formato y construcción de líneas de tiempo unificadas para Modo Fácil.
 import {
+  TIPO_MOVIMIENTO_INSUMO_BADGE_CLASSES,
+  TIPO_MOVIMIENTO_INSUMO_LABELS,
+} from "@/domain";
+import {
   TIPOS_OPERACION_PATRIMONIAL_BADGE_CLASSES,
   TIPOS_OPERACION_PATRIMONIAL_LABELS,
 } from "@/domain/patrimonioConstants";
@@ -852,6 +856,103 @@ export function mergeBienTimeline({
  * Unifica historial de asignaciones, adscripciones, responsabilidades, reparaciones y auditoría
  * para un EMPLEADO, OFICINA o DIRECCION.
  */
+export function buildInsumoTimelineEvents(
+  movimientosInsumo = [],
+  {
+    insumoMap = new Map(),
+    empleadoMap = new Map(),
+    oficinaMap = new Map(),
+    tipoEntidad = "",
+  } = {},
+) {
+  const events = [];
+  for (const mov of movimientosInsumo) {
+    if (!mov || typeof mov !== "object") continue;
+    const movId = getEntityId(mov);
+    const fecha = mov.createdAt ?? mov.created_at ?? mov.fecha ?? null;
+    const tipo = String(
+      mov.tipoMovimiento ?? mov.tipoOperacion ?? "MOVIMIENTO",
+    ).toUpperCase();
+    const tipoLabel = TIPO_MOVIMIENTO_INSUMO_LABELS[tipo] || tipo;
+    const badgeClass =
+      TIPO_MOVIMIENTO_INSUMO_BADGE_CLASSES[tipo] || NEUTRAL_BADGE;
+
+    const insumoId = extractEntityId(mov, "insumoId", "insumo_id", "insumo");
+    const insumoObj =
+      (mov.insumo && (mov.insumo.nombre || mov.insumo.codigo)
+        ? mov.insumo
+        : null) ||
+      (insumoId && insumoMap.get(insumoId)) ||
+      mov.insumo ||
+      null;
+    const insumoNombre = insumoObj
+      ? [insumoObj.codigo, insumoObj.nombre].filter(Boolean).join(" — ") ||
+        `Insumo #${insumoId}`
+      : insumoId
+        ? `Insumo #${insumoId}`
+        : "Insumo";
+    const cantidad = mov.cantidad ?? 0;
+    const unidad = insumoObj?.unidadMedida || "UNIDAD";
+
+    const remitoNum =
+      mov.remitoInsumo?.numero ||
+      (mov.remitoInsumoId ? `Remito #${mov.remitoInsumoId}` : "");
+    const origenNombre = mov.ubicacionAnterior?.nombre || "";
+
+    const operadorId = extractEntityId(
+      mov,
+      "empleadoId",
+      "empleado_id",
+      "operador",
+      "empleado",
+    );
+    const operadorDisplay = formatEmpleadoLabel(
+      mov.empleado ?? mov.operador,
+      operadorId,
+      empleadoMap,
+      "",
+    );
+
+    const ofiDestId = extractEntityId(
+      mov,
+      "oficinaDestinoId",
+      "oficina_destino_id",
+      "oficinaDestino",
+    );
+    const resolvedOfiDest =
+      tipoEntidad === "DIRECCION"
+        ? resolveOficinaObj(mov.oficinaDestino, ofiDestId, oficinaMap)
+        : null;
+
+    const subtitulo = [
+      remitoNum ? `Comprobante: ${remitoNum}` : "",
+      resolvedOfiDest?.nombre ? `Vía oficina: ${resolvedOfiDest.nombre}` : "",
+      origenNombre ? `Origen: ${origenNombre}` : "",
+      operadorDisplay.title ? `Operador: ${operadorDisplay.title}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    events.push({
+      id: `ins-mov-${movId || fecha || Math.random()}`,
+      _orderId: Number(movId) || 0,
+      fecha,
+      tipo,
+      category: "INSUMOS",
+      badgeLabel: `Insumo · ${tipoLabel}`,
+      badgeClass,
+      titulo: `${tipoLabel} de insumo: ${insumoNombre} (${cantidad} ${unidad})`,
+      subtitulo,
+      detalle: mov.observaciones || mov.descripcion || mov.motivo || "",
+      remitoId: null,
+      asignacion: null,
+      bienId: null,
+      source: mov,
+    });
+  }
+  return events;
+}
+
 export function mergeEntidadTimeline({
   tipoEntidad = "EMPLEADO",
   asignaciones = [],
@@ -859,7 +960,9 @@ export function mergeEntidadTimeline({
   responsabilidades = [],
   reparaciones = [],
   auditorias = [],
+  movimientosInsumo = [],
   bienMap = new Map(),
+  insumoMap = new Map(),
   empleadoMap = new Map(),
   oficinaMap = new Map(),
   direccionMap = new Map(),
@@ -1215,6 +1318,14 @@ export function mergeEntidadTimeline({
   }
 
   events.push(...buildAuditoriaEvents(auditorias, { usuarioMap, entidadLabel }));
+  events.push(
+    ...buildInsumoTimelineEvents(movimientosInsumo, {
+      insumoMap,
+      empleadoMap,
+      oficinaMap,
+      tipoEntidad,
+    }),
+  );
 
   return sortTimelineDesc(events);
 }

@@ -2,6 +2,9 @@
 import Swal from "sweetalert2";
 import { queryKeys } from "@/lib/queryClient";
 import { getEntityId } from "@/lib/formatters";
+import { remitoInsumoService } from "@/services/insumos/remitoInsumoService";
+import { normalizeCollection } from "@/features/ui-mode";
+import { extractCreatedEntityId } from "@/components/insumos/insumoFormUtils";
 
 export const REMITO_ESTADO_BADGE_CLASSES = Object.freeze({
   PENDIENTE: "border border-secondary/30 bg-secondary/10 text-secondary",
@@ -41,6 +44,29 @@ export function formatEmpleadoNombre(emp, fallbackId) {
   return fallbackId ? `#${fallbackId}` : "—";
 }
 
+export function getAuthenticatedEmpleadoId(user) {
+  const id =
+    user?.empleadoId ?? user?.empleado_id ?? getEntityId(user?.empleado);
+  return id !== "" && id !== null && id !== undefined ? String(id) : "";
+}
+
+export function formatAuthenticatedOperatorLabel(user, empleadosById, empleadoId) {
+  const emp =
+    user?.empleado ||
+    (empleadoId ? empleadosById?.get(String(empleadoId)) : null);
+  const nombreEmpleado = emp
+    ? [emp.apellido, emp.nombre].filter(Boolean).join(", ")
+    : "";
+  if (nombreEmpleado) {
+    const legajo = emp?.legajo ? ` · Leg. ${emp.legajo}` : "";
+    return `${nombreEmpleado}${legajo}`;
+  }
+  const fallbackName = user?.nombre || user?.username || "Usuario actual";
+  return empleadoId
+    ? `${fallbackName} (Empleado #${empleadoId})`
+    : `${fallbackName} (sin legajo de empleado vinculado)`;
+}
+
 export function invalidateInsumosCaches(queryClient) {
   return Promise.allSettled([
     queryClient.invalidateQueries({ queryKey: queryKeys.all("stockinsumo") }),
@@ -52,6 +78,42 @@ export function invalidateInsumosCaches(queryClient) {
       queryKey: queryKeys.all("movimientoinsumo"),
     }),
   ]);
+}
+
+export async function resolveCreatedRemitoInsumo(createdRaw, numeroUsado) {
+  const directId = extractCreatedEntityId(createdRaw);
+  if (directId) {
+    const entity =
+      createdRaw?.payload?.data ??
+      createdRaw?.payload ??
+      createdRaw?.data ??
+      createdRaw;
+    return {
+      id: directId,
+      remito: typeof entity === "object" && entity ? entity : null,
+    };
+  }
+
+  const targetNumero = String(numeroUsado ?? "").trim().toUpperCase();
+  if (!targetNumero) {
+    return { id: null, remito: null };
+  }
+
+  const raw = await remitoInsumoService
+    .getPorEstado("PENDIENTE")
+    .catch(() =>
+      remitoInsumoService.getAll({ estado: "PENDIENTE", noPagination: true }),
+    );
+  const items = normalizeCollection(raw).items;
+  const match =
+    items.find(
+      (r) => String(r?.numero ?? "").trim().toUpperCase() === targetNumero,
+    ) ?? null;
+
+  return {
+    id: match ? getEntityId(match) : null,
+    remito: match,
+  };
 }
 
 export async function promptMotivoAnulacion() {

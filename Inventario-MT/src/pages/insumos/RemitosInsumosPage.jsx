@@ -21,6 +21,10 @@ import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import {
+  formatAuthenticatedOperatorLabel,
+  getAuthenticatedEmpleadoId,
+} from "@/pages/explorer/insumos/insumosEasyUtils";
+import {
   confirmAction,
   confirmDelete,
   showError,
@@ -87,11 +91,10 @@ async function promptMotivoAnulacion() {
 
 export function Component() {
   const { can, user } = useAuth();
-  const authEmpleadoId = useMemo(() => {
-    const id =
-      user?.empleadoId ?? user?.empleado_id ?? getEntityId(user?.empleado);
-    return id ? String(id) : "";
-  }, [user]);
+  const authEmpleadoId = useMemo(
+    () => getAuthenticatedEmpleadoId(user),
+    [user],
+  );
   const remitos = useRemitoInsumo({
     autoFetch: true,
     initialParams: { page: 1, limit: 10 },
@@ -200,10 +203,19 @@ export function Component() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const resolvedEmisorId = editId ? form.empleadoEmisorId : authEmpleadoId;
+    if (!resolvedEmisorId) {
+      showError(
+        "No es posible emitir el remito",
+        "Tu usuario no tiene un empleado vinculado; no es posible emitir remitos.",
+      );
+      return;
+    }
+
     const payload = {
       numero: form.numero.trim(),
       ...(form.fecha ? { fecha: form.fecha } : {}),
-      empleadoEmisorId: Number(form.empleadoEmisorId) || form.empleadoEmisorId,
+      empleadoEmisorId: Number(resolvedEmisorId) || resolvedEmisorId,
       empleadoReceptorId:
         Number(form.empleadoReceptorId) || form.empleadoReceptorId,
       ordenCompraId: form.ordenCompraId ? Number(form.ordenCompraId) : null,
@@ -349,14 +361,28 @@ export function Component() {
               </strong>{" "}
               todo remito registra dos responsables internos para la cadena de
               custodia —{" "}
-              <strong className="text-on-surface">Emisor</strong> (quién emite
-              el comprobante o entrega el insumo; se precompleta con tu empleado
-              si está vinculado) y{" "}
+              <strong className="text-on-surface">Emisor</strong> (siempre es el
+              usuario autenticado que emite el comprobante) y{" "}
               <strong className="text-on-surface">Receptor</strong> (quién
               recibe físicamente y da conformidad; en ingresos por compra, quien
               recibe en depósito).
             </p>
           </div>
+          {!editId && !authEmpleadoId && (
+            <div
+              role="alert"
+              className="mb-3 flex items-start gap-2 rounded border border-warning/40 bg-warning-container px-3 py-2 text-xs text-on-warning-container"
+            >
+              <i
+                className="bi bi-exclamation-triangle-fill mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                Tu usuario no tiene un empleado vinculado; no es posible emitir
+                remitos.
+              </span>
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-on-surface-variant">
@@ -382,26 +408,36 @@ export function Component() {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
-                <span>Empleado emisor *</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
+                <span>
+                  {editId ? "Emisor (original)" : "Emisor (usuario logueado)"}
+                </span>
                 <span
-                  title="Quién emite el comprobante o entrega el insumo. Se precompleta automáticamente con tu empleado si está vinculado."
+                  title="El emisor es siempre el usuario autenticado que emite el comprobante y no puede modificarse."
                   className="cursor-help text-on-surface-variant"
                   aria-label="Información sobre Emisor y Receptor"
                 >
                   <i className="bi bi-info-circle" aria-hidden="true" />
                 </span>
-              </label>
-              <SearchableSelect
-                value={form.empleadoEmisorId}
-                onChange={(val) =>
-                  setForm({ ...form, empleadoEmisorId: val })
-                }
-                options={empleadosOptions}
-                placeholder="Empleado emisor *"
-                emptyMessage="Sin empleados coincidentes"
-                required
-              />
+              </span>
+              <div className="flex h-9 items-center gap-1.5 rounded border border-outline-variant bg-surface-container-low px-2.5 text-xs text-on-surface">
+                <i
+                  className="bi bi-person-lock shrink-0 text-on-surface-variant"
+                  aria-hidden="true"
+                />
+                <span className="truncate font-medium">
+                  {editId
+                    ? formatEmpleadoNombre(
+                        empleadosById.get(String(form.empleadoEmisorId ?? "")),
+                        form.empleadoEmisorId,
+                      )
+                    : formatAuthenticatedOperatorLabel(
+                        user,
+                        empleadosById,
+                        authEmpleadoId,
+                      )}
+                </span>
+              </div>
             </div>
             <div className="flex flex-col gap-1">
               <label className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
@@ -454,7 +490,11 @@ export function Component() {
             <div className="flex gap-2 md:col-span-4">
               <button
                 type="submit"
-                disabled={remitos.mutating || remitos.loading}
+                disabled={
+                  remitos.mutating ||
+                  remitos.loading ||
+                  (!editId && !authEmpleadoId)
+                }
                 className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
                 {remitos.mutating && <ButtonSpinner />}

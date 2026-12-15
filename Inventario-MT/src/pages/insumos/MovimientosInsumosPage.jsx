@@ -16,7 +16,7 @@ import {
 } from "@/domain";
 import {
   extractErrorMessage,
-  formatDateValue,
+  formatDateTimeValue,
   getEntityId,
 } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
@@ -52,7 +52,7 @@ function formatEmpleadoNombre(emp, fallbackId) {
 export function Component() {
   const movimientos = useMovimientoInsumo({
     autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
+    initialParams: { page: 1, limit: 10, order: "createdAt", direction: "DESC" },
   });
   const insumos = useInsumo({
     autoFetch: true,
@@ -119,6 +119,19 @@ export function Component() {
     for (const item of direcciones.data) map.set(String(getEntityId(item)), item);
     return map;
   }, [direcciones.data]);
+
+  const sortedMovimientos = useMemo(() => {
+    const parseTs = (row) => {
+      const raw = row?.createdAt ?? row?.fecha ?? "";
+      const ts = raw ? Date.parse(raw) : Number.NaN;
+      return Number.isNaN(ts) ? 0 : ts;
+    };
+    return [...movimientos.data].sort((a, b) => {
+      const diff = parseTs(b) - parseTs(a);
+      if (diff !== 0) return diff;
+      return (Number(getEntityId(b)) || 0) - (Number(getEntityId(a)) || 0);
+    });
+  }, [movimientos.data]);
 
   function handleVerTodos() {
     setFiltroTipo("");
@@ -245,8 +258,8 @@ export function Component() {
           columns={[
             {
               key: "fecha",
-              label: "Fecha",
-              render: (r) => formatDateValue(r.fecha ?? r.createdAt),
+              label: "Fecha y hora",
+              render: (r) => formatDateTimeValue(r.createdAt ?? r.fecha),
             },
             {
               key: "tipoMovimiento",
@@ -321,7 +334,7 @@ export function Component() {
               render: (r) => r.descripcion || r.observaciones || r.motivo || "—",
             },
           ]}
-          rows={movimientos.data}
+          rows={sortedMovimientos}
           loading={movimientos.loading}
         />
         <Pagination

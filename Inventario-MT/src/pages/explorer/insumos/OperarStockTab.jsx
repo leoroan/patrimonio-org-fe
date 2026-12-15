@@ -39,12 +39,15 @@ import {
 import InlineOrdenCompraCreator from "@/pages/explorer/insumos/InlineOrdenCompraCreator";
 import {
   REMITO_ESTADO_BADGE_CLASSES,
+  formatAuthenticatedOperatorLabel,
   formatEmpleadoNombre,
   formatInsumoNombre,
   formatUbicacionNombre,
+  getAuthenticatedEmpleadoId,
   getTodayIsoDate,
   invalidateInsumosCaches,
   promptMotivoAnulacion,
+  resolveCreatedRemitoInsumo,
 } from "@/pages/explorer/insumos/insumosEasyUtils";
 import {
   confirmAction,
@@ -53,11 +56,10 @@ import {
   showSuccess,
 } from "@/utils/alerts";
 
-function createInitialHeaderForm(defaultEmisorId = "") {
+function createInitialHeaderForm() {
   return {
     numero: "",
     fecha: getTodayIsoDate(),
-    empleadoEmisorId: defaultEmisorId,
     empleadoReceptorId: "",
     ordenCompraId: "",
     remitoProveedor: "",
@@ -94,11 +96,10 @@ export default function OperarStockTab({
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
-  const authEmpleadoId = useMemo(() => {
-    const id =
-      user?.empleadoId ?? user?.empleado_id ?? getEntityId(user?.empleado);
-    return id ? String(id) : "";
-  }, [user]);
+  const authEmpleadoId = useMemo(
+    () => getAuthenticatedEmpleadoId(user),
+    [user],
+  );
 
   const remitosPendientes = useRemitoInsumo({
     autoFetch: true,
@@ -155,9 +156,7 @@ export default function OperarStockTab({
     node.scrollIntoView({ behavior: "smooth", block: "center" });
     node.focus({ preventScroll: true });
   }, [confirmedSummary]);
-  const [headerForm, setHeaderForm] = useState(() =>
-    createInitialHeaderForm(authEmpleadoId),
-  );
+  const [headerForm, setHeaderForm] = useState(() => createInitialHeaderForm());
   const [headerError, setHeaderError] = useState("");
   const [showInlineOC, setShowInlineOC] = useState(false);
 
@@ -186,6 +185,11 @@ export default function OperarStockTab({
     for (const emp of empleados.data) map.set(String(getEntityId(emp)), emp);
     return map;
   }, [empleados.data]);
+
+  const emisorLabel = useMemo(
+    () => formatAuthenticatedOperatorLabel(user, empleadosById, authEmpleadoId),
+    [user, empleadosById, authEmpleadoId],
+  );
 
   const insumosById = useMemo(() => {
     const map = new Map();
@@ -317,7 +321,7 @@ export default function OperarStockTab({
   function handleStartNewRemito() {
     setActiveRemito(null);
     setConfirmedSummary(null);
-    setHeaderForm(createInitialHeaderForm(authEmpleadoId));
+    setHeaderForm(createInitialHeaderForm());
     setHeaderError("");
     setLineError("");
     setShowInlineOC(false);
@@ -328,21 +332,27 @@ export default function OperarStockTab({
     event.preventDefault();
     setHeaderError("");
 
+    if (!authEmpleadoId) {
+      setHeaderError(
+        "Tu usuario no tiene un empleado vinculado; no es posible emitir remitos.",
+      );
+      return;
+    }
+
     const numero = headerForm.numero.trim();
     if (!numero) {
       setHeaderError("El número de remito es obligatorio.");
       return;
     }
-    if (!headerForm.empleadoEmisorId || !headerForm.empleadoReceptorId) {
-      setHeaderError("Seleccioná el empleado emisor y el empleado receptor.");
+    if (!headerForm.empleadoReceptorId) {
+      setHeaderError("Seleccioná el empleado receptor.");
       return;
     }
 
     const payload = {
       numero,
       ...(headerForm.fecha ? { fecha: headerForm.fecha } : {}),
-      empleadoEmisorId:
-        Number(headerForm.empleadoEmisorId) || headerForm.empleadoEmisorId,
+      empleadoEmisorId: Number(authEmpleadoId) || authEmpleadoId,
       empleadoReceptorId:
         Number(headerForm.empleadoReceptorId) || headerForm.empleadoReceptorId,
       ordenCompraId: headerForm.ordenCompraId
@@ -354,24 +364,31 @@ export default function OperarStockTab({
 
     try {
       const res = await remitosPendientes.create(payload);
-      const createdId = extractCreatedEntityId(res);
-      const createdObj =
-        res?.payload?.data ?? res?.payload ?? res?.data ?? res ?? {};
+      const { id: resolvedId, remito: resolvedObj } =
+        await resolveCreatedRemitoInsumo(res, numero);
+      if (!resolvedId) {
+        setHeaderError(
+          `El remito "${numero}" se creó, pero no pudimos recuperarlo automáticamente. Seleccionalo en "Remitos pendientes en borrador" para cargar sus renglones.`,
+        );
+        await remitosPendientes
+          .fetchAll(undefined, { force: true })
+          .catch(() => {});
+        return;
+      }
+
       const nextRemito = {
         ...payload,
-        ...(typeof createdObj === "object" && createdObj ? createdObj : {}),
-        id: createdId || getEntityId(createdObj),
+        ...(resolvedObj && typeof resolvedObj === "object" ? resolvedObj : {}),
+        id: resolvedId,
         estado: "PENDIENTE",
       };
 
       showSuccess("Remito pendiente creado. Ahora cargá los renglones.");
       setConfirmedSummary(null);
       setActiveRemito(nextRemito);
-      setHeaderForm(createInitialHeaderForm(authEmpleadoId));
+      setHeaderForm(createInitialHeaderForm());
       setShowInlineOC(false);
-      if (nextRemito.id) {
-        await loadDetallesForRemito(nextRemito.id);
-      }
+      await loadDetallesForRemito(resolvedId);
     } catch (err) {
       setHeaderError(extractErrorMessage(err));
     }
@@ -872,14 +889,29 @@ export default function OperarStockTab({
                 </strong>{" "}
                 todo remito registra dos responsables internos para la cadena de
                 custodia —{" "}
-                <strong className="text-on-surface">Emisor</strong> (quién emite
-                el comprobante o entrega el insumo; se precompleta con tu
-                empleado si está vinculado) y{" "}
+                <strong className="text-on-surface">Emisor</strong> (siempre es
+                el usuario autenticado que emite el comprobante) y{" "}
                 <strong className="text-on-surface">Receptor</strong> (quién
                 recibe físicamente y da conformidad; en ingresos por compra,
                 quien recibe en depósito).
               </p>
             </div>
+
+            {!authEmpleadoId && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded border border-warning/40 bg-warning-container px-3 py-2 text-xs text-on-warning-container"
+              >
+                <i
+                  className="bi bi-exclamation-triangle-fill mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  Tu usuario no tiene un empleado vinculado; no es posible
+                  emitir remitos.
+                </span>
+              </div>
+            )}
 
             <form
               onSubmit={handleCreateRemito}
@@ -922,29 +954,23 @@ export default function OperarStockTab({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
-                  <span>Empleado emisor *</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
+                  <span>Emisor (usuario logueado)</span>
                   <span
-                    title="Quién emite el comprobante o entrega el insumo. Se precompleta automáticamente con tu empleado si está vinculado."
+                    title="El emisor es siempre el usuario autenticado que emite el comprobante y no puede modificarse."
                     className="cursor-help text-on-surface-variant"
                     aria-label="Información sobre Emisor y Receptor"
                   >
                     <i className="bi bi-info-circle" aria-hidden="true" />
                   </span>
-                </label>
-                <SearchableSelect
-                  value={headerForm.empleadoEmisorId}
-                  onChange={(val) =>
-                    setHeaderForm((prev) => ({
-                      ...prev,
-                      empleadoEmisorId: val,
-                    }))
-                  }
-                  options={empleadosOptions}
-                  placeholder="Seleccionar emisor..."
-                  emptyMessage="Sin empleados coincidentes"
-                  required
-                />
+                </span>
+                <div className="flex h-9 items-center gap-1.5 rounded border border-outline-variant bg-surface-container-low px-2.5 text-xs text-on-surface">
+                  <i
+                    className="bi bi-person-lock shrink-0 text-on-surface-variant"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium">{emisorLabel}</span>
+                </div>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -1013,7 +1039,7 @@ export default function OperarStockTab({
               <div className="flex items-center justify-end gap-2 border-t border-outline-variant pt-3 md:col-span-4">
                 <button
                   type="submit"
-                  disabled={remitosPendientes.mutating}
+                  disabled={remitosPendientes.mutating || !authEmpleadoId}
                   className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring disabled:opacity-50"
                 >
                   {remitosPendientes.mutating ? (

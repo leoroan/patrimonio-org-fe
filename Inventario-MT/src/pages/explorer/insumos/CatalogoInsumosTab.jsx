@@ -361,7 +361,7 @@ export default function CatalogoInsumosTab({
             {
               key: "activo",
               header: "Estado",
-              render: (r) => formatEstadoActivo(r.activo),
+              render: (r) => formatEstadoActivo(r),
             },
           ]}
           renderActions={
