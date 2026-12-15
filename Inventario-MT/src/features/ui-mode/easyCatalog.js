@@ -140,7 +140,7 @@ export const EASY_MODULES = Object.freeze([
     to: "/facil/altas-bajas",
     end: false,
     label: "Altas, lotes y bajas",
-    shortLabel: "Altas y bajas",
+    shortLabel: "Altas y bajas de bienes",
     description:
       "Cargá bienes individuales o por lote y registrá modificaciones o bajas.",
     icon: "bi-plus-square",

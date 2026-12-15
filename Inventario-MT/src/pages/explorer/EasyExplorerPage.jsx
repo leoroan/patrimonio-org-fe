@@ -42,6 +42,7 @@ import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
 import EasyInfraestructuraModal from "@/components/Explorer/EasyInfraestructuraModal";
 import EmpleadoQuickModal from "@/components/Explorer/EmpleadoQuickModal";
+import EspacioInsumosSection from "@/components/Explorer/EspacioInsumosSection";
 import { confirmDelete, showError, showSuccess } from "@/utils/alerts";
 import {
   CardListSkeleton,
@@ -1375,8 +1376,18 @@ export function Component() {
                         <button
                           type="button"
                           onClick={() => handleSelectEdificio(edId)}
-                          className="flex min-w-0 flex-1 items-start justify-between gap-2.5 rounded-l p-3 text-left focus-ring"
+                          className="flex min-w-0 flex-1 items-center gap-3.5 rounded-l p-3 text-left focus-ring"
                         >
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl transition-colors ${
+                              isSelected
+                                ? "bg-primary text-on-primary"
+                                : "bg-surface-container text-primary"
+                            }`}
+                          >
+                            <i className="bi bi-building" />
+                          </span>
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <p className="text-xs font-semibold wrap-break-words">
                               {ed.nombre || `Edificio #${edId}`}
@@ -1393,7 +1404,7 @@ export function Component() {
                               isSelected
                                 ? "bi-check-circle-fill"
                                 : "bi-chevron-right"
-                            } mt-0.5 shrink-0 text-xs`}
+                            } shrink-0 text-xs`}
                           />
                         </button>
 
@@ -2265,6 +2276,13 @@ export function Component() {
               )}
             </div>
           )}
+
+          <EspacioInsumosSection
+            ubicacionId={effectiveUbicacionId}
+            oficinaId={isOficinaSelected ? effectiveOficinaId : ""}
+            isDeposito={!isOficinaSelected}
+            espacioNombre={tituloEspacioSeleccionado}
+          />
         </SectionCard>
       )}
 
