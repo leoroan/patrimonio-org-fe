@@ -2,6 +2,7 @@
 const backendValue = import.meta.env.VITE_BACKEND_URL?.trim();
 const apiValue = import.meta.env.VITE_API_BASE_URL?.trim();
 const appNameValue = import.meta.env.VITE_APP_NAME?.trim();
+const rawAuditRetentionDays = import.meta.env.VITE_AUDIT_RETENTION_DAYS?.trim();
 
 // Avisa si falta el destino del proxy y mantiene un valor local útil para empezar a desarrollar.
 if (!backendValue) {
@@ -26,9 +27,21 @@ function isValidApiBase(value) {
   }
 }
 
+function parsePositiveInteger(value, fallback) {
+  if (!value) return fallback;
+  if (!/^\d+$/.test(value)) return fallback;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 const apiBaseUrl = isValidApiBase(apiValue) ? apiValue || "/api" : "/api";
 if (apiValue && !isValidApiBase(apiValue)) {
   console.warn("VITE_API_BASE_URL no es válida; se usará /api.");
+}
+
+const auditRetentionDays = parsePositiveInteger(rawAuditRetentionDays, 60);
+if (rawAuditRetentionDays && parsePositiveInteger(rawAuditRetentionDays, null) === null) {
+  console.warn("VITE_AUDIT_RETENTION_DAYS no es válida; se usará 60.");
 }
 
 // Único objeto público de configuración del cliente.
@@ -36,4 +49,5 @@ export const env = Object.freeze({
   backendUrl: backendValue,
   apiBaseUrl: apiBaseUrl.replace(/\/+$/, ""),
   appName: appNameValue || "app-name",
+  auditRetentionDays,
 });

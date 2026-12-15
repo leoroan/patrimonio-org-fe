@@ -37,6 +37,7 @@ import {
   ModalDevolucionPatrimonial,
   ModalEntregaPatrimonial,
 } from "@/features/comprobantes";
+import { AuditoriaRetentionBanner } from "@/features/auditoria";
 import { normalizeCollection } from "@/features/ui-mode/easyCatalog";
 import ErrorMessage from "@/components/ErrorMessage";
 import PageHeader from "@/components/base/PageHeader";
@@ -2535,6 +2536,8 @@ export function Component() {
           ) : null
         }
       />
+
+      {perms.canVerAuditoria && <AuditoriaRetentionBanner />}
 
       {permittedEntities.length === 0 ? (
         <SectionCard title="Sin permisos de consulta">

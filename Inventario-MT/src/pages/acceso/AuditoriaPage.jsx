@@ -16,6 +16,7 @@ import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import { AuditoriaRetentionBanner } from "@/features/auditoria";
 import { showSuccess, showError } from "../../utils/alerts";
 
 const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("es-AR", {
@@ -326,6 +327,8 @@ export function Component() {
         backTo="/panel"
         backLabel="Panel de dominio"
       />
+
+      <AuditoriaRetentionBanner usuarioMap={usuarioMap} />
 
       <ErrorMessage message={formError || extractErrorMessage(auditoria.error)} />
       {auditoria.mutating && <LoadingSpinner label="Procesando auditoría..." />}
