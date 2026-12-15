@@ -251,17 +251,19 @@ export function Component() {
 
   const bienesOptions = useMemo(
     () =>
-      bienes.data.map((b) => {
-        const bId = getEntityId(b);
-        return {
-          value: String(bId),
-          label:
-            [b.numeroPatrimonio, b.descripcion || b.nombre]
-              .filter(Boolean)
-              .join(" — ") || `Bien #${bId}`,
-          sublabel: `#${bId}`,
-        };
-      }),
+      bienes.data
+        .filter((b) => b.estado !== "BAJA")
+        .map((b) => {
+          const bId = getEntityId(b);
+          return {
+            value: String(bId),
+            label:
+              [b.numeroPatrimonio, b.descripcion || b.nombre]
+                .filter(Boolean)
+                .join(" — ") || `Bien #${bId}`,
+            sublabel: `#${bId}`,
+          };
+        }),
     [bienes.data],
   );
 

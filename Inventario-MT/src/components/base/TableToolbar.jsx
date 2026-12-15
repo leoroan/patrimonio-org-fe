@@ -20,6 +20,11 @@ export default function TableToolbar({
   );
 
   const lastAppliedSearchRef = useRef("");
+  const latestRef = useRef({ crud, extraFilters, order, direction });
+
+  useEffect(() => {
+    latestRef.current = { crud, extraFilters, order, direction };
+  });
 
   function buildContainsFields(query) {
     const q = query.trim();
@@ -35,9 +40,10 @@ export default function TableToolbar({
     nextOrder = order,
     nextDirection = direction,
     nextExtraFilters = extraFilters,
+    targetCrud = crud,
   } = {}) {
     return {
-      activo: crud?.params?.activo,
+      activo: targetCrud?.params?.activo,
       ...nextExtraFilters,
       ...(sortOptions.length > 0
         ? { order: nextOrder, direction: nextDirection }
@@ -48,11 +54,29 @@ export default function TableToolbar({
 
   useEffect(() => {
     if (search === lastAppliedSearchRef.current) return;
-    if (!crud?.setFilters || searchFields.length === 0) return;
+    if (!latestRef.current.crud?.setFilters || searchFields.length === 0) {
+      return;
+    }
 
     const timer = setTimeout(() => {
       lastAppliedSearchRef.current = search;
-      crud.setFilters(buildPayload({ nextSearch: search })).catch(() => {});
+      const {
+        crud: currentCrud,
+        extraFilters: currentExtraFilters,
+        order: currentOrder,
+        direction: currentDirection,
+      } = latestRef.current;
+      currentCrud
+        ?.setFilters?.(
+          buildPayload({
+            nextSearch: search,
+            nextOrder: currentOrder,
+            nextDirection: currentDirection,
+            nextExtraFilters: currentExtraFilters,
+            targetCrud: currentCrud,
+          }),
+        )
+        .catch(() => {});
     }, 300);
 
     return () => clearTimeout(timer);

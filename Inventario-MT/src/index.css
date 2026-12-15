@@ -208,3 +208,33 @@ button:disabled,
   font-weight: 500 !important;
   color: var(--color-on-surface) !important;
 }
+
+.swal-institutional-input {
+  height: 2.5rem !important;
+  margin: 0.75rem auto 0 !important;
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--color-outline) !important;
+  background: var(--color-surface) !important;
+  color: var(--color-on-surface) !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-align: center !important;
+  text-transform: uppercase !important;
+  box-shadow: none !important;
+}
+
+.swal-institutional-input:focus {
+  border-color: var(--color-error) !important;
+  outline: 2px solid color-mix(in srgb, var(--color-error) 25%, transparent) !important;
+  outline-offset: 1px !important;
+}
+
+.swal-institutional-validation {
+  margin-top: 0.5rem !important;
+  border-radius: var(--radius) !important;
+  background: var(--color-error-container) !important;
+  color: var(--color-error) !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+}

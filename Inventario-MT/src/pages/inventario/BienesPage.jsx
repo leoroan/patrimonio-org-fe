@@ -23,6 +23,13 @@ import Pagination from "@/components/base/Pagination";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import TableToolbar from "@/components/base/TableToolbar";
+import CategoriaSubcategoriaFilter from "@/components/base/CategoriaSubcategoriaFilter";
+import {
+  BIEN_SORT_OPTIONS,
+  NATURALEZAS_BIEN,
+  buildCategoriaFilterParams,
+  resolveCategoriaDisplay,
+} from "@/components/base/categoriaFilterUtils";
 import {
   confirmDelete,
   confirmRestore,
@@ -94,6 +101,29 @@ export function Component() {
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
+  const [categoriaFilter, setCategoriaFilter] = useState({
+    categoriaId: "",
+    subcategoriaId: "",
+  });
+
+  const categoriaFilterParams = useMemo(
+    () =>
+      buildCategoriaFilterParams(categoriaFilter, categorias.data, {
+        includeUndefined: true,
+      }),
+    [categoriaFilter, categorias.data],
+  );
+
+  function handleCategoriaFilterChange(next) {
+    setCategoriaFilter(next);
+    bienes
+      .setFilters(
+        buildCategoriaFilterParams(next, categorias.data, {
+          includeUndefined: true,
+        }),
+      )
+      .catch(() => {});
+  }
 
   const marcaMap = useMemo(() => {
     const map = new Map();
@@ -258,6 +288,7 @@ export function Component() {
   }
 
   function handleEditar(row) {
+    if (row?.estado === "BAJA") return;
     setEditId(getEntityId(row));
     let attrs;
     if (
@@ -352,7 +383,8 @@ export function Component() {
     }
   }
 
-  async function handleRestaurar(bId) {
+  async function handleRestaurar(bId, row) {
+    if (row?.estado === "BAJA") return;
     const ok = await confirmRestore("este bien");
     if (!ok) return;
     try {
@@ -363,7 +395,8 @@ export function Component() {
     }
   }
 
-  async function handleEliminar(bId) {
+  async function handleEliminar(bId, row) {
+    if (row?.estado === "BAJA") return;
     const ok = await confirmDelete("este bien");
     if (!ok) return;
     try {
@@ -594,14 +627,22 @@ export function Component() {
             "numeroSerie",
           ]}
           searchPlaceholder="Buscar por patrimonio, MT equipo, descripción o serie..."
-          sortOptions={[
-            { value: "numeroPatrimonio", label: "N.º Patrimonio" },
-            { value: "mtEquipo", label: "MT Equipo" },
-            { value: "descripcion", label: "Descripción" },
-            { value: "estado", label: "Estado patrimonial" },
-          ]}
+          sortOptions={BIEN_SORT_OPTIONS}
           defaultOrder="numeroPatrimonio"
-        />
+          extraFilters={categoriaFilterParams}
+          hasExtraFilters={Boolean(categoriaFilter.categoriaId)}
+          onResetExtraFilters={() =>
+            setCategoriaFilter({ categoriaId: "", subcategoriaId: "" })
+          }
+        >
+          <CategoriaSubcategoriaFilter
+            categorias={categorias.data}
+            naturalezas={NATURALEZAS_BIEN}
+            categoriaId={categoriaFilter.categoriaId}
+            subcategoriaId={categoriaFilter.subcategoriaId}
+            onChange={handleCategoriaFilterChange}
+          />
+        </TableToolbar>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
@@ -632,6 +673,25 @@ export function Component() {
                     .filter(Boolean)
                     .join(" · ") || "—"
                 );
+              },
+            },
+            {
+              key: "categoria",
+              label: "Categoría / Subcategoría",
+              render: (r) => {
+                const cat = resolveCategoriaDisplay(r, categoriaMap);
+                if (!cat.label) return "—";
+                if (cat.categoriaGeneral && cat.subcategoria) {
+                  return (
+                    <div>
+                      <div className="font-medium">{cat.subcategoria}</div>
+                      <div className="text-[11px] text-on-surface-variant">
+                        {cat.categoriaGeneral}
+                      </div>
+                    </div>
+                  );
+                }
+                return cat.label;
               },
             },
             {
@@ -669,18 +729,37 @@ export function Component() {
           loading={bienes.loading}
           renderActions={(r) => {
             const bId = getEntityId(r);
+            const esBaja = r.estado === "BAJA";
             const canEdit = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));
             const canDelete = can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN));
+            const bajaTooltip = esBaja
+              ? "Bien dado de baja definitiva (solo lectura)"
+              : undefined;
             const menuItems = [
-              canEdit && { label: "Editar", onClick: () => handleEditar(r) },
+              canEdit && {
+                label: "Editar",
+                disabled: esBaja,
+                title: bajaTooltip,
+                onClick: () => {
+                  if (!esBaja) handleEditar(r);
+                },
+              },
               canEdit && {
                 label: "Restaurar",
-                onClick: () => handleRestaurar(bId),
+                disabled: esBaja,
+                title: bajaTooltip,
+                onClick: () => {
+                  if (!esBaja) handleRestaurar(bId, r);
+                },
               },
               canDelete && {
                 label: "Eliminar",
                 danger: true,
-                onClick: () => handleEliminar(bId),
+                disabled: esBaja,
+                title: bajaTooltip,
+                onClick: () => {
+                  if (!esBaja) handleEliminar(bId, r);
+                },
               },
             ];
             return (

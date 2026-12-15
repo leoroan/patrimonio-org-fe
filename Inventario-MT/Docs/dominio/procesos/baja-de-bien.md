@@ -55,4 +55,23 @@ Deben ejecutarse en **una única transacción Sequelize**:
 4. Creación de `MovimientoBien` (`BAJA`). **[Propuesto]**
 5. Creación de `Auditoria`. **[Propuesto]**
 
-> **Estado actual en código**: `BienService.darDeBaja` únicamente llama a `bien.darDeBaja()`, sin cerrar asignaciones/autorizaciones ni generar `Remito`, `MovimientoBien` o `Auditoria`.
+> **Estado actual en código (Backend)**: `BienService.darDeBaja` únicamente llama a `bien.darDeBaja()`, sin cerrar asignaciones/autorizaciones ni generar `Remito`, `MovimientoBien` o `Auditoria`.
+
+---
+
+## 7. Invariante de solo lectura post-baja (FE implementado / BE pendiente)
+
+Una vez que un `Bien` alcanza el estado terminal `BAJA`, debe comportarse como **estrictamente solo lectura** en todo el sistema para preservar la trazabilidad patrimonial:
+
+### Estado en Frontend (**[Implementado]**)
+- Confirmación reforzada de baja definitiva (`confirmBajaDefinitiva`, requiere escribir `BAJA`) tanto en Modo Clásico (`BienDetallePage`) como en Modo Fácil (`EasyAltasBajasPage`), con avisos explícitos de irreversibilidad.
+- En Modo Clásico y Modo Fácil, un bien en `BAJA` queda solo lectura: se bloquean edición, borrado/restauración, nuevas asignaciones, autorizaciones de uso (alta/activación y selección desde `EmpleadoDetallePage`), instalación de componentes, apertura/gestión de reparaciones, alta/gestión de líneas móviles y edición de insumos compatibles desde la ficha del bien.
+
+### Ajustes requeridos en Backend (**[Pendiente]** — responder `400 BadRequest`)
+1. **`BienService.update` (`PUT /api/bien/:id`)**: rechazar cualquier modificación (incluido `ubicacionId`, `marcaId`, `modeloId`, `descripcion`) si `bien.estado === "BAJA"`.
+2. **`BienService.delete` / `restore`**: rechazar borrado lógico o restauración si `bien.estado === "BAJA"`.
+3. **`AutorizacionUsoService.create` y `activar`**: validar `bien.estado !== "BAJA"` (y evaluar bloquear también `EN_REPARACION`).
+4. **`ReparacionBienService.create`, `iniciar` y `finalizar`**: validar `bien.estado !== "BAJA"`.
+5. **`LineaMovilBienService.create` y `activar`**: validar `bien.estado !== "BAJA"`.
+6. **`ComponenteBienService.create`**: validar que ni `bienPadre` ni `bienComponente` estén en estado `"BAJA"`.
+7. **`BienService.darDeBaja` (`PUT /api/bien/:id/baja`)**: dentro de la misma transacción, bloquear si existen reparaciones abiertas (`PENDIENTE`/`EN_CURSO`) y cerrar o validar `AutorizacionUso`, `LineaMovilBien` y `ComponenteBien` vigentes, registrando `MovimientoBien` (`BAJA`) y `Auditoria`.

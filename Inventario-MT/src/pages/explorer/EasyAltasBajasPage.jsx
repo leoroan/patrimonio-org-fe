@@ -29,6 +29,15 @@ import TabBar from "@/components/base/TabBar";
 import Pagination from "@/components/base/Pagination";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import CategoriaSubcategoriaFilter from "@/components/base/CategoriaSubcategoriaFilter";
+import SortControl from "@/components/base/SortControl";
+import {
+  BIEN_SORT_OPTIONS,
+  NATURALEZAS_BIEN,
+  buildCategoriaFilterParams,
+  buildCategoriaMap,
+  formatCategoriaLabel,
+} from "@/components/base/categoriaFilterUtils";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import QuickCatalogCreateModal from "@/components/Explorer/QuickCatalogCreateModal";
 import {
@@ -40,7 +49,12 @@ import {
   formatUbicacionEstructura,
   unwrapEntity,
 } from "@/components/Explorer/explorerUtils";
-import { showError, showSuccess, showWarning } from "@/utils/alerts";
+import {
+  confirmBajaDefinitiva,
+  showError,
+  showSuccess,
+  showWarning,
+} from "@/utils/alerts";
 
 const PAGE_LIMIT = 12;
 
@@ -1956,6 +1970,7 @@ function ModalEditarBienRapidoBody({ bien, onClose }) {
 function ModalBajaBienBody({ bien, onClose }) {
   const queryClient = useQueryClient();
   const [motivo, setMotivo] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -1969,6 +1984,20 @@ function ModalBajaBienBody({ bien, onClose }) {
       setFormError("Indicá el motivo de la baja patrimonial.");
       return;
     }
+
+    let ok;
+    setConfirming(true);
+    try {
+      ok = await confirmBajaDefinitiva({
+        numeroPatrimonio: summary.patrimonio,
+        mtEquipo: summary.mt,
+        descripcion: summary.descripcion,
+        motivo: motivo.trim(),
+      });
+    } finally {
+      setConfirming(false);
+    }
+    if (!ok) return;
 
     const bienId = getEntityId(bien);
     setSubmitting(true);
@@ -1988,7 +2017,7 @@ function ModalBajaBienBody({ bien, onClose }) {
     <ModalBase
       open
       onClose={onClose}
-      busy={submitting}
+      busy={submitting || confirming}
       maxWidthClass="max-w-lg"
       title="Dar de baja patrimonial"
       subtitle={`${summary.descripcion}${summary.patrimonio ? ` · Pat. ${summary.patrimonio}` : ""}`}
@@ -1996,7 +2025,7 @@ function ModalBajaBienBody({ bien, onClose }) {
         <>
           <button
             type="button"
-            disabled={submitting}
+            disabled={submitting || confirming}
             onClick={onClose}
             className="inline-flex h-9 items-center rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring disabled:opacity-50"
           >
@@ -2005,7 +2034,7 @@ function ModalBajaBienBody({ bien, onClose }) {
           <button
             type="submit"
             form="form-baja-bien"
-            disabled={submitting || !motivo.trim()}
+            disabled={submitting || confirming || !motivo.trim()}
             className="inline-flex h-9 items-center gap-1.5 rounded bg-error px-4 text-xs font-semibold text-on-error hover:opacity-90 focus-ring disabled:opacity-50"
           >
             {submitting ? (
@@ -2019,15 +2048,21 @@ function ModalBajaBienBody({ bien, onClose }) {
       }
     >
       <form id="form-baja-bien" onSubmit={handleSubmit} className="space-y-3.5">
-        <div className="flex items-start gap-2.5 rounded border border-error/30 bg-error-container p-3 text-xs text-error">
+        <div className="flex items-start gap-2.5 rounded border border-error/40 bg-error-container p-3 text-xs text-error">
           <i
-            className="bi bi-exclamation-octagon mt-0.5 shrink-0"
+            className="bi bi-exclamation-octagon-fill mt-0.5 shrink-0"
             aria-hidden="true"
           />
-          <p>
-            El bien pasará a estado <strong>BAJA</strong> y dejará de estar
-            disponible para nuevas asignaciones o reparaciones.
-          </p>
+          <div className="space-y-1">
+            <p className="font-semibold">
+              Acción definitiva e irreversible (solo lectura permanente)
+            </p>
+            <p>
+              El bien pasará permanentemente a estado <strong>BAJA</strong> y{" "}
+              <strong>no podrá volver a DISPONIBLE</strong>, editarse,
+              asignarse, repararse ni recibir nuevas autorizaciones o vínculos.
+            </p>
+          </div>
         </div>
 
         {formError && <ErrorMessage message={formError} />}
@@ -2056,6 +2091,7 @@ function ModalBajaBienBody({ bien, onClose }) {
 
 function GestionBienesTab({
   canVerBien,
+  canVerCategoria,
   canEditarBien,
   canBorrarBien,
   onQuickViewBien,
@@ -2063,11 +2099,34 @@ function GestionBienesTab({
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("");
+  const [categoriaFilter, setCategoriaFilter] = useState({
+    categoriaId: "",
+    subcategoriaId: "",
+  });
+  const [order, setOrder] = useState("numeroPatrimonio");
+  const [direction, setDirection] = useState("ASC");
   const [showFirst12, setShowFirst12] = useState(false);
   const [page, setPage] = useState(1);
 
   const [editTarget, setEditTarget] = useState(null);
   const [bajaTarget, setBajaTarget] = useState(null);
+
+  const categoriasQuery = useQuery({
+    queryKey: queryKeys.list("categoriabien", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      categoriaBienService.getAll({ noPagination: true }, { signal }),
+    enabled: Boolean(canVerCategoria),
+    staleTime: 1000 * 60 * 10,
+  });
+
+  const categoriasList = useMemo(
+    () => normalizeCollection(categoriasQuery.data).items,
+    [categoriasQuery.data],
+  );
+  const categoriaMap = useMemo(
+    () => buildCategoriaMap(categoriasList),
+    [categoriasList],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -2077,15 +2136,20 @@ function GestionBienesTab({
   }, [searchInput]);
 
   const hasSearch = debouncedSearch.length >= 2;
+  const hasCategoriaFilter = Boolean(categoriaFilter.categoriaId);
   const shouldFetch = Boolean(
-    canVerBien && (hasSearch || Boolean(estadoFilter) || showFirst12),
+    canVerBien &&
+      (hasSearch || Boolean(estadoFilter) || hasCategoriaFilter || showFirst12),
   );
 
   const queryParams = useMemo(
     () => ({
       page,
       limit: PAGE_LIMIT,
+      order,
+      direction,
       ...(estadoFilter ? { estado: estadoFilter } : {}),
+      ...buildCategoriaFilterParams(categoriaFilter, categoriasList),
       ...(hasSearch
         ? {
             numeroPatrimonio__contains: debouncedSearch,
@@ -2095,7 +2159,16 @@ function GestionBienesTab({
           }
         : {}),
     }),
-    [page, estadoFilter, hasSearch, debouncedSearch],
+    [
+      page,
+      order,
+      direction,
+      estadoFilter,
+      categoriaFilter,
+      categoriasList,
+      hasSearch,
+      debouncedSearch,
+    ],
   );
 
   const bienesQuery = useQuery({
@@ -2136,7 +2209,7 @@ function GestionBienesTab({
             />
           </div>
 
-          {!hasSearch && !estadoFilter && (
+          {!hasSearch && !estadoFilter && !hasCategoriaFilter && (
             <button
               type="button"
               onClick={() => {
@@ -2146,6 +2219,22 @@ function GestionBienesTab({
               className="h-10 shrink-0 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface hover:bg-surface-container focus-ring"
             >
               {showFirst12 ? "Ocultar listado" : "Ver primeros 12"}
+            </button>
+          )}
+          {(searchInput || estadoFilter || hasCategoriaFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setDebouncedSearch("");
+                setEstadoFilter("");
+                setCategoriaFilter({ categoriaId: "", subcategoriaId: "" });
+                setShowFirst12(false);
+                setPage(1);
+              }}
+              className="h-10 shrink-0 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface-variant hover:bg-surface-container focus-ring"
+            >
+              Limpiar
             </button>
           )}
         </div>
@@ -2166,7 +2255,7 @@ function GestionBienesTab({
                 onClick={() => {
                   setEstadoFilter(chip.value);
                   setPage(1);
-                  if (!chip.value && !hasSearch) {
+                  if (!chip.value && !hasSearch && !hasCategoriaFilter) {
                     setShowFirst12(false);
                   }
                 }}
@@ -2182,6 +2271,36 @@ function GestionBienesTab({
           })}
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {canVerCategoria && (
+            <CategoriaSubcategoriaFilter
+              compact
+              categorias={categoriasList}
+              naturalezas={NATURALEZAS_BIEN}
+              categoriaId={categoriaFilter.categoriaId}
+              subcategoriaId={categoriaFilter.subcategoriaId}
+              onChange={(next) => {
+                setCategoriaFilter(next);
+                setPage(1);
+              }}
+            />
+          )}
+          <SortControl
+            compact
+            options={BIEN_SORT_OPTIONS}
+            order={order}
+            direction={direction}
+            onOrderChange={(nextOrder) => {
+              setOrder(nextOrder);
+              setPage(1);
+            }}
+            onDirectionToggle={() => {
+              setDirection((prev) => (prev === "ASC" ? "DESC" : "ASC"));
+              setPage(1);
+            }}
+          />
+        </div>
+
         {!shouldFetch && (
           <div className="flex items-start gap-3 rounded border border-primary/30 bg-primary-container p-4 text-xs text-on-primary-container">
             <i
@@ -2194,8 +2313,8 @@ function GestionBienesTab({
               </p>
               <p className="opacity-90">
                 Escribí al menos 2 caracteres (MT, patrimonio, serie o
-                descripción), elegí un chip de estado o tocá &ldquo;Ver primeros
-                12&rdquo;.
+                descripción), elegí un chip de estado, filtrá por categoría o
+                tocá &ldquo;Ver primeros 12&rdquo;.
               </p>
             </div>
           </div>
@@ -2244,6 +2363,10 @@ function GestionBienesTab({
               >
                 {normalized.items.map((bien) => {
                   const summary = formatBienSummary(bien);
+                  const categoriaLabel = formatCategoriaLabel(
+                    bien,
+                    categoriaMap,
+                  );
                   const canEdit = canEditarBien && summary.estado !== "BAJA";
                   const canDelete = canBorrarBien && summary.estado !== "BAJA";
 
@@ -2272,6 +2395,15 @@ function GestionBienesTab({
                           {summary.serie && (
                             <span className="text-[11px] text-on-surface-variant tabular-nums">
                               Serie: {summary.serie}
+                            </span>
+                          )}
+                          {(categoriaLabel || summary.categoria) && (
+                            <span className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface-variant">
+                              <i
+                                className="bi bi-tag text-primary"
+                                aria-hidden="true"
+                              />
+                              <span>{categoriaLabel || summary.categoria}</span>
                             </span>
                           )}
                         </div>
@@ -2312,6 +2444,7 @@ function GestionBienesTab({
                           <button
                             type="button"
                             onClick={() => setBajaTarget(bien)}
+                            title="Acción definitiva e irreversible: dará de baja permanente al bien"
                             className="inline-flex h-8 items-center gap-1.5 rounded border border-error/40 bg-error-container px-2.5 text-xs font-semibold text-error hover:opacity-90 focus-ring"
                           >
                             <i className="bi bi-archive" aria-hidden="true" />
@@ -2494,6 +2627,7 @@ export function Component() {
       {activeTab === "gestion" && canVerBien && (
         <GestionBienesTab
           canVerBien={canVerBien}
+          canVerCategoria={canVerCategoria}
           canEditarBien={canEditarBien}
           canBorrarBien={canBorrarBien}
           onQuickViewBien={(bien) => setQuickBien(bien)}

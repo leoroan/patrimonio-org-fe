@@ -96,14 +96,15 @@ export default function BienInsumosCompatiblesSection({
   insumosCompatibles = [],
   loading = false,
   error = null,
+  readOnly = false,
   onUpdated,
 }) {
   const { can } = useAuth();
   const queryClient = useQueryClient();
 
-  const canLink = can(
-    permiso(ACCIONES.CREAR, RECURSOS.COMPATIBILIDAD_MODELO_INSUMO),
-  );
+  const canLink =
+    !readOnly &&
+    can(permiso(ACCIONES.CREAR, RECURSOS.COMPATIBILIDAD_MODELO_INSUMO));
   const canCreateAndLink =
     canLink && can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO));
 
@@ -115,7 +116,7 @@ export default function BienInsumosCompatiblesSection({
   const [submitting, setSubmitting] = useState(false);
 
   const hasModelo = Boolean(modeloId);
-  const panelOpen = hasModelo && Boolean(panelMode);
+  const panelOpen = !readOnly && hasModelo && Boolean(panelMode);
 
   // Carga diferida del catálogo de insumos activos solo cuando se abre el panel.
   const insumosCatalogo = useInsumo({
@@ -327,6 +328,13 @@ export default function BienInsumosCompatiblesSection({
       subtitle={subtitle}
       actions={headerActions}
     >
+      {readOnly && (
+        <p className="rounded border border-outline-variant bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
+          La gestión de compatibilidad está en modo solo lectura desde un bien
+          dado de baja definitiva. Podés seguir administrándola desde el
+          catálogo de Modelos.
+        </p>
+      )}
       {panelOpen && (
         <div className="space-y-3 rounded border border-outline-variant bg-surface-container-low p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-2">

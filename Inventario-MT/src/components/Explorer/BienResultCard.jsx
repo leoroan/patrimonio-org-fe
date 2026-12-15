@@ -4,6 +4,7 @@ import { formatBienSummary } from "@/components/Explorer/explorerUtils";
 
 export default function BienResultCard({
   bien,
+  categoriaLabel = "",
   contextBadge = null,
   custodiaText = "",
   canAssign = false,
@@ -14,6 +15,7 @@ export default function BienResultCard({
   onQuickView,
 }) {
   const summary = formatBienSummary(bien);
+  const resolvedCategoria = categoriaLabel || summary.categoria;
   const showAssignBtn = canAssign && summary.estado === "DISPONIBLE";
   const showReturnBtn = canReturn && summary.estado === "ASIGNADO";
 
@@ -42,6 +44,13 @@ export default function BienResultCard({
           {summary.serie && (
             <span className="text-[11px] text-on-surface-variant tabular-nums">
               Serie: {summary.serie}
+            </span>
+          )}
+
+          {resolvedCategoria && (
+            <span className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface-variant">
+              <i className="bi bi-tag text-primary" aria-hidden="true" />
+              <span>{resolvedCategoria}</span>
             </span>
           )}
 

@@ -243,10 +243,19 @@ export function formatBienSummary(bien) {
     bien.modelo?.nombre || (typeof bien.modelo === "string" ? bien.modelo : "");
   const marcaModelo = [marcaNombre, modeloNombre].filter(Boolean).join(" ");
 
-  const categoria =
-    bien.categoriaBien?.nombre ||
-    bien.categoria?.nombre ||
-    (typeof bien.categoriaBien === "string" ? bien.categoriaBien : "");
+  const catObj =
+    bien.categoriaBien && typeof bien.categoriaBien === "object"
+      ? bien.categoriaBien
+      : bien.categoria && typeof bien.categoria === "object"
+        ? bien.categoria
+        : null;
+  const categoria = catObj
+    ? [catObj.categoriaPadre?.nombre, catObj.nombre]
+        .filter(Boolean)
+        .join(" · ")
+    : typeof bien.categoriaBien === "string"
+      ? bien.categoriaBien
+      : "";
 
   const descripcion =
     String(bien.descripcion || bien.nombre || "").trim() ||

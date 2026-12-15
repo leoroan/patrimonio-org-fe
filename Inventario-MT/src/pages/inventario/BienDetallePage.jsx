@@ -53,7 +53,12 @@ import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import DetailSkeleton from "@/components/base/DetailSkeleton";
 import BienInsumosCompatiblesSection from "@/components/inventario/BienInsumosCompatiblesSection";
-import { confirmAction, showSuccess, showError } from "../../utils/alerts";
+import {
+  confirmAction,
+  confirmBajaDefinitiva,
+  showSuccess,
+  showError,
+} from "../../utils/alerts";
 
 const ENVELOPE_KEYS = new Set([
   "status",
@@ -422,6 +427,7 @@ export function Component() {
     [bien.dependencias],
   );
   const estadoActual = reg?.estado ?? "DISPONIBLE";
+  const esBaja = estadoActual === "BAJA";
   const transicionesPermitidas = TRANSICIONES_ESTADO_BIEN[estadoActual] ?? [];
   const puedePasarAReparacion = transicionesPermitidas.includes("EN_REPARACION");
   const puedeVolverADisponible =
@@ -713,7 +719,7 @@ export function Component() {
   );
 
   function handleOpenEdit() {
-    if (!reg) return;
+    if (!reg || esBaja) return;
     const catId = String(reg.categoriaBienId ?? reg.categoriaBien?.id ?? "");
     const catObj = categoriaMap.get(catId) || reg.categoriaBien;
     const parentCatId = catObj?.categoriaPadreId
@@ -741,6 +747,7 @@ export function Component() {
 
   async function handleGuardarEdicion(event) {
     event.preventDefault();
+    if (esBaja) return;
     setFormError("");
     if (!editForm.ubicacionId) {
       setFormError("La ubicación actual del bien es obligatoria.");
@@ -822,22 +829,26 @@ export function Component() {
 
   async function handleDarDeBaja(event) {
     event.preventDefault();
+    if (esBaja) return;
     setFormError("");
-    const ok = await confirmAction({
-      title: "¿Dar de baja el bien?",
-      text: "Esta acción dará de baja patrimonial al bien.",
-      confirmText: "Sí, dar de baja",
-      icon: "warning",
-      danger: true,
+    const ok = await confirmBajaDefinitiva({
+      numeroPatrimonio: reg?.numeroPatrimonio,
+      mtEquipo: reg?.mtEquipo,
+      descripcion: reg?.descripcion || reg?.nombre,
+      motivo: motivoBaja.trim(),
     });
     if (!ok) return;
     try {
       await bien.darDeBaja(id, {
         ...(motivoBaja.trim() ? { motivo: motivoBaja.trim() } : {}),
       });
-      showSuccess("Bien dado de baja correctamente");
+      showSuccess("Bien dado de baja definitiva correctamente");
+      setEditingBien(false);
       setMotivoBaja("");
-      await movimientos.fetchPorBien(id);
+      await Promise.allSettled([
+        fetchOne(id, { force: true }),
+        movimientos.fetchPorBien(id),
+      ]);
     } catch (err) {
       showError("Error al dar de baja", extractErrorMessage(err));
     }
@@ -978,6 +989,30 @@ export function Component() {
       <ErrorMessage message={activeError} />
       {bien.loading && <LoadingSpinner label="Cargando ficha del bien..." />}
 
+      {esBaja && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-lg border border-error/40 bg-error-container px-4 py-3 text-xs text-error"
+        >
+          <i
+            className="bi bi-lock-fill mt-0.5 shrink-0 text-sm"
+            aria-hidden="true"
+          />
+          <div className="space-y-0.5">
+            <p className="font-semibold">
+              Bien en estado BAJA definitiva — Solo lectura
+            </p>
+            <p className="opacity-95">
+              Este bien fue dado de baja patrimonial de forma permanente e
+              irreversible. Su ficha se mantiene únicamente para consulta y
+              trazabilidad histórica: no se permiten ediciones, nuevas
+              asignaciones, autorizaciones de uso, reparaciones, instalación de
+              componentes ni vinculación o activación de líneas móviles.
+            </p>
+          </div>
+        </div>
+      )}
+
       <TabBar tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
 
       {activeTab === "ficha" && (
@@ -1032,17 +1067,19 @@ export function Component() {
                       <span>Registrar devolución</span>
                     </button>
                   )}
-                {can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && reg && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      editingBien ? setEditingBien(false) : handleOpenEdit()
-                    }
-                    className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary"
-                  >
-                    {editingBien ? "Cancelar edición" : "Editar bien"}
-                  </button>
-                )}
+                {!esBaja &&
+                  can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) &&
+                  reg && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        editingBien ? setEditingBien(false) : handleOpenEdit()
+                      }
+                      className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary"
+                    >
+                      {editingBien ? "Cancelar edición" : "Editar bien"}
+                    </button>
+                  )}
               </div>
             }
           >
@@ -1148,7 +1185,9 @@ export function Component() {
               </dl>
             )}
 
-            {editingBien && can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
+            {editingBien &&
+              !esBaja &&
+              can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN)) && (
               <form
                 ref={editFormRef}
                 tabIndex={-1}
@@ -1363,19 +1402,32 @@ export function Component() {
                     )}
 
                   {can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN)) && (
-                    <form onSubmit={handleDarDeBaja} className="flex gap-2">
-                      <input
-                        placeholder="Motivo de baja definitiva"
-                        value={motivoBaja}
-                        onChange={(e) => setMotivoBaja(e.target.value)}
-                        className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
-                      />
-                      <button
-                        type="submit"
-                        className="rounded border border-error px-3 py-1.5 text-xs font-semibold text-error"
-                      >
-                        Dar de baja
-                      </button>
+                    <form onSubmit={handleDarDeBaja} className="space-y-1.5">
+                      <p className="flex items-center gap-1.5 text-[11px] font-medium text-error">
+                        <i
+                          className="bi bi-exclamation-triangle-fill shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          Acción definitiva e irreversible: el bien pasará a
+                          estado BAJA (solo lectura).
+                        </span>
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          placeholder="Motivo de baja definitiva"
+                          value={motivoBaja}
+                          onChange={(e) => setMotivoBaja(e.target.value)}
+                          className="h-9 flex-1 rounded border border-outline bg-surface px-2 text-xs"
+                        />
+                        <button
+                          type="submit"
+                          title="Acción definitiva e irreversible: el bien pasará permanentemente a estado BAJA (solo lectura)"
+                          className="rounded border border-error px-3 py-1.5 text-xs font-semibold text-error hover:bg-error-container"
+                        >
+                          Dar de baja
+                        </button>
+                      </div>
                     </form>
                   )}
                 </div>
@@ -1856,7 +1908,8 @@ export function Component() {
           title="Autorizaciones operativas de uso"
           subtitle="Permite que empleados utilicen el bien sin alterar quién detenta la asignación patrimonial"
         >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.AUTORIZACION_USO)) && (
+          {!esBaja &&
+            can(permiso(ACCIONES.CREAR, RECURSOS.AUTORIZACION_USO)) && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1963,7 +2016,7 @@ export function Component() {
                     >
                       Desactivar
                     </button>
-                  ) : (
+                  ) : !esBaja ? (
                     <button
                       type="button"
                       onClick={async () => {
@@ -1987,7 +2040,7 @@ export function Component() {
                     >
                       Activar
                     </button>
-                  )}
+                  ) : null}
                 </>
               ) : null;
             }}
@@ -2001,7 +2054,8 @@ export function Component() {
             title="Componentes instalados en este bien (bien padre)"
             subtitle="Valida ausencia de auto-instalación (bienPadreId !== bienComponenteId)"
           >
-            {can(permiso(ACCIONES.CREAR, RECURSOS.COMPONENTE_BIEN)) && (
+            {!esBaja &&
+              can(permiso(ACCIONES.CREAR, RECURSOS.COMPONENTE_BIEN)) && (
               <form
                 onSubmit={handleCrearComponente}
                 className="grid gap-2 md:grid-cols-3"
@@ -2121,7 +2175,8 @@ export function Component() {
           title="Órdenes de reparación del bien"
           subtitle="Ciclo técnico: PENDIENTE -> EN_CURSO (iniciar) -> FINALIZADA o CANCELADA"
         >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.REPARACION_BIEN)) && (
+          {!esBaja &&
+            can(permiso(ACCIONES.CREAR, RECURSOS.REPARACION_BIEN)) && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -2223,7 +2278,7 @@ export function Component() {
               const rId = getEntityId(r);
               return (
                 <>
-                  {r.estado === "PENDIENTE" && (
+                  {!esBaja && r.estado === "PENDIENTE" && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -2248,7 +2303,8 @@ export function Component() {
                       Iniciar
                     </button>
                   )}
-                  {(r.estado === "PENDIENTE" || r.estado === "EN_CURSO") && (
+                  {!esBaja &&
+                    (r.estado === "PENDIENTE" || r.estado === "EN_CURSO") && (
                     <>
                       <button
                         type="button"
@@ -2320,7 +2376,8 @@ export function Component() {
           title="Líneas móviles asociadas"
           subtitle="Requiere informar al menos número de línea o número de chip"
         >
-          {can(permiso(ACCIONES.CREAR, RECURSOS.LINEA_MOVIL_BIEN)) && (
+          {!esBaja &&
+            can(permiso(ACCIONES.CREAR, RECURSOS.LINEA_MOVIL_BIEN)) && (
             <form
               onSubmit={handleCrearLineaMovil}
               className="grid gap-2 md:grid-cols-4"
@@ -2381,56 +2438,63 @@ export function Component() {
             loading={lineasMoviles.loading}
             renderActions={(r) => {
               const lId = getEntityId(r);
+              const lineaActiva =
+                typeof r.activa === "boolean" ? r.activa : Boolean(r.activo);
+              if (esBaja) return null;
               return (
                 <>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Activar línea móvil?",
-                        text: "Se habilitará esta línea móvil.",
-                        confirmText: "Sí, activar",
-                      });
-                      if (!ok) return;
-                      try {
-                        await lineasMoviles.activar(lId);
-                        showSuccess("Línea móvil activada correctamente");
-                      } catch (err) {
-                        showError(
-                          "Error al activar línea móvil",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Activar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: "¿Desactivar línea móvil?",
-                        text: "Se deshabilitará esta línea móvil.",
-                        confirmText: "Sí, desactivar",
-                        icon: "warning",
-                        danger: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await lineasMoviles.desactivar(lId);
-                        showSuccess("Línea móvil desactivada correctamente");
-                      } catch (err) {
-                        showError(
-                          "Error al desactivar línea móvil",
-                          extractErrorMessage(err),
-                        );
-                      }
-                    }}
-                    className="rounded border border-outline px-2 py-1 text-xs"
-                  >
-                    Desactivar
-                  </button>
+                  {!lineaActiva && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Activar línea móvil?",
+                          text: "Se habilitará esta línea móvil.",
+                          confirmText: "Sí, activar",
+                        });
+                        if (!ok) return;
+                        try {
+                          await lineasMoviles.activar(lId);
+                          showSuccess("Línea móvil activada correctamente");
+                        } catch (err) {
+                          showError(
+                            "Error al activar línea móvil",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Activar
+                    </button>
+                  )}
+                  {lineaActiva && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Desactivar línea móvil?",
+                          text: "Se deshabilitará esta línea móvil.",
+                          confirmText: "Sí, desactivar",
+                          icon: "warning",
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        try {
+                          await lineasMoviles.desactivar(lId);
+                          showSuccess("Línea móvil desactivada correctamente");
+                        } catch (err) {
+                          showError(
+                            "Error al desactivar línea móvil",
+                            extractErrorMessage(err),
+                          );
+                        }
+                      }}
+                      className="rounded border border-outline px-2 py-1 text-xs"
+                    >
+                      Desactivar
+                    </button>
+                  )}
                 </>
               );
             }}
@@ -2448,6 +2512,7 @@ export function Component() {
           insumosCompatibles={insumosCompatibles}
           loading={insumosLoading}
           error={insumosError}
+          readOnly={esBaja}
           onUpdated={() => insumosQuery.refetch()}
         />
       )}

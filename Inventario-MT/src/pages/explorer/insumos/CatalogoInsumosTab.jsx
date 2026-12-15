@@ -1,5 +1,5 @@
 // Pestaña de Catálogo de Insumos en Modo Fácil: alta/edición con InsumoFormFields y listado filtrable.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   useCategoriaBien,
   useInsumo,
@@ -23,6 +23,14 @@ import DataTable from "@/components/base/DataTable";
 import Pagination from "@/components/base/Pagination";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import TableToolbar from "@/components/base/TableToolbar";
+import CategoriaSubcategoriaFilter from "@/components/base/CategoriaSubcategoriaFilter";
+import {
+  INSUMO_SORT_OPTIONS,
+  NATURALEZAS_INSUMO,
+  buildCategoriaFilterParams,
+  buildCategoriaMap,
+  resolveCategoriaDisplay,
+} from "@/components/base/categoriaFilterUtils";
 import InsumoFormFields from "@/components/insumos/InsumoFormFields";
 import {
   INITIAL_INSUMO_FORM,
@@ -56,6 +64,34 @@ export default function CatalogoInsumosTab({
   const [form, setForm] = useState(INITIAL_INSUMO_FORM);
   const [formError, setFormError] = useState("");
   const [filtroVista, setFiltroVista] = useState("activos");
+  const [categoriaFilter, setCategoriaFilter] = useState({
+    categoriaId: "",
+    subcategoriaId: "",
+  });
+
+  const categoriaMap = useMemo(
+    () => buildCategoriaMap(categorias.data),
+    [categorias.data],
+  );
+
+  const categoriaFilterParams = useMemo(
+    () =>
+      buildCategoriaFilterParams(categoriaFilter, categorias.data, {
+        includeUndefined: true,
+      }),
+    [categoriaFilter, categorias.data],
+  );
+
+  function handleCategoriaFilterChange(next) {
+    setCategoriaFilter(next);
+    insumos
+      .setFilters(
+        buildCategoriaFilterParams(next, categorias.data, {
+          includeUndefined: true,
+        }),
+      )
+      .catch(() => {});
+  }
 
   function handleLimpiar() {
     setEditId(null);
@@ -164,12 +200,20 @@ export default function CatalogoInsumosTab({
     }
   }
 
-  function getCategoriaNombre(row) {
-    if (row.categoriaBien?.nombre) return row.categoriaBien.nombre;
-    const found = categorias.data.find(
-      (c) => String(getEntityId(c)) === String(row.categoriaBienId),
-    );
-    return found?.nombre || (row.categoriaBienId ? `#${row.categoriaBienId}` : "—");
+  function renderCategoriaCell(row) {
+    const cat = resolveCategoriaDisplay(row, categoriaMap);
+    if (!cat.label) return "—";
+    if (cat.categoriaGeneral && cat.subcategoria) {
+      return (
+        <div>
+          <div className="font-medium">{cat.subcategoria}</div>
+          <div className="text-[11px] text-on-surface-variant">
+            {cat.categoriaGeneral}
+          </div>
+        </div>
+      );
+    }
+    return cat.label;
   }
 
   return (
@@ -285,13 +329,22 @@ export default function CatalogoInsumosTab({
           crud={insumos}
           searchFields={["codigo", "nombre", "descripcion"]}
           searchPlaceholder="Buscar por código, nombre o descripción..."
-          sortOptions={[
-            { value: "nombre", label: "Nombre" },
-            { value: "codigo", label: "Código" },
-            { value: "stockMinimo", label: "Stock mínimo" },
-          ]}
+          sortOptions={INSUMO_SORT_OPTIONS}
           defaultOrder="nombre"
-        />
+          extraFilters={categoriaFilterParams}
+          hasExtraFilters={Boolean(categoriaFilter.categoriaId)}
+          onResetExtraFilters={() =>
+            setCategoriaFilter({ categoriaId: "", subcategoriaId: "" })
+          }
+        >
+          <CategoriaSubcategoriaFilter
+            categorias={categorias.data}
+            naturalezas={NATURALEZAS_INSUMO}
+            categoriaId={categoriaFilter.categoriaId}
+            subcategoriaId={categoriaFilter.subcategoriaId}
+            onChange={handleCategoriaFilterChange}
+          />
+        </TableToolbar>
 
         <DataTable
           rows={insumos.data}
@@ -349,8 +402,8 @@ export default function CatalogoInsumosTab({
             },
             {
               key: "categoriaBienId",
-              header: "Categoría",
-              render: (r) => getCategoriaNombre(r),
+              header: "Categoría / Subcategoría",
+              render: (r) => renderCategoriaCell(r),
             },
             {
               key: "stockMinimo",

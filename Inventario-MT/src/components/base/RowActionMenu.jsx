@@ -97,6 +97,7 @@ export default function RowActionMenu({ items = [], label = "Opciones" }) {
               type="button"
               role="menuitem"
               disabled={item.disabled}
+              title={item.title}
               onClick={() => {
                 setOpen(false);
                 item.onClick?.();

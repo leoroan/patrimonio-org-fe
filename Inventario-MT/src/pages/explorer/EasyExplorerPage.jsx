@@ -1,5 +1,5 @@
 // Explorador guiado en cascada bajo demanda: Edificio -> Oficinas y ubicaciones -> Responsable, personal adscripto y bienes.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   keepPreviousData,
@@ -19,6 +19,7 @@ import {
   adscripcionEmpleadoService,
   asignacionService,
   bienService,
+  categoriaBienService,
   depositoService,
   direccionService,
   edificioService,
@@ -38,6 +39,17 @@ import ErrorMessage from "@/components/ErrorMessage";
 import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
+import CategoriaSubcategoriaFilter from "@/components/base/CategoriaSubcategoriaFilter";
+import SortControl from "@/components/base/SortControl";
+import {
+  BIEN_SORT_OPTIONS,
+  NATURALEZAS_BIEN,
+  buildCategoriaFilterParams,
+  buildCategoriaMap,
+  formatCategoriaLabel,
+  matchesCategoriaFilter,
+  sortBienesClientSide,
+} from "@/components/base/categoriaFilterUtils";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
 import EasyInfraestructuraModal from "@/components/Explorer/EasyInfraestructuraModal";
@@ -66,6 +78,7 @@ function EmpleadoAdscriptoCard({
   empleado,
   empleadoIdStr,
   isLoadingEmpleado,
+  categoriaMap,
   canVerAsignacion,
   canVerBien,
   canCrearAsignacion,
@@ -261,6 +274,10 @@ function EmpleadoAdscriptoCard({
                   >
                     <BienResultCard
                       bien={bienObj}
+                      categoriaLabel={formatCategoriaLabel(
+                        bienObj,
+                        categoriaMap,
+                      )}
                       contextBadge={
                         <span className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface">
                           <i
@@ -339,6 +356,21 @@ export function Component() {
   const [espacioPage, setEspacioPage] = useState(1);
   const [espacioLimit, setEspacioLimit] = useState(9);
   const [spaceSelectTick, setSpaceSelectTick] = useState(0);
+  const [bienesSearchInput, setBienesSearchInput] = useState("");
+  const [debouncedBienesSearch, setDebouncedBienesSearch] = useState("");
+  const [bienesCategoriaFilter, setBienesCategoriaFilter] = useState({
+    categoriaId: "",
+    subcategoriaId: "",
+  });
+  const [bienesOrder, setBienesOrder] = useState("numeroPatrimonio");
+  const [bienesDirection, setBienesDirection] = useState("ASC");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedBienesSearch(bienesSearchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [bienesSearchInput]);
 
   // Estados de modales operativos bajo demanda.
   const [entregaModalState, setEntregaModalState] = useState(null);
@@ -379,6 +411,7 @@ export function Component() {
     permiso(ACCIONES.EDITAR, RECURSOS.RESPONSABILIDAD_OFICINA),
   );
   const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
+  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
   const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
   const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
   const canEditarAsignacion = can(
@@ -805,6 +838,23 @@ export function Component() {
   const isOficinaSelected = Boolean(effectiveOficinaId);
   const hasSelectedSpace = Boolean(effectiveOficinaId || effectiveUbicacionId);
 
+  const categoriasQuery = useQuery({
+    queryKey: queryKeys.list("categoriabien", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      categoriaBienService.getAll({ noPagination: true }, { signal }),
+    enabled: Boolean(hasSelectedSpace && canVerBien && canVerCategoria),
+    staleTime: 1000 * 60 * 10,
+  });
+
+  const categoriasList = useMemo(
+    () => normalizeCollection(categoriasQuery.data).items,
+    [categoriasQuery.data],
+  );
+  const categoriaMap = useMemo(
+    () => buildCategoriaMap(categoriasList),
+    [categoriasList],
+  );
+
   // Paso 3A: Responsable vigente de la oficina (Jefatura / Firma institucional).
   const responsabilidadesQuery = useQuery({
     queryKey: queryKeys.custom(
@@ -1001,6 +1051,68 @@ export function Component() {
     return map;
   }, [missingOficinaBienIds, hydratedOficinaBienesQueries]);
 
+  const asignacionesOficinaEnriquecidas = useMemo(
+    () =>
+      asignacionesOficinaVigentes.map((asig) => {
+        const bienId =
+          asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
+        const bienIdStr =
+          bienId !== "" && bienId != null ? String(bienId) : "";
+        const bienObj =
+          (bienIdStr && oficinaBienesLookup.get(bienIdStr)) ||
+          asig.bien || {
+            id: bienId,
+            estado: "ASIGNADO",
+          };
+        return { asig, bienIdStr, bienObj };
+      }),
+    [asignacionesOficinaVigentes, oficinaBienesLookup],
+  );
+
+  const asignacionesOficinaFiltradas = useMemo(() => {
+    const q = bienesSearchInput.trim().toLowerCase();
+    const filtered = asignacionesOficinaEnriquecidas.filter(({ bienObj }) => {
+      const catId =
+        bienObj?.categoriaBienId ??
+        bienObj?.categoria_bien_id ??
+        getEntityId(bienObj?.categoriaBien) ??
+        getEntityId(bienObj?.categoria);
+      if (
+        !matchesCategoriaFilter(catId, bienesCategoriaFilter, categoriasList)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        bienObj?.mtEquipo ?? bienObj?.mt_equipo,
+        bienObj?.numeroPatrimonio ?? bienObj?.numero_patrimonio,
+        bienObj?.numeroSerie ?? bienObj?.numero_serie,
+        bienObj?.descripcion ?? bienObj?.nombre,
+        bienObj?.marca?.nombre ??
+          (typeof bienObj?.marca === "string" ? bienObj.marca : ""),
+        bienObj?.modelo?.nombre ??
+          (typeof bienObj?.modelo === "string" ? bienObj.modelo : ""),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+
+    return sortBienesClientSide(filtered, {
+      order: bienesOrder,
+      direction: bienesDirection,
+      getBien: (entry) => entry.bienObj,
+    });
+  }, [
+    asignacionesOficinaEnriquecidas,
+    bienesSearchInput,
+    bienesCategoriaFilter,
+    categoriasList,
+    bienesOrder,
+    bienesDirection,
+  ]);
+
   // Paso 3C (Oficina): Personal adscripto vigente en esta oficina.
   const adscripcionesOficinaParams = useMemo(
     () => ({
@@ -1075,8 +1187,27 @@ export function Component() {
       ubicacionId: effectiveUbicacionId,
       page: bienesPage,
       limit: 15,
+      order: bienesOrder,
+      direction: bienesDirection,
+      ...buildCategoriaFilterParams(bienesCategoriaFilter, categoriasList),
+      ...(debouncedBienesSearch
+        ? {
+            numeroPatrimonio__contains: debouncedBienesSearch,
+            mtEquipo__contains: debouncedBienesSearch,
+            numeroSerie__contains: debouncedBienesSearch,
+            descripcion__contains: debouncedBienesSearch,
+          }
+        : {}),
     }),
-    [effectiveUbicacionId, bienesPage],
+    [
+      effectiveUbicacionId,
+      bienesPage,
+      bienesOrder,
+      bienesDirection,
+      bienesCategoriaFilter,
+      categoriasList,
+      debouncedBienesSearch,
+    ],
   );
 
   const shouldFetchBienesFisicos = Boolean(
@@ -1096,9 +1227,16 @@ export function Component() {
     [bienesFisicosQuery.data],
   );
 
+  function resetBienesFilters() {
+    setBienesSearchInput("");
+    setDebouncedBienesSearch("");
+    setBienesCategoriaFilter({ categoriaId: "", subcategoriaId: "" });
+  }
+
   function handleSelectEdificio(edId) {
     setEspacioFilter("");
     setEspacioPage(1);
+    resetBienesFilters();
     setSearchParams({ edificioId: String(edId) });
   }
 
@@ -1107,6 +1245,7 @@ export function Component() {
     if (effectiveEdificioId) next.edificioId = String(effectiveEdificioId);
     if (esp.ubicacionId) next.ubicacionId = String(esp.ubicacionId);
     if (esp.oficinaId) next.oficinaId = String(esp.oficinaId);
+    resetBienesFilters();
     setSpaceSelectTick((prev) => prev + 1);
     setSearchParams(next);
   }
@@ -2008,90 +2147,161 @@ export function Component() {
                     directa en este momento.
                   </p>
                 ) : (
-                  <div className="space-y-2">
-                    {asignacionesOficinaVigentes.map((asig) => {
-                      const asigId = String(getEntityId(asig) ?? "");
-                      const bienId =
-                        asig.bienId ?? asig.bien_id ?? getEntityId(asig.bien);
-                      const bienIdStr =
-                        bienId !== "" && bienId != null ? String(bienId) : "";
-                      const bienObj =
-                        (bienIdStr && oficinaBienesLookup.get(bienIdStr)) ||
-                        asig.bien || {
-                          id: bienId,
-                          estado: "ASIGNADO",
-                        };
-                      const bienUbId = String(
-                        bienObj?.ubicacionId ??
-                          getEntityId(bienObj?.ubicacion) ??
-                          "",
-                      );
-                      const ubicacionDifiere =
-                        Boolean(effectiveUbicacionId && bienUbId) &&
-                        bienUbId !== String(effectiveUbicacionId);
-
-                      return (
-                        <div
-                          key={asigId || bienIdStr}
-                          className="space-y-1.5"
-                        >
-                          <BienResultCard
-                            bien={bienObj}
-                            contextBadge={
-                              <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-primary">
-                                <i
-                                  className="bi bi-shield-check"
-                                  aria-hidden="true"
-                                />
-                                <span>Custodia institucional de la oficina</span>
-                              </span>
-                            }
-                            custodiaText={[
-                              `Asignado desde ${formatDateValue(
-                                asig.fechaDesde ??
-                                  asig.fecha_desde ??
-                                  asig.createdAt,
-                              )}`,
-                              ubicacionDifiere
-                                ? "Ubicado físicamente en otro espacio"
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                            canAssign={false}
-                            canReturn={canEditarAsignacion}
-                            onReturn={() =>
-                              setDevolucionModalState({
-                                asignacion: asig,
-                                bien: bienObj,
-                              })
-                            }
-                            onQuickView={() => setQuickBienTarget(bienObj)}
+                  <div className="space-y-3">
+                    <div className="space-y-2 rounded border border-outline-variant bg-surface-container-low p-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative min-w-52 flex-1">
+                          <i
+                            className="bi bi-search pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-on-surface-variant"
+                            aria-hidden="true"
                           />
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPdfModalState({
-                                  asignacion: asig,
-                                  remitoId:
-                                    asig.remitoId ?? asig.remito_id ?? null,
-                                  bien: bienObj,
-                                  tipoOperacion: "ASIGNACION",
-                                })
-                              }
-                              className="inline-flex h-7 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-[11px] font-medium text-on-surface hover:bg-surface-container focus-ring"
-                            >
-                              <i
-                                className="bi bi-file-earmark-pdf text-error"
-                                aria-hidden="true"
-                              />
-                              <span>Ver comprobante PDF de asignación</span>
-                            </button>
-                          </div>
+                          <input
+                            type="search"
+                            value={bienesSearchInput}
+                            onChange={(e) =>
+                              setBienesSearchInput(e.target.value)
+                            }
+                            placeholder="Buscar bien por MT, patrimonio, serie o descripción..."
+                            aria-label="Buscar bienes asignados a la oficina"
+                            className="h-8 w-full rounded border border-outline bg-surface pl-7 pr-2.5 text-xs text-on-surface placeholder:text-on-surface-variant focus-ring"
+                          />
                         </div>
-                      );
-                    })}
+                        {(bienesSearchInput.trim() ||
+                          bienesCategoriaFilter.categoriaId) && (
+                          <button
+                            type="button"
+                            onClick={resetBienesFilters}
+                            className="h-8 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface-variant hover:bg-surface-container focus-ring"
+                          >
+                            Limpiar
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {canVerCategoria && (
+                          <CategoriaSubcategoriaFilter
+                            compact
+                            categorias={categoriasList}
+                            naturalezas={NATURALEZAS_BIEN}
+                            categoriaId={bienesCategoriaFilter.categoriaId}
+                            subcategoriaId={
+                              bienesCategoriaFilter.subcategoriaId
+                            }
+                            onChange={setBienesCategoriaFilter}
+                          />
+                        )}
+                        <SortControl
+                          compact
+                          options={BIEN_SORT_OPTIONS}
+                          order={bienesOrder}
+                          direction={bienesDirection}
+                          onOrderChange={setBienesOrder}
+                          onDirectionToggle={() =>
+                            setBienesDirection((prev) =>
+                              prev === "ASC" ? "DESC" : "ASC",
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {asignacionesOficinaFiltradas.length === 0 ? (
+                      <p className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
+                        No se encontraron bienes que coincidan con el filtro
+                        aplicado en esta oficina.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {asignacionesOficinaFiltradas.map(
+                          ({ asig, bienIdStr, bienObj }) => {
+                            const asigId = String(getEntityId(asig) ?? "");
+                            const bienUbId = String(
+                              bienObj?.ubicacionId ??
+                                getEntityId(bienObj?.ubicacion) ??
+                                "",
+                            );
+                            const ubicacionDifiere =
+                              Boolean(effectiveUbicacionId && bienUbId) &&
+                              bienUbId !== String(effectiveUbicacionId);
+
+                            return (
+                              <div
+                                key={asigId || bienIdStr}
+                                className="space-y-1.5"
+                              >
+                                <BienResultCard
+                                  bien={bienObj}
+                                  categoriaLabel={formatCategoriaLabel(
+                                    bienObj,
+                                    categoriaMap,
+                                  )}
+                                  contextBadge={
+                                    <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-primary">
+                                      <i
+                                        className="bi bi-shield-check"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        Custodia institucional de la oficina
+                                      </span>
+                                    </span>
+                                  }
+                                  custodiaText={[
+                                    `Asignado desde ${formatDateValue(
+                                      asig.fechaDesde ??
+                                        asig.fecha_desde ??
+                                        asig.createdAt,
+                                    )}`,
+                                    ubicacionDifiere
+                                      ? "Ubicado físicamente en otro espacio"
+                                      : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                  canAssign={false}
+                                  canReturn={canEditarAsignacion}
+                                  onReturn={() =>
+                                    setDevolucionModalState({
+                                      asignacion: asig,
+                                      bien: bienObj,
+                                    })
+                                  }
+                                  onQuickView={() =>
+                                    setQuickBienTarget(bienObj)
+                                  }
+                                />
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPdfModalState({
+                                        asignacion: asig,
+                                        remitoId:
+                                          asig.remitoId ??
+                                          asig.remito_id ??
+                                          null,
+                                        bien: bienObj,
+                                        tipoOperacion: "ASIGNACION",
+                                      })
+                                    }
+                                    className="inline-flex h-7 items-center gap-1 rounded border border-outline bg-surface px-2.5 text-[11px] font-medium text-on-surface hover:bg-surface-container focus-ring"
+                                  >
+                                    <i
+                                      className="bi bi-file-earmark-pdf text-error"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      Ver comprobante PDF de asignación
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          },
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2166,6 +2376,7 @@ export function Component() {
                           empleado={hydratedEmp}
                           empleadoIdStr={empIdStr}
                           isLoadingEmpleado={isLoadingEmp}
+                          categoriaMap={categoriaMap}
                           canVerAsignacion={canVerAsignacion}
                           canVerBien={canVerBien}
                           canCrearAsignacion={canCrearAsignacion}
@@ -2210,6 +2421,75 @@ export function Component() {
                   !bienesFisicosQuery.isLoading && <FetchingBadge />}
               </div>
 
+              {canVerBien && (
+                <div className="space-y-2 rounded border border-outline-variant bg-surface-container-low p-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-52 flex-1">
+                      <i
+                        className="bi bi-search pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-on-surface-variant"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={bienesSearchInput}
+                        onChange={(e) => {
+                          setBienesSearchInput(e.target.value);
+                          if (bienesPage > 1) handleBienesPageChange(1);
+                        }}
+                        placeholder="Buscar bien por MT, patrimonio, serie o descripción..."
+                        aria-label="Buscar bienes en este depósito o espacio"
+                        className="h-8 w-full rounded border border-outline bg-surface pl-7 pr-2.5 text-xs text-on-surface placeholder:text-on-surface-variant focus-ring"
+                      />
+                    </div>
+                    {(bienesSearchInput.trim() ||
+                      bienesCategoriaFilter.categoriaId) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetBienesFilters();
+                          if (bienesPage > 1) handleBienesPageChange(1);
+                        }}
+                        className="h-8 rounded border border-outline bg-surface px-2.5 text-xs font-medium text-on-surface-variant hover:bg-surface-container focus-ring"
+                      >
+                        Limpiar
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {canVerCategoria && (
+                      <CategoriaSubcategoriaFilter
+                        compact
+                        categorias={categoriasList}
+                        naturalezas={NATURALEZAS_BIEN}
+                        categoriaId={bienesCategoriaFilter.categoriaId}
+                        subcategoriaId={bienesCategoriaFilter.subcategoriaId}
+                        onChange={(next) => {
+                          setBienesCategoriaFilter(next);
+                          if (bienesPage > 1) handleBienesPageChange(1);
+                        }}
+                      />
+                    )}
+                    <SortControl
+                      compact
+                      options={BIEN_SORT_OPTIONS}
+                      order={bienesOrder}
+                      direction={bienesDirection}
+                      onOrderChange={(nextOrder) => {
+                        setBienesOrder(nextOrder);
+                        if (bienesPage > 1) handleBienesPageChange(1);
+                      }}
+                      onDirectionToggle={() => {
+                        setBienesDirection((prev) =>
+                          prev === "ASC" ? "DESC" : "ASC",
+                        );
+                        if (bienesPage > 1) handleBienesPageChange(1);
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {!canVerBien ? (
                 <p className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs text-on-surface-variant">
                   No tenés permiso para listar bienes patrimoniales.
@@ -2226,7 +2506,9 @@ export function Component() {
                 />
               ) : bienesFisicosResult.items.length === 0 ? (
                 <p className="rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
-                  No se registran bienes ubicados físicamente en este espacio.
+                  {debouncedBienesSearch || bienesCategoriaFilter.categoriaId
+                    ? "No se encontraron bienes que coincidan con el filtro aplicado en este espacio."
+                    : "No se registran bienes ubicados físicamente en este espacio."}
                 </p>
               ) : (
                 <>
@@ -2241,6 +2523,10 @@ export function Component() {
                         <BienResultCard
                           key={bId}
                           bien={bien}
+                          categoriaLabel={formatCategoriaLabel(
+                            bien,
+                            categoriaMap,
+                          )}
                           contextBadge={
                             <span className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[10px] font-medium text-on-surface">
                               <i

@@ -13,6 +13,7 @@ import {
 import {
   asignacionService,
   bienService,
+  categoriaBienService,
   direccionService,
   empleadoService,
   oficinaService,
@@ -30,6 +31,15 @@ import PageHeader from "@/components/base/PageHeader";
 import SectionCard from "@/components/base/SectionCard";
 import TabBar from "@/components/base/TabBar";
 import Pagination from "@/components/base/Pagination";
+import CategoriaSubcategoriaFilter from "@/components/base/CategoriaSubcategoriaFilter";
+import SortControl from "@/components/base/SortControl";
+import {
+  BIEN_SORT_OPTIONS,
+  NATURALEZAS_BIEN,
+  buildCategoriaFilterParams,
+  buildCategoriaMap,
+  formatCategoriaLabel,
+} from "@/components/base/categoriaFilterUtils";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
 import {
@@ -620,10 +630,38 @@ function RemitosTab({
   );
 }
 
-function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
+function DisponiblesTab({
+  canVerCategoria,
+  canCrearAsignacion,
+  onAssign,
+  onQuickViewBien,
+}) {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [categoriaFilter, setCategoriaFilter] = useState({
+    categoriaId: "",
+    subcategoriaId: "",
+  });
+  const [order, setOrder] = useState("numeroPatrimonio");
+  const [direction, setDirection] = useState("ASC");
   const [page, setPage] = useState(1);
+
+  const categoriasQuery = useQuery({
+    queryKey: queryKeys.list("categoriabien", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      categoriaBienService.getAll({ noPagination: true }, { signal }),
+    enabled: Boolean(canVerCategoria),
+    staleTime: 1000 * 60 * 10,
+  });
+
+  const categoriasList = useMemo(
+    () => normalizeCollection(categoriasQuery.data).items,
+    [categoriasQuery.data],
+  );
+  const categoriaMap = useMemo(
+    () => buildCategoriaMap(categoriasList),
+    [categoriasList],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -637,6 +675,9 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
       estado: "DISPONIBLE",
       page,
       limit: PAGE_LIMIT,
+      order,
+      direction,
+      ...buildCategoriaFilterParams(categoriaFilter, categoriasList),
       ...(debouncedSearch
         ? {
             numeroPatrimonio__contains: debouncedSearch,
@@ -646,7 +687,7 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
           }
         : {}),
     }),
-    [page, debouncedSearch],
+    [page, order, direction, categoriaFilter, categoriasList, debouncedSearch],
   );
 
   const disponiblesQuery = useQuery({
@@ -660,27 +701,78 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
     [disponiblesQuery.data],
   );
 
+  const hasActiveFilters = Boolean(
+    searchInput.trim() || categoriaFilter.categoriaId,
+  );
+
   return (
     <SectionCard
       title="Bienes disponibles para asignar"
       subtitle="Consultá equipos listos para entrega y verificá su ubicación física actual."
     >
       <div className="space-y-4">
-        <div className="relative">
-          <i
-            className="bi bi-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-on-surface-variant"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(e) => {
-              setSearchInput(e.target.value);
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-60 flex-1">
+            <i
+              className="bi bi-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-on-surface-variant"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => {
+                setSearchInput(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Filtrar disponibles por MT, N.º patrimonio, serie o descripción..."
+              aria-label="Filtrar bienes disponibles"
+              className="h-10 w-full rounded border border-outline bg-surface pl-8 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant focus-ring"
+            />
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setDebouncedSearch("");
+                setCategoriaFilter({ categoriaId: "", subcategoriaId: "" });
+                setPage(1);
+              }}
+              className="h-10 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface-variant hover:bg-surface-container focus-ring"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {canVerCategoria && (
+            <CategoriaSubcategoriaFilter
+              compact
+              categorias={categoriasList}
+              naturalezas={NATURALEZAS_BIEN}
+              categoriaId={categoriaFilter.categoriaId}
+              subcategoriaId={categoriaFilter.subcategoriaId}
+              onChange={(next) => {
+                setCategoriaFilter(next);
+                setPage(1);
+              }}
+            />
+          )}
+          <SortControl
+            compact
+            options={BIEN_SORT_OPTIONS}
+            order={order}
+            direction={direction}
+            onOrderChange={(nextOrder) => {
+              setOrder(nextOrder);
               setPage(1);
             }}
-            placeholder="Filtrar disponibles por MT, N.º patrimonio, serie o descripción..."
-            aria-label="Filtrar bienes disponibles"
-            className="h-10 w-full rounded border border-outline bg-surface pl-8 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant focus-ring"
+            onDirectionToggle={() => {
+              setDirection((prev) => (prev === "ASC" ? "DESC" : "ASC"));
+              setPage(1);
+            }}
           />
         </div>
 
@@ -722,6 +814,7 @@ function DisponiblesTab({ canCrearAsignacion, onAssign, onQuickViewBien }) {
                   <BienResultCard
                     key={getEntityId(bien)}
                     bien={bien}
+                    categoriaLabel={formatCategoriaLabel(bien, categoriaMap)}
                     canAssign={canCrearAsignacion}
                     onAssign={onAssign}
                     onQuickView={onQuickViewBien}
@@ -1220,6 +1313,7 @@ export function Component() {
     permiso(ACCIONES.VER, RECURSOS.REMITO_DETALLE),
   );
   const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
+  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
   const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
   const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
   const canEditarAsignacion = can(
@@ -1318,6 +1412,7 @@ export function Component() {
 
           {activeTab === "disponibles" && canVerBien && (
             <DisponiblesTab
+              canVerCategoria={canVerCategoria}
               canCrearAsignacion={canCrearAsignacion}
               onAssign={(bien) =>
                 setEntregaModalState({ bienPreseleccionado: bien })

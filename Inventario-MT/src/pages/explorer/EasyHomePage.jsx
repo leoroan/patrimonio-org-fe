@@ -18,6 +18,7 @@ import {
 import {
   asignacionService,
   bienService,
+  categoriaBienService,
   empleadoService,
   oficinaService,
 } from "@/services";
@@ -34,6 +35,15 @@ import {
 import ErrorMessage from "@/components/ErrorMessage";
 import SectionCard from "@/components/base/SectionCard";
 import Pagination from "@/components/base/Pagination";
+import CategoriaSubcategoriaFilter from "@/components/base/CategoriaSubcategoriaFilter";
+import SortControl from "@/components/base/SortControl";
+import {
+  BIEN_SORT_OPTIONS,
+  NATURALEZAS_BIEN,
+  buildCategoriaFilterParams,
+  buildCategoriaMap,
+  formatCategoriaLabel,
+} from "@/components/base/categoriaFilterUtils";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
 import BienResultCard from "@/components/Explorer/BienResultCard";
 import EasyEmpleadoModal from "@/components/Explorer/EasyEmpleadoModal";
@@ -278,6 +288,7 @@ export function Component() {
   const { effectiveProfile, visibleModules, openCustomizer } = useUiMode();
 
   const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
+  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
   const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
   const canCrearEmpleado = can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO));
   const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
@@ -331,8 +342,31 @@ export function Component() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("");
+  const [categoriaFilter, setCategoriaFilter] = useState({
+    categoriaId: "",
+    subcategoriaId: "",
+  });
+  const [bienesOrder, setBienesOrder] = useState("numeroPatrimonio");
+  const [bienesDirection, setBienesDirection] = useState("ASC");
   const [searchPage, setSearchPage] = useState(1);
   const [expandedEmpleadoId, setExpandedEmpleadoId] = useState("");
+
+  const categoriasQuery = useQuery({
+    queryKey: queryKeys.list("categoriabien", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      categoriaBienService.getAll({ noPagination: true }, { signal }),
+    enabled: Boolean(canVerBien && canVerCategoria),
+    staleTime: 1000 * 60 * 10,
+  });
+
+  const categoriasList = useMemo(
+    () => normalizeCollection(categoriasQuery.data).items,
+    [categoriasQuery.data],
+  );
+  const categoriaMap = useMemo(
+    () => buildCategoriaMap(categoriasList),
+    [categoriasList],
+  );
 
   // Estados de modales operativos (montados bajo demanda).
   const [entregaModalState, setEntregaModalState] = useState(null);
@@ -351,8 +385,10 @@ export function Component() {
   }, [searchInput]);
 
   const hasQuery = debouncedQuery.length >= 2;
+  const hasCategoriaFilter = Boolean(categoriaFilter.categoriaId);
   const shouldFetchBienes =
-    activeScope === "bienes" && (hasQuery || Boolean(estadoFilter));
+    activeScope === "bienes" &&
+    (hasQuery || Boolean(estadoFilter) || hasCategoriaFilter);
   const shouldFetchEmpleados = activeScope === "empleados" && hasQuery;
   const shouldFetchOficinas = activeScope === "oficinas" && hasQuery;
 
@@ -360,9 +396,12 @@ export function Component() {
     () => ({
       page: searchPage,
       limit: 12,
+      order: bienesOrder,
+      direction: bienesDirection,
       ...(estadoFilter && estadoFilter !== "TODOS"
         ? { estado: estadoFilter }
         : {}),
+      ...buildCategoriaFilterParams(categoriaFilter, categoriasList),
       ...(hasQuery
         ? {
             numeroPatrimonio__contains: debouncedQuery,
@@ -372,7 +411,16 @@ export function Component() {
           }
         : {}),
     }),
-    [searchPage, estadoFilter, hasQuery, debouncedQuery],
+    [
+      searchPage,
+      bienesOrder,
+      bienesDirection,
+      estadoFilter,
+      categoriaFilter,
+      categoriasList,
+      hasQuery,
+      debouncedQuery,
+    ],
   );
 
   const empleadosParams = useMemo(
@@ -510,6 +558,7 @@ export function Component() {
     setSearchInput("");
     setDebouncedQuery("");
     setEstadoFilter("");
+    setCategoriaFilter({ categoriaId: "", subcategoriaId: "" });
     setSearchPage(1);
     setExpandedEmpleadoId("");
   }
@@ -660,7 +709,7 @@ export function Component() {
                 />
               </div>
 
-              {(searchInput || estadoFilter) && (
+              {(searchInput || estadoFilter || hasCategoriaFilter) && (
                 <button
                   type="button"
                   onClick={handleClearSearch}
@@ -683,27 +732,61 @@ export function Component() {
             </div>
 
             {activeScope === "bienes" && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-xs text-on-surface-variant">
-                  Filtro rápido:
-                </span>
-                {ESTADO_CHIPS.map((chip) => {
-                  const active = estadoFilter === chip.value;
-                  return (
-                    <button
-                      key={chip.value || "todos"}
-                      type="button"
-                      onClick={() => handleEstadoChipClick(chip.value)}
-                      className={`h-7 rounded border px-2.5 text-xs font-medium transition-colors focus-ring ${
-                        active
-                          ? "border-primary bg-primary-container font-semibold text-primary"
-                          : "border-outline bg-surface-container-low text-on-surface-variant hover:bg-surface-container"
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-xs text-on-surface-variant">
+                    Filtro rápido:
+                  </span>
+                  {ESTADO_CHIPS.map((chip) => {
+                    const active = estadoFilter === chip.value;
+                    return (
+                      <button
+                        key={chip.value || "todos"}
+                        type="button"
+                        onClick={() => handleEstadoChipClick(chip.value)}
+                        className={`h-7 rounded border px-2.5 text-xs font-medium transition-colors focus-ring ${
+                          active
+                            ? "border-primary bg-primary-container font-semibold text-primary"
+                            : "border-outline bg-surface-container-low text-on-surface-variant hover:bg-surface-container"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {canVerCategoria && (
+                    <CategoriaSubcategoriaFilter
+                      compact
+                      categorias={categoriasList}
+                      naturalezas={NATURALEZAS_BIEN}
+                      categoriaId={categoriaFilter.categoriaId}
+                      subcategoriaId={categoriaFilter.subcategoriaId}
+                      onChange={(next) => {
+                        setCategoriaFilter(next);
+                        setSearchPage(1);
+                      }}
+                    />
+                  )}
+                  <SortControl
+                    compact
+                    options={BIEN_SORT_OPTIONS}
+                    order={bienesOrder}
+                    direction={bienesDirection}
+                    onOrderChange={(nextOrder) => {
+                      setBienesOrder(nextOrder);
+                      setSearchPage(1);
+                    }}
+                    onDirectionToggle={() => {
+                      setBienesDirection((prev) =>
+                        prev === "ASC" ? "DESC" : "ASC",
+                      );
+                      setSearchPage(1);
+                    }}
+                  />
+                </div>
               </div>
             )}
 
@@ -716,8 +799,8 @@ export function Component() {
                 />
                 <span>
                   Ingresá al menos 2 caracteres (N.º MT, patrimonio, serie o
-                  descripción) o seleccioná un filtro de estado para consultar
-                  bienes.
+                  descripción) o seleccioná un filtro de estado o categoría para
+                  consultar bienes.
                 </span>
               </div>
             )}
@@ -778,6 +861,10 @@ export function Component() {
                           <BienResultCard
                             key={bId}
                             bien={bien}
+                            categoriaLabel={formatCategoriaLabel(
+                              bien,
+                              categoriaMap,
+                            )}
                             canAssign={canCrearAsignacion}
                             canReturn={canEditarAsignacion}
                             resolvingReturn={resolvingReturnBienId === bId}
