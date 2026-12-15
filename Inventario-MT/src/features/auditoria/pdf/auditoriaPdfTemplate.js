@@ -1,12 +1,12 @@
 // Plantilla institucional A4 apaisada (pdfmake) para reportes de auditoría técnica del sistema.
 import { env } from "@/lib/env";
 import {
+  buildAuditDetailModel,
   formatAuditAction,
   formatAuditDate,
   formatAuditDateTime,
-  formatAuditEntity,
+  formatAuditEntityType,
   formatAuditUser,
-  summarizeAuditChanges,
 } from "@/features/auditoria/utils/auditoriaFormatters";
 
 const PALETTE = Object.freeze({
@@ -33,10 +33,43 @@ const PALETTE = Object.freeze({
 
 function getActionColor(accion) {
   const norm = String(accion || "").toUpperCase();
-  if (norm.includes("CREATE") || norm.includes("ALTA")) return PALETTE.successText;
-  if (norm.includes("DELETE") || norm.includes("BAJA")) return PALETTE.errorText;
-  if (norm.includes("UPDATE") || norm.includes("EDIT")) return PALETTE.primary;
-  if (norm.includes("RESTORE") || norm.includes("ACTIV")) return PALETTE.warningText;
+  if (
+    norm.includes("CREATE") ||
+    norm.includes("ALTA") ||
+    norm.includes("FINALIZ") ||
+    norm.includes("APROB") ||
+    norm.includes("CONFIRM")
+  ) {
+    return PALETTE.successText;
+  }
+  if (
+    norm.includes("DELETE") ||
+    norm.includes("BAJA") ||
+    norm.includes("ANUL") ||
+    norm.includes("RECHAZ") ||
+    norm.includes("CANCEL")
+  ) {
+    return PALETTE.errorText;
+  }
+  if (
+    norm.includes("RESTORE") ||
+    norm.includes("RESTAUR") ||
+    norm.includes("DEVOLV") ||
+    norm.includes("ACTIV")
+  ) {
+    return PALETTE.warningText;
+  }
+  if (
+    norm.includes("UPDATE") ||
+    norm.includes("EDIT") ||
+    norm.includes("CAMBIO_ESTADO") ||
+    norm.includes("INICI") ||
+    norm.includes("ASIGN") ||
+    norm.includes("TRANSFER") ||
+    norm.includes("ENTREG")
+  ) {
+    return PALETTE.primary;
+  }
   return PALETTE.text;
 }
 
@@ -199,13 +232,110 @@ function buildHeaderSection({
   ];
 }
 
-function buildAuditTableSection(rows, usuarioMap) {
+function buildEntityCell(row, resolver) {
+  const header =
+    resolver && typeof resolver.resolveEntityHeader === "function"
+      ? resolver.resolveEntityHeader(row)
+      : {
+          typeLabel: formatAuditEntityType(row?.entidadTipo || row?.entidad),
+          title:
+            row?.entidadId != null && row?.entidadId !== ""
+              ? `Referencia #${row.entidadId}`
+              : "—",
+        };
+
+  const stack = [
+    {
+      text: header.typeLabel || "Registro",
+      fontSize: 7.8,
+      bold: true,
+      color: PALETTE.primary,
+    },
+  ];
+
+  if (header.title) {
+    stack.push({
+      text: header.title,
+      fontSize: 7.8,
+      color: PALETTE.text,
+      margin: [0, 1.5, 0, 0],
+    });
+  }
+
+  if (header.subtitle) {
+    stack.push({
+      text: header.subtitle,
+      fontSize: 7.3,
+      color: PALETTE.muted,
+      margin: [0, 1, 0, 0],
+    });
+  }
+
+  return { stack };
+}
+
+function buildDetailCell(row, resolver) {
+  const detail = buildAuditDetailModel(row, resolver);
+
+  if (detail.kind === "empty") {
+    return {
+      text: detail.message || "Sin detalle de cambios",
+      fontSize: 7.6,
+      italics: true,
+      color: PALETTE.muted,
+    };
+  }
+
+  if (detail.kind === "diff") {
+    return {
+      stack: detail.items.map((item, idx) => ({
+        text: [
+          { text: `${item.label}: `, bold: true, color: PALETTE.text },
+          { text: String(item.prev ?? "—"), color: PALETTE.muted },
+          { text: "  ->  ", bold: true, color: PALETTE.primary },
+          { text: String(item.next ?? "—"), bold: true, color: PALETTE.text },
+        ],
+        fontSize: 7.6,
+        lineHeight: 1.2,
+        margin: idx === 0 ? [0, 0, 0, 0] : [0, 2, 0, 0],
+      })),
+    };
+  }
+
+  const headerLabel =
+    detail.kind === "delete" ? "Datos eliminados:" : "Datos registrados:";
+  const headerColor =
+    detail.kind === "delete" ? PALETTE.errorText : PALETTE.successText;
+
+  return {
+    stack: [
+      {
+        text: headerLabel,
+        fontSize: 7.4,
+        bold: true,
+        color: headerColor,
+        margin: [0, 0, 0, 2],
+      },
+      ...detail.items.map((item, idx) => ({
+        text: [
+          { text: `${item.label}: `, bold: true, color: PALETTE.text },
+          { text: String(item.value ?? "—"), color: PALETTE.text },
+        ],
+        fontSize: 7.6,
+        lineHeight: 1.2,
+        margin: idx === 0 ? [0, 0, 0, 0] : [0, 1.5, 0, 0],
+      })),
+    ],
+  };
+}
+
+function buildAuditTableSection(rows, usuarioMap, resolver) {
   const headerRow = [
     { text: "Fecha y hora", fontSize: 8, bold: true, color: PALETTE.text },
     { text: "Acción", fontSize: 8, bold: true, color: PALETTE.text },
     { text: "Entidad", fontSize: 8, bold: true, color: PALETTE.text },
     { text: "Usuario", fontSize: 8, bold: true, color: PALETTE.text },
-    { text: "Detalle / Resumen", fontSize: 8, bold: true, color: PALETTE.text },
+    { text: "Detalle", fontSize: 8, bold: true, color: PALETTE.text },
   ];
 
   const bodyRows =
@@ -213,7 +343,7 @@ function buildAuditTableSection(rows, usuarioMap) {
       ? rows.map((row) => [
           {
             text: formatAuditDateTime(row.fecha ?? row.createdAt),
-            fontSize: 7.8,
+            fontSize: 7.6,
             color: PALETTE.text,
           },
           {
@@ -222,22 +352,16 @@ function buildAuditTableSection(rows, usuarioMap) {
             bold: true,
             color: getActionColor(row.accion),
           },
+          buildEntityCell(row, resolver),
           {
-            text: formatAuditEntity(row),
-            fontSize: 8,
-            bold: true,
-            color: PALETTE.text,
-          },
-          {
-            text: formatAuditUser(row, usuarioMap),
-            fontSize: 8,
-            color: PALETTE.text,
-          },
-          {
-            text: summarizeAuditChanges(row),
+            text:
+              resolver && typeof resolver.resolveUser === "function"
+                ? resolver.resolveUser(row)
+                : formatAuditUser(row, usuarioMap),
             fontSize: 7.8,
-            color: PALETTE.muted,
+            color: PALETTE.text,
           },
+          buildDetailCell(row, resolver),
         ])
       : [
           [
@@ -262,7 +386,7 @@ function buildAuditTableSection(rows, usuarioMap) {
     table: {
       headerRows: 1,
       dontBreakRows: true,
-      widths: [96, 98, 118, 96, "*"],
+      widths: [86, 86, 154, 84, "*"],
       body: [headerRow, ...bodyRows],
     },
     layout: {
@@ -284,8 +408,8 @@ function buildAuditTableSection(rows, usuarioMap) {
       },
       paddingLeft: () => 6,
       paddingRight: () => 6,
-      paddingTop: () => 4.5,
-      paddingBottom: () => 4.5,
+      paddingTop: () => 5,
+      paddingBottom: () => 5,
     },
   };
 }
@@ -298,7 +422,8 @@ function buildAuditTableSection(rows, usuarioMap) {
  *   fromDate: Date|string,
  *   toDate: Date|string,
  *   emittedAt?: Date|string,
- *   usuarioMap?: Map<string, object>|Record<string, object>,
+ *   usuarioMap?: Map<string, object>|Record<string, object>|null,
+ *   resolver?: { resolveEntityHeader: Function, resolveFieldValue: Function, resolveUser: Function }|null,
  *   retentionDays?: number,
  *   organismoNombre?: string,
  * }} options
@@ -311,6 +436,7 @@ export function createAuditoriaPdfDocDefinition({
   toDate,
   emittedAt = new Date(),
   usuarioMap = null,
+  resolver = null,
   retentionDays = env.auditRetentionDays,
   organismoNombre = env.appName || "Inventario MT",
 } = {}) {
@@ -380,7 +506,7 @@ export function createAuditoriaPdfDocDefinition({
         totalRows: safeRows.length,
         retentionDays,
       }),
-      buildAuditTableSection(safeRows, usuarioMap),
+      buildAuditTableSection(safeRows, usuarioMap, resolver),
     ],
   };
 }

@@ -1,9 +1,9 @@
 // Servicio de exportación de auditoría a PDF para ventanas móviles (30 / 60 días).
 import { env } from "@/lib/env";
-import { getEntityId } from "@/lib/formatters";
-import { auditoriaService, usuarioService } from "@/services";
+import { auditoriaService } from "@/services";
 import { downloadActaPdf } from "@/features/comprobantes/pdf/pdfClient";
 import { createAuditoriaPdfDocDefinition } from "@/features/auditoria/pdf/auditoriaPdfTemplate";
+import { buildAuditEntityResolver } from "@/features/auditoria/services/auditoriaEntityResolver";
 
 function formatLocalIsoDate(date) {
   const year = date.getFullYear();
@@ -19,36 +19,6 @@ function normalizeList(result) {
   if (Array.isArray(payload?.items)) return payload.items;
   if (Array.isArray(payload?.rows)) return payload.rows;
   return [];
-}
-
-async function resolveUsuarioMap(rows, providedMap) {
-  if (providedMap) return providedMap;
-
-  const needsLookup = rows.some(
-    (row) =>
-      row &&
-      row.usuarioId != null &&
-      row.usuarioId !== "" &&
-      !row.usuario?.username &&
-      !row.usuario?.email,
-  );
-  if (!needsLookup) return null;
-
-  try {
-    const res = await usuarioService.getAll({ noPagination: true });
-    const users = normalizeList(res);
-    const map = new Map();
-    for (const u of users) {
-      const id = getEntityId(u);
-      if (id !== "" && id != null) {
-        map.set(String(id), u);
-      }
-    }
-    return map;
-  } catch {
-    // Si el usuario actual no tiene permiso `ver usuario`, degradamos silenciosamente a username embebido o #usuarioId.
-    return null;
-  }
 }
 
 /**
@@ -93,14 +63,15 @@ export async function exportAuditoriaPdf({
     return { exported: false, count: 0 };
   }
 
-  const resolvedUsuarioMap = await resolveUsuarioMap(rows, usuarioMap);
+  const resolver = await buildAuditEntityResolver(rows, { usuarioMap });
   const docDefinition = createAuditoriaPdfDocDefinition({
     rows,
     days: safeDays,
     fromDate,
     toDate: now,
     emittedAt: now,
-    usuarioMap: resolvedUsuarioMap,
+    usuarioMap,
+    resolver,
     retentionDays: safeRetentionDays,
   });
 
