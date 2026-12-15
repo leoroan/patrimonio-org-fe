@@ -52,6 +52,7 @@ import DataTable from "@/components/base/DataTable";
 import KeyValueEditor from "@/components/base/KeyValueEditor";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import DetailSkeleton from "@/components/base/DetailSkeleton";
+import BienInsumosCompatiblesSection from "@/components/inventario/BienInsumosCompatiblesSection";
 import { confirmAction, showSuccess, showError } from "../../utils/alerts";
 
 const ENVELOPE_KEYS = new Set([
@@ -2438,69 +2439,17 @@ export function Component() {
       )}
 
       {activeTab === "insumos" && (
-        <SectionCard
-          title="Insumos compatibles"
-          subtitle="Consumibles compatibles según el modelo asociado al bien (GET /bien/:id/insumos-compatibles)"
-        >
-          {insumosLoading && (
-            <LoadingSpinner label="Consultando insumos compatibles..." />
-          )}
-          <ErrorMessage message={extractErrorMessage(insumosError)} />
-          {!insumosLoading && insumosCompatibles.length === 0 ? (
-            <p className="text-xs text-on-surface-variant">
-              {!reg?.modeloId
-                ? "Este bien no tiene un modelo asignado, por lo que no se pueden resolver insumos compatibles."
-                : "No se encontraron insumos compatibles registrados para el modelo de este bien."}
-            </p>
-          ) : (
-            <DataTable
-              columns={[
-                {
-                  key: "codigo",
-                  label: "Código",
-                  render: (r) => r.codigo || "—",
-                },
-                {
-                  key: "nombre",
-                  label: "Nombre",
-                  render: (r) => r.nombre || "—",
-                },
-                {
-                  key: "tipoInsumo",
-                  label: "Tipo de insumo",
-                  render: (r) => r.tipoInsumo || "—",
-                },
-                {
-                  key: "marca",
-                  label: "Marca",
-                  render: (r) => r.marca?.nombre || "—",
-                },
-                {
-                  key: "stock",
-                  label: "Stock por ubicación",
-                  render: (r) => {
-                    const stocks = Array.isArray(r.stocks)
-                      ? r.stocks
-                      : Array.isArray(r.stockPorUbicacion)
-                        ? r.stockPorUbicacion
-                        : [];
-                    if (stocks.length === 0) return "—";
-                    return stocks
-                      .map((s) => {
-                        const ubic =
-                          s.ubicacion?.nombre ||
-                          (s.ubicacionId ? `Ubic. #${s.ubicacionId}` : "Ubic.");
-                        return `${ubic}: ${s.cantidad ?? s.stockActual ?? 0}`;
-                      })
-                      .join(" · ");
-                  },
-                },
-              ]}
-              rows={insumosCompatibles}
-            loading={insumosLoading}
-            />
-          )}
-        </SectionCard>
+        <BienInsumosCompatiblesSection
+          modeloId={reg?.modeloId}
+          modeloLabel={
+            [marcaNombre, modeloNombre].filter(Boolean).join(" ") ||
+            (reg?.modeloId ? `Modelo #${reg.modeloId}` : "")
+          }
+          insumosCompatibles={insumosCompatibles}
+          loading={insumosLoading}
+          error={insumosError}
+          onUpdated={() => insumosQuery.refetch()}
+        />
       )}
 
       {activeTab === "movimientos" && (

@@ -30,6 +30,7 @@ import Pagination from "@/components/base/Pagination";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import BienQuickModal from "@/components/Explorer/BienQuickModal";
+import QuickCatalogCreateModal from "@/components/Explorer/QuickCatalogCreateModal";
 import {
   CardListSkeleton,
   FetchingBadge,
@@ -178,6 +179,7 @@ function useCatalogosAlta(
 
   return {
     categorias,
+    marcas,
     categoriasGeneralesOptions,
     marcasOptions,
     modelosOptions,
@@ -191,6 +193,9 @@ function AltaIndividualTab({
   canVerCategoria,
   canVerMarca,
   canVerModelo,
+  canCrearCategoria,
+  canCrearMarca,
+  canCrearModelo,
   canVerOrdenCompra,
   canCrearAsignacion,
   onAssignCreated,
@@ -201,6 +206,7 @@ function AltaIndividualTab({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [lastCreatedBien, setLastCreatedBien] = useState(null);
+  const [quickCatalogMode, setQuickCatalogMode] = useState(null);
 
   const catalogos = useCatalogosAlta(form.marcaId, {
     canVerCategoria,
@@ -245,6 +251,52 @@ function AltaIndividualTab({
         sublabel: [c.codigo, c.descripcion].filter(Boolean).join(" · "),
       }));
   }, [catalogos.categorias, form.categoriaGeneralId]);
+
+  const selectedCategoriaGeneral = useMemo(() => {
+    if (!form.categoriaGeneralId) return null;
+    const found = catalogos.categorias.find(
+      (c) => String(getEntityId(c)) === String(form.categoriaGeneralId),
+    );
+    return found
+      ? {
+          id: getEntityId(found),
+          nombre: found.nombre || `Categoría #${getEntityId(found)}`,
+          naturaleza: found.naturaleza || "PATRIMONIAL",
+        }
+      : null;
+  }, [catalogos.categorias, form.categoriaGeneralId]);
+
+  const selectedMarca = useMemo(() => {
+    if (!form.marcaId) return null;
+    const found = catalogos.marcas.find(
+      (m) => String(getEntityId(m)) === String(form.marcaId),
+    );
+    return found
+      ? {
+          id: getEntityId(found),
+          nombre: found.nombre || `Marca #${getEntityId(found)}`,
+        }
+      : null;
+  }, [catalogos.marcas, form.marcaId]);
+
+  function handleQuickCatalogCreated(created, mode) {
+    const createdId = getEntityId(created);
+    if (!createdId) return;
+    const idStr = String(createdId);
+    if (mode === "categoriaGeneral") {
+      setForm((prev) => ({
+        ...prev,
+        categoriaGeneralId: idStr,
+        categoriaBienId: "",
+      }));
+    } else if (mode === "subcategoria") {
+      setForm((prev) => ({ ...prev, categoriaBienId: idStr }));
+    } else if (mode === "marca") {
+      setForm((prev) => ({ ...prev, marcaId: idStr, modeloId: "" }));
+    } else if (mode === "modelo") {
+      setForm((prev) => ({ ...prev, modeloId: idStr }));
+    }
+  }
 
   function handleReset() {
     setForm({ ...INITIAL_INDIVIDUAL_FORM });
@@ -470,9 +522,21 @@ function AltaIndividualTab({
           {/* Clasificación y Marca/Modelo */}
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Categoría general *
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Categoría general *
+                </span>
+                {canCrearCategoria && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setQuickCatalogMode("categoriaGeneral")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nueva
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={form.categoriaGeneralId}
                 onChange={(val) =>
@@ -494,9 +558,21 @@ function AltaIndividualTab({
             </div>
 
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Subcategoría {subcategoriasOptions.length > 0 ? "*" : ""}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Subcategoría {subcategoriasOptions.length > 0 ? "*" : ""}
+                </span>
+                {canCrearCategoria && form.categoriaGeneralId && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setQuickCatalogMode("subcategoria")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nueva
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={form.categoriaBienId}
                 onChange={(val) => setForm({ ...form, categoriaBienId: val })}
@@ -516,9 +592,21 @@ function AltaIndividualTab({
             </div>
 
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Marca (opcional)
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Marca (opcional)
+                </span>
+                {canCrearMarca && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setQuickCatalogMode("marca")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nueva
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={form.marcaId}
                 onChange={(val) =>
@@ -536,9 +624,21 @@ function AltaIndividualTab({
             </div>
 
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Modelo (opcional)
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Modelo (opcional)
+                </span>
+                {canCrearModelo && form.marcaId && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setQuickCatalogMode("modelo")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nuevo
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={form.modeloId}
                 onChange={(val) => setForm({ ...form, modeloId: val })}
@@ -616,6 +716,17 @@ function AltaIndividualTab({
           </div>
         </form>
       </div>
+
+      <QuickCatalogCreateModal
+        open={Boolean(quickCatalogMode)}
+        mode={quickCatalogMode}
+        onClose={() => setQuickCatalogMode(null)}
+        onCreated={handleQuickCatalogCreated}
+        parentMarca={selectedMarca}
+        parentCategoriaGeneral={selectedCategoriaGeneral}
+        defaultCategoriaBienId={form.categoriaBienId || form.categoriaGeneralId}
+        categorias={catalogos.categorias}
+      />
     </SectionCard>
   );
 }
@@ -624,6 +735,9 @@ function AltaLoteTab({
   canVerCategoria,
   canVerMarca,
   canVerModelo,
+  canCrearCategoria,
+  canCrearMarca,
+  canCrearModelo,
   onRunningChange,
 }) {
   const queryClient = useQueryClient();
@@ -657,6 +771,7 @@ function AltaLoteTab({
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [validationError, setValidationError] = useState("");
   const [runSummary, setRunSummary] = useState(null);
+  const [quickCatalogMode, setQuickCatalogMode] = useState(null);
 
   const catalogos = useCatalogosAlta(common.marcaId, {
     canVerCategoria,
@@ -678,6 +793,52 @@ function AltaLoteTab({
         sublabel: [c.codigo, c.descripcion].filter(Boolean).join(" · "),
       }));
   }, [catalogos.categorias, common.categoriaGeneralId]);
+
+  const selectedCategoriaGeneral = useMemo(() => {
+    if (!common.categoriaGeneralId) return null;
+    const found = catalogos.categorias.find(
+      (c) => String(getEntityId(c)) === String(common.categoriaGeneralId),
+    );
+    return found
+      ? {
+          id: getEntityId(found),
+          nombre: found.nombre || `Categoría #${getEntityId(found)}`,
+          naturaleza: found.naturaleza || "PATRIMONIAL",
+        }
+      : null;
+  }, [catalogos.categorias, common.categoriaGeneralId]);
+
+  const selectedMarca = useMemo(() => {
+    if (!common.marcaId) return null;
+    const found = catalogos.marcas.find(
+      (m) => String(getEntityId(m)) === String(common.marcaId),
+    );
+    return found
+      ? {
+          id: getEntityId(found),
+          nombre: found.nombre || `Marca #${getEntityId(found)}`,
+        }
+      : null;
+  }, [catalogos.marcas, common.marcaId]);
+
+  function handleQuickCatalogCreated(created, mode) {
+    const createdId = getEntityId(created);
+    if (!createdId) return;
+    const idStr = String(createdId);
+    if (mode === "categoriaGeneral") {
+      setCommon((prev) => ({
+        ...prev,
+        categoriaGeneralId: idStr,
+        categoriaBienId: "",
+      }));
+    } else if (mode === "subcategoria") {
+      setCommon((prev) => ({ ...prev, categoriaBienId: idStr }));
+    } else if (mode === "marca") {
+      setCommon((prev) => ({ ...prev, marcaId: idStr, modeloId: "" }));
+    } else if (mode === "modelo") {
+      setCommon((prev) => ({ ...prev, modeloId: idStr }));
+    }
+  }
 
   const duplicateWarnings = useMemo(() => {
     const patCounts = new Map();
@@ -975,9 +1136,21 @@ function AltaLoteTab({
 
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Categoría general *
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Categoría general *
+                </span>
+                {canCrearCategoria && (
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => setQuickCatalogMode("categoriaGeneral")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nueva
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={common.categoriaGeneralId}
                 onChange={(val) =>
@@ -1001,9 +1174,21 @@ function AltaLoteTab({
             </div>
 
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Subcategoría {subcategoriasOptions.length > 0 ? "*" : ""}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Subcategoría {subcategoriasOptions.length > 0 ? "*" : ""}
+                </span>
+                {canCrearCategoria && common.categoriaGeneralId && (
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => setQuickCatalogMode("subcategoria")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nueva
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={common.categoriaBienId}
                 onChange={(val) =>
@@ -1027,9 +1212,21 @@ function AltaLoteTab({
             </div>
 
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Marca (opcional)
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Marca (opcional)
+                </span>
+                {canCrearMarca && (
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => setQuickCatalogMode("marca")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nueva
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={common.marcaId}
                 onChange={(val) =>
@@ -1047,9 +1244,21 @@ function AltaLoteTab({
             </div>
 
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-on-surface-variant">
-                Modelo (opcional)
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-on-surface-variant">
+                  Modelo (opcional)
+                </span>
+                {canCrearModelo && common.marcaId && (
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => setQuickCatalogMode("modelo")}
+                    className="text-[11px] font-semibold text-primary hover:underline focus-ring disabled:opacity-50"
+                  >
+                    + Nuevo
+                  </button>
+                )}
+              </div>
               <SearchableSelect
                 value={common.modeloId}
                 onChange={(val) => setCommon({ ...common, modeloId: val })}
@@ -1089,6 +1298,19 @@ function AltaLoteTab({
           </div>
         </div>
       </SectionCard>
+
+      <QuickCatalogCreateModal
+        open={Boolean(quickCatalogMode)}
+        mode={quickCatalogMode}
+        onClose={() => setQuickCatalogMode(null)}
+        onCreated={handleQuickCatalogCreated}
+        parentMarca={selectedMarca}
+        parentCategoriaGeneral={selectedCategoriaGeneral}
+        defaultCategoriaBienId={
+          common.categoriaBienId || common.categoriaGeneralId
+        }
+        categorias={catalogos.categorias}
+      />
 
       {/* Paso 2: Grilla de unidades */}
       <SectionCard
@@ -2147,8 +2369,13 @@ export function Component() {
   const canEditarBien = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));
   const canBorrarBien = can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN));
   const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
+  const canCrearCategoria = can(
+    permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN),
+  );
   const canVerMarca = can(permiso(ACCIONES.VER, RECURSOS.MARCA));
+  const canCrearMarca = can(permiso(ACCIONES.CREAR, RECURSOS.MARCA));
   const canVerModelo = can(permiso(ACCIONES.VER, RECURSOS.MODELO));
+  const canCrearModelo = can(permiso(ACCIONES.CREAR, RECURSOS.MODELO));
   const canVerOrdenCompra = can(permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA));
   const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
 
@@ -2243,6 +2470,9 @@ export function Component() {
           canVerCategoria={canVerCategoria}
           canVerMarca={canVerMarca}
           canVerModelo={canVerModelo}
+          canCrearCategoria={canCrearCategoria}
+          canCrearMarca={canCrearMarca}
+          canCrearModelo={canCrearModelo}
           canVerOrdenCompra={canVerOrdenCompra}
           canCrearAsignacion={canCrearAsignacion}
           onAssignCreated={(bien) => setEntregaBien(bien)}
@@ -2254,6 +2484,9 @@ export function Component() {
           canVerCategoria={canVerCategoria}
           canVerMarca={canVerMarca}
           canVerModelo={canVerModelo}
+          canCrearCategoria={canCrearCategoria}
+          canCrearMarca={canCrearMarca}
+          canCrearModelo={canCrearModelo}
           onRunningChange={setBatchRunning}
         />
       )}

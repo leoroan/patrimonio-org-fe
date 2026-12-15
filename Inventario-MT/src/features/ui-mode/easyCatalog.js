@@ -119,7 +119,7 @@ export const EASY_MODULES = Object.freeze([
     to: "/facil/movimientos",
     end: false,
     label: "Asignaciones y comprobantes",
-    shortLabel: "Asignar y remitos",
+    shortLabel: "Bienes y remitos",
     description:
       "Entregá o retirá equipos, consultá disponibles y descargá remitos PDF.",
     icon: "bi-arrow-left-right",
