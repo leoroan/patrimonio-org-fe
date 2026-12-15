@@ -12,10 +12,8 @@ import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
   TIPO_IMPRESION_BADGE_CLASSES,
   TIPO_IMPRESION_LABELS,
-  TIPO_IMPRESION_OPTIONS,
   TIPO_INSUMO_BADGE_CLASSES,
   TIPO_INSUMO_LABELS,
-  TIPO_INSUMO_OPTIONS,
 } from "@/domain";
 import {
   extractErrorMessage,
@@ -31,28 +29,17 @@ import ButtonSpinner from "@/components/base/ButtonSpinner";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import RowActionMenu from "@/components/base/RowActionMenu";
+import InsumoFormFields from "@/components/insumos/InsumoFormFields";
+import {
+  INITIAL_INSUMO_FORM,
+  validateAndBuildInsumoPayload,
+} from "@/components/insumos/insumoFormUtils";
 import {
   confirmAction,
   confirmDelete,
   showError,
   showSuccess,
 } from "@/utils/alerts";
-
-const INITIAL_FORM = {
-  codigo: "",
-  nombre: "",
-  descripcion: "",
-  categoriaBienId: "",
-  marcaId: "",
-  modeloId: "",
-  unidadMedida: "UNIDAD",
-  tipoInsumo: "GENERAL",
-  tipoImpresion: "",
-  colorToner: "",
-  esGenerico: false,
-  stockMinimo: 0,
-  activo: true,
-};
 
 const INITIAL_COMPAT_FORM = {
   modeloId: "",
@@ -81,47 +68,14 @@ export function Component() {
 
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [editingTarget, setEditingTarget] = useState(null);
+  const [form, setForm] = useState(INITIAL_INSUMO_FORM);
   const [formError, setFormError] = useState("");
   const [filtroVista, setFiltroVista] = useState("activos");
 
   const [selectedInsumo, setSelectedInsumo] = useState(null);
   const [compatForm, setCompatForm] = useState(INITIAL_COMPAT_FORM);
   const [compatError, setCompatError] = useState("");
-
-  const modelosFiltrados = useMemo(() => {
-    if (!form.marcaId) return modelos.data;
-    return modelos.data.filter(
-      (m) => String(m.marcaId ?? m.marca?.id ?? "") === String(form.marcaId),
-    );
-  }, [modelos.data, form.marcaId]);
-
-  const categoriasOptions = useMemo(
-    () =>
-      categorias.data.map((c) => ({
-        value: String(getEntityId(c)),
-        label: c.nombre || `Categoría #${getEntityId(c)}`,
-      })),
-    [categorias.data],
-  );
-
-  const marcasOptions = useMemo(
-    () =>
-      marcas.data.map((m) => ({
-        value: String(getEntityId(m)),
-        label: m.nombre || `Marca #${getEntityId(m)}`,
-      })),
-    [marcas.data],
-  );
-
-  const modelosFiltradosOptions = useMemo(
-    () =>
-      modelosFiltrados.map((m) => ({
-        value: String(getEntityId(m)),
-        label: m.nombre || `Modelo #${getEntityId(m)}`,
-      })),
-    [modelosFiltrados],
-  );
 
   const modelosCompatOptions = useMemo(
     () =>
@@ -140,39 +94,17 @@ export function Component() {
     [modelos.data, marcas.data],
   );
 
-  const esToner = form.tipoInsumo === "TONER_CARTUCHO";
-
-  function handleMarcaChange(marcaId) {
-    setForm((prev) => {
-      const modeloActual = modelos.data.find(
-        (m) => String(getEntityId(m)) === String(prev.modeloId),
-      );
-      const pertenece =
-        !marcaId ||
-        !modeloActual ||
-        String(modeloActual.marcaId ?? modeloActual.marca?.id ?? "") ===
-          String(marcaId);
-      return {
-        ...prev,
-        marcaId,
-        modeloId: pertenece ? prev.modeloId : "",
-      };
-    });
-  }
-
-  function handleTipoInsumoChange(tipoInsumo) {
-    setForm((prev) => ({
-      ...prev,
-      tipoInsumo,
-      ...(tipoInsumo !== "TONER_CARTUCHO"
-        ? { tipoImpresion: "", colorToner: "" }
-        : {}),
-    }));
-  }
+  const editingLabel = [
+    editingTarget?.codigo || form.codigo.trim(),
+    editingTarget?.nombre || form.nombre.trim(),
+  ]
+    .filter(Boolean)
+    .join(" — ");
 
   function handleLimpiar() {
     setEditId(null);
-    setForm(INITIAL_FORM);
+    setEditingTarget(null);
+    setForm(INITIAL_INSUMO_FORM);
     setFormError("");
     setShowForm(false);
   }
@@ -183,13 +115,18 @@ export function Component() {
       return;
     }
     setEditId(null);
-    setForm(INITIAL_FORM);
+    setEditingTarget(null);
+    setForm(INITIAL_INSUMO_FORM);
     setFormError("");
     setShowForm(true);
   }
 
   function handleEditar(row) {
     setEditId(getEntityId(row));
+    setEditingTarget({
+      codigo: row.codigo ?? "",
+      nombre: row.nombre ?? "",
+    });
     setForm({
       codigo: row.codigo ?? "",
       nombre: row.nombre ?? "",
@@ -213,49 +150,15 @@ export function Component() {
     event.preventDefault();
     setFormError("");
 
-    const codigo = form.codigo.trim().toUpperCase();
-    const nombre = form.nombre.trim();
-    if (!codigo || !nombre) {
-      setFormError("Código y nombre son obligatorios.");
+    const result = validateAndBuildInsumoPayload(form);
+    if (result.error) {
+      setFormError(result.error);
       return;
     }
-
-    const stockMinimo = Number(form.stockMinimo);
-    if (Number.isNaN(stockMinimo) || stockMinimo < 0) {
-      setFormError("El stock mínimo debe ser un número mayor o igual a 0.");
-      return;
-    }
-
-    if (esToner && !form.tipoImpresion) {
-      setFormError(
-        "El tipo de impresión es obligatorio para insumos de tipo Tóner / Cartucho.",
-      );
-      return;
-    }
-
-    const payload = {
-      codigo,
-      nombre,
-      ...(form.descripcion.trim()
-        ? { descripcion: form.descripcion.trim() }
-        : { descripcion: null }),
-      categoriaBienId: Number(form.categoriaBienId) || form.categoriaBienId,
-      marcaId: form.marcaId ? Number(form.marcaId) || form.marcaId : null,
-      modeloId: form.modeloId ? Number(form.modeloId) || form.modeloId : null,
-      unidadMedida: form.unidadMedida.trim() || "UNIDAD",
-      tipoInsumo: form.tipoInsumo,
-      tipoImpresion: esToner ? form.tipoImpresion : null,
-      colorToner: esToner && form.colorToner.trim()
-        ? form.colorToner.trim()
-        : null,
-      esGenerico: Boolean(form.esGenerico),
-      stockMinimo,
-      activo: Boolean(form.activo),
-    };
 
     try {
-      if (editId) await insumos.update(editId, payload);
-      else await insumos.create(payload);
+      if (editId) await insumos.update(editId, result.payload);
+      else await insumos.create(result.payload);
       showSuccess(
         editId
           ? "Insumo actualizado correctamente"
@@ -459,7 +362,13 @@ export function Component() {
           ? can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO))
           : can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO))) && (
         <SectionCard
-          title={editId ? `Editar insumo #${editId}` : "Nuevo insumo"}
+          title={
+            editId
+              ? editingLabel
+                ? `Editar insumo: ${editingLabel}`
+                : "Editar insumo"
+              : "Nuevo insumo"
+          }
           focusKey={editId || "nuevo-insumo"}
           actions={
             <button
@@ -472,133 +381,16 @@ export function Component() {
           }
         >
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-            <input
-              placeholder="Código *"
-              value={form.codigo}
-              onChange={(e) =>
-                setForm({ ...form, codigo: e.target.value.toUpperCase() })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs uppercase"
-              required
+            <InsumoFormFields
+              key={editId || "nuevo"}
+              form={form}
+              setForm={setForm}
+              categorias={categorias}
+              marcas={marcas}
+              modelos={modelos}
+              disabled={insumos.mutating}
+              showActivo
             />
-            <input
-              placeholder="Nombre *"
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <SearchableSelect
-              value={form.categoriaBienId}
-              onChange={(val) =>
-                setForm({ ...form, categoriaBienId: val })
-              }
-              options={categoriasOptions}
-              placeholder="Categoría de bien *"
-              emptyMessage="Sin categorías coincidentes"
-              required
-            />
-            <select
-              value={form.tipoInsumo}
-              onChange={(e) => handleTipoInsumoChange(e.target.value)}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            >
-              {TIPO_INSUMO_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <SearchableSelect
-              value={form.marcaId}
-              onChange={(val) => handleMarcaChange(val)}
-              options={marcasOptions}
-              placeholder="Marca (opcional)"
-              emptyMessage="Sin marcas coincidentes"
-            />
-            <SearchableSelect
-              value={form.modeloId}
-              onChange={(val) => setForm({ ...form, modeloId: val })}
-              options={modelosFiltradosOptions}
-              placeholder="Modelo (opcional)"
-              emptyMessage="Sin modelos coincidentes"
-            />
-            <input
-              placeholder="Unidad de medida"
-              value={form.unidadMedida}
-              onChange={(e) =>
-                setForm({ ...form, unidadMedida: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              type="number"
-              min={0}
-              placeholder="Stock mínimo"
-              value={form.stockMinimo}
-              onChange={(e) =>
-                setForm({ ...form, stockMinimo: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-
-            {esToner && (
-              <>
-                <select
-                  value={form.tipoImpresion}
-                  onChange={(e) =>
-                    setForm({ ...form, tipoImpresion: e.target.value })
-                  }
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                  required
-                >
-                  <option value="">Tipo de impresión *</option>
-                  {TIPO_IMPRESION_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  placeholder="Color de tóner (opcional, ej: Negro, Cian)"
-                  value={form.colorToner}
-                  onChange={(e) =>
-                    setForm({ ...form, colorToner: e.target.value })
-                  }
-                  className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                />
-              </>
-            )}
-
-            <input
-              placeholder="Descripción"
-              value={form.descripcion}
-              onChange={(e) =>
-                setForm({ ...form, descripcion: e.target.value })
-              }
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
-            />
-
-            <label className="flex h-9 items-center gap-2 rounded border border-outline bg-surface px-2 text-xs text-on-surface">
-              <input
-                type="checkbox"
-                checked={form.esGenerico}
-                onChange={(e) =>
-                  setForm({ ...form, esGenerico: e.target.checked })
-                }
-              />
-              Es genérico
-            </label>
-            <label className="flex h-9 items-center gap-2 rounded border border-outline bg-surface px-2 text-xs text-on-surface">
-              <input
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
-              />
-              Activo
-            </label>
 
             <div className="flex items-center gap-2 md:col-span-4">
               <button

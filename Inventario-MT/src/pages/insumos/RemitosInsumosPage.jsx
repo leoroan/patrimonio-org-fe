@@ -86,7 +86,12 @@ async function promptMotivoAnulacion() {
 }
 
 export function Component() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const authEmpleadoId = useMemo(() => {
+    const id =
+      user?.empleadoId ?? user?.empleado_id ?? getEntityId(user?.empleado);
+    return id ? String(id) : "";
+  }, [user]);
   const remitos = useRemitoInsumo({
     autoFetch: true,
     initialParams: { page: 1, limit: 10 },
@@ -171,7 +176,7 @@ export function Component() {
       return;
     }
     setEditId(null);
-    setForm(INITIAL_FORM);
+    setForm({ ...INITIAL_FORM, empleadoEmisorId: authEmpleadoId });
     setShowForm(true);
   }
 
@@ -330,40 +335,96 @@ export function Component() {
             </button>
           }
         >
+          <div
+            role="note"
+            className="mb-3 flex items-start gap-2 rounded border border-outline-variant bg-surface-container-low/70 px-3 py-2 text-[11px] text-on-surface-variant"
+          >
+            <i
+              className="bi bi-info-circle mt-0.5 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <p>
+              <strong className="text-on-surface">
+                Trazabilidad del remito:
+              </strong>{" "}
+              todo remito registra dos responsables internos para la cadena de
+              custodia —{" "}
+              <strong className="text-on-surface">Emisor</strong> (quién emite
+              el comprobante o entrega el insumo; se precompleta con tu empleado
+              si está vinculado) y{" "}
+              <strong className="text-on-surface">Receptor</strong> (quién
+              recibe físicamente y da conformidad; en ingresos por compra, quien
+              recibe en depósito).
+            </p>
+          </div>
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
-            <input
-              placeholder="Número de remito *"
-              value={form.numero}
-              onChange={(e) => setForm({ ...form, numero: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              type="date"
-              value={form.fecha}
-              onChange={(e) => setForm({ ...form, fecha: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <SearchableSelect
-              value={form.empleadoEmisorId}
-              onChange={(val) =>
-                setForm({ ...form, empleadoEmisorId: val })
-              }
-              options={empleadosOptions}
-              placeholder="Empleado emisor *"
-              emptyMessage="Sin empleados coincidentes"
-              required
-            />
-            <SearchableSelect
-              value={form.empleadoReceptorId}
-              onChange={(val) =>
-                setForm({ ...form, empleadoReceptorId: val })
-              }
-              options={empleadosOptions}
-              placeholder="Empleado receptor *"
-              emptyMessage="Sin empleados coincidentes"
-              required
-            />
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-on-surface-variant">
+                Número de remito *
+              </label>
+              <input
+                placeholder="Número de remito *"
+                value={form.numero}
+                onChange={(e) => setForm({ ...form, numero: e.target.value })}
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-on-surface-variant">
+                Fecha
+              </label>
+              <input
+                type="date"
+                value={form.fecha}
+                onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
+                <span>Empleado emisor *</span>
+                <span
+                  title="Quién emite el comprobante o entrega el insumo. Se precompleta automáticamente con tu empleado si está vinculado."
+                  className="cursor-help text-on-surface-variant"
+                  aria-label="Información sobre Emisor y Receptor"
+                >
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                </span>
+              </label>
+              <SearchableSelect
+                value={form.empleadoEmisorId}
+                onChange={(val) =>
+                  setForm({ ...form, empleadoEmisorId: val })
+                }
+                options={empleadosOptions}
+                placeholder="Empleado emisor *"
+                emptyMessage="Sin empleados coincidentes"
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
+                <span>Empleado receptor *</span>
+                <span
+                  title="Quién recibe físicamente el insumo y da conformidad. En ingresos por compra, corresponde a quien recibe en depósito."
+                  className="cursor-help text-on-surface-variant"
+                  aria-label="Información sobre Emisor y Receptor"
+                >
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                </span>
+              </label>
+              <SearchableSelect
+                value={form.empleadoReceptorId}
+                onChange={(val) =>
+                  setForm({ ...form, empleadoReceptorId: val })
+                }
+                options={empleadosOptions}
+                placeholder="Empleado receptor *"
+                emptyMessage="Sin empleados coincidentes"
+                required
+              />
+            </div>
             <SearchableSelect
               value={form.ordenCompraId}
               onChange={(val) =>

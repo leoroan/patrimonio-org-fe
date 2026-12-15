@@ -5,7 +5,7 @@ import { useCrud } from "@/hooks/useCrud";
 
 export function useStockInsumo(options = {}) {
   const crud = useCrud(stockInsumoService, options);
-  const { execute, fetchListWith } = crud;
+  const { execute, fetchListWith, invalidateCache } = crud;
 
   const fetchBajoMinimo = useCallback(
     (params = {}, reqOptions = {}) =>
@@ -42,12 +42,15 @@ export function useStockInsumo(options = {}) {
 
   const ajustar = useCallback(
     (payload, reqOptions = {}) =>
-      execute(
-        (signal) =>
-          stockInsumoService.ajustar(payload, { ...reqOptions, signal }),
-        reqOptions,
-      ),
-    [execute],
+      execute(async (signal) => {
+        const result = await stockInsumoService.ajustar(payload, {
+          ...reqOptions,
+          signal,
+        });
+        await invalidateCache(["stockinsumo", "movimientoinsumo"]);
+        return result;
+      }, reqOptions),
+    [execute, invalidateCache],
   );
 
   return {

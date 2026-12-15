@@ -10,10 +10,8 @@ import {
 } from "@/hooks";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import {
-  TIPO_IMPRESION_OPTIONS,
   TIPO_INSUMO_BADGE_CLASSES,
   TIPO_INSUMO_LABELS,
-  TIPO_INSUMO_OPTIONS,
 } from "@/domain";
 import { insumoService } from "@/services/insumos/insumoService";
 import { compatibilidadModeloInsumoService } from "@/services/insumos/compatibilidadModeloInsumoService";
@@ -25,6 +23,11 @@ import SectionCard from "@/components/base/SectionCard";
 import DataTable from "@/components/base/DataTable";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import InsumoFormFields from "@/components/insumos/InsumoFormFields";
+import {
+  INITIAL_INSUMO_FORM,
+  validateAndBuildInsumoPayload,
+} from "@/components/insumos/insumoFormUtils";
 import { showError, showSuccess } from "@/utils/alerts";
 
 const STATIC_STALE = 1000 * 60 * 15;
@@ -35,19 +38,7 @@ const INITIAL_LINK_FORM = {
 };
 
 const INITIAL_CREATE_FORM = {
-  codigo: "",
-  nombre: "",
-  descripcion: "",
-  categoriaBienId: "",
-  marcaId: "",
-  modeloId: "",
-  unidadMedida: "UNIDAD",
-  tipoInsumo: "GENERAL",
-  tipoImpresion: "",
-  colorToner: "",
-  esGenerico: false,
-  stockMinimo: 0,
-  activo: true,
+  ...INITIAL_INSUMO_FORM,
   observacionesCompatibilidad: "",
 };
 
@@ -182,40 +173,6 @@ export default function BienInsumosCompatiblesSection({
       });
   }, [insumosCatalogo.data, linkedInsumoIds]);
 
-  const categoriasOptions = useMemo(
-    () =>
-      categorias.data.map((c) => ({
-        value: String(getEntityId(c)),
-        label: c.nombre || `Categoría #${getEntityId(c)}`,
-      })),
-    [categorias.data],
-  );
-
-  const marcasOptions = useMemo(
-    () =>
-      marcas.data.map((m) => ({
-        value: String(getEntityId(m)),
-        label: m.nombre || `Marca #${getEntityId(m)}`,
-      })),
-    [marcas.data],
-  );
-
-  const modelosFiltradosOptions = useMemo(() => {
-    const filtered = createForm.marcaId
-      ? modelos.data.filter(
-          (m) =>
-            String(m.marcaId ?? m.marca?.id ?? "") ===
-            String(createForm.marcaId),
-        )
-      : modelos.data;
-    return filtered.map((m) => ({
-      value: String(getEntityId(m)),
-      label: m.nombre || `Modelo #${getEntityId(m)}`,
-    }));
-  }, [modelos.data, createForm.marcaId]);
-
-  const esToner = createForm.tipoInsumo === "TONER_CARTUCHO";
-
   function openMode(mode) {
     setPanelError("");
     setPanelMode((prev) => (prev === mode ? null : mode));
@@ -226,34 +183,6 @@ export default function BienInsumosCompatiblesSection({
     setPanelError("");
     setLinkForm(INITIAL_LINK_FORM);
     setCreateForm(INITIAL_CREATE_FORM);
-  }
-
-  function handleMarcaChange(marcaId) {
-    setCreateForm((prev) => {
-      const modeloActual = modelos.data.find(
-        (m) => String(getEntityId(m)) === String(prev.modeloId),
-      );
-      const pertenece =
-        !marcaId ||
-        !modeloActual ||
-        String(modeloActual.marcaId ?? modeloActual.marca?.id ?? "") ===
-          String(marcaId);
-      return {
-        ...prev,
-        marcaId,
-        modeloId: pertenece ? prev.modeloId : "",
-      };
-    });
-  }
-
-  function handleTipoInsumoChange(tipoInsumo) {
-    setCreateForm((prev) => ({
-      ...prev,
-      tipoInsumo,
-      ...(tipoInsumo !== "TONER_CARTUCHO"
-        ? { tipoImpresion: "", colorToner: "" }
-        : {}),
-    }));
   }
 
   async function refreshInsumosCatalog() {
@@ -298,57 +227,13 @@ export default function BienInsumosCompatiblesSection({
     event.preventDefault();
     setPanelError("");
 
-    const codigo = createForm.codigo.trim().toUpperCase();
-    const nombre = createForm.nombre.trim();
-    if (!codigo || !nombre) {
-      setPanelError("Código y nombre son obligatorios.");
+    const result = validateAndBuildInsumoPayload(createForm);
+    if (result.error) {
+      setPanelError(result.error);
       return;
     }
 
-    if (!createForm.categoriaBienId) {
-      setPanelError("La categoría de bien es obligatoria.");
-      return;
-    }
-
-    const stockMinimo = Number(createForm.stockMinimo);
-    if (Number.isNaN(stockMinimo) || stockMinimo < 0) {
-      setPanelError("El stock mínimo debe ser un número mayor o igual a 0.");
-      return;
-    }
-
-    if (esToner && !createForm.tipoImpresion) {
-      setPanelError(
-        "El tipo de impresión es obligatorio para insumos de tipo Tóner / Cartucho.",
-      );
-      return;
-    }
-
-    const insumoPayload = {
-      codigo,
-      nombre,
-      ...(createForm.descripcion.trim()
-        ? { descripcion: createForm.descripcion.trim() }
-        : { descripcion: null }),
-      categoriaBienId:
-        Number(createForm.categoriaBienId) || createForm.categoriaBienId,
-      marcaId: createForm.marcaId
-        ? Number(createForm.marcaId) || createForm.marcaId
-        : null,
-      modeloId: createForm.modeloId
-        ? Number(createForm.modeloId) || createForm.modeloId
-        : null,
-      unidadMedida: createForm.unidadMedida.trim() || "UNIDAD",
-      tipoInsumo: createForm.tipoInsumo,
-      tipoImpresion: esToner ? createForm.tipoImpresion : null,
-      colorToner:
-        esToner && createForm.colorToner.trim()
-          ? createForm.colorToner.trim()
-          : null,
-      esGenerico: Boolean(createForm.esGenerico),
-      stockMinimo,
-      activo: Boolean(createForm.activo),
-    };
-
+    const { payload: insumoPayload, codigo, nombre } = result;
     const observacionesCompat = createForm.observacionesCompatibilidad.trim();
 
     setSubmitting(true);
@@ -575,188 +460,16 @@ export default function BienInsumosCompatiblesSection({
               onSubmit={handleCreateAndLinkSubmit}
               className="grid gap-3 md:grid-cols-4"
             >
-              <input
-                placeholder="Código *"
-                value={createForm.codigo}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    codigo: e.target.value.toUpperCase(),
-                  }))
-                }
+              <InsumoFormFields
+                form={createForm}
+                setForm={setCreateForm}
+                categorias={categorias}
+                marcas={marcas}
+                modelos={modelos}
                 disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs uppercase"
-                required
+                showActivo
+                showObservacionesCompatibilidad
               />
-              <input
-                placeholder="Nombre *"
-                value={createForm.nombre}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({ ...prev, nombre: e.target.value }))
-                }
-                disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                required
-              />
-              <SearchableSelect
-                value={createForm.categoriaBienId}
-                onChange={(val) =>
-                  setCreateForm((prev) => ({ ...prev, categoriaBienId: val }))
-                }
-                options={categoriasOptions}
-                placeholder="Categoría de bien *"
-                emptyMessage="Sin categorías coincidentes"
-                disabled={submitting}
-                required
-              />
-              <select
-                value={createForm.tipoInsumo}
-                onChange={(e) => handleTipoInsumoChange(e.target.value)}
-                disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                required
-              >
-                {TIPO_INSUMO_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <SearchableSelect
-                value={createForm.marcaId}
-                onChange={(val) => handleMarcaChange(val)}
-                options={marcasOptions}
-                placeholder="Marca (opcional)"
-                emptyMessage="Sin marcas coincidentes"
-                disabled={submitting}
-              />
-              <SearchableSelect
-                value={createForm.modeloId}
-                onChange={(val) =>
-                  setCreateForm((prev) => ({ ...prev, modeloId: val }))
-                }
-                options={modelosFiltradosOptions}
-                placeholder="Modelo (opcional)"
-                emptyMessage="Sin modelos coincidentes"
-                disabled={submitting}
-              />
-              <input
-                placeholder="Unidad de medida"
-                value={createForm.unidadMedida}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    unidadMedida: e.target.value,
-                  }))
-                }
-                disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-              <input
-                type="number"
-                min={0}
-                placeholder="Stock mínimo"
-                value={createForm.stockMinimo}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    stockMinimo: e.target.value,
-                  }))
-                }
-                disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              />
-
-              {esToner && (
-                <>
-                  <select
-                    value={createForm.tipoImpresion}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        tipoImpresion: e.target.value,
-                      }))
-                    }
-                    disabled={submitting}
-                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                    required
-                  >
-                    <option value="">Tipo de impresión *</option>
-                    {TIPO_IMPRESION_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    placeholder="Color de tóner (opcional, ej: Negro, Cian)"
-                    value={createForm.colorToner}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        colorToner: e.target.value,
-                      }))
-                    }
-                    disabled={submitting}
-                    className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                  />
-                </>
-              )}
-
-              <input
-                placeholder="Descripción (opcional)"
-                value={createForm.descripcion}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    descripcion: e.target.value,
-                  }))
-                }
-                disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
-              />
-              <input
-                placeholder="Observaciones de compatibilidad (opcional)"
-                value={createForm.observacionesCompatibilidad}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    observacionesCompatibilidad: e.target.value,
-                  }))
-                }
-                disabled={submitting}
-                className="h-9 rounded border border-outline bg-surface px-2 text-xs md:col-span-2"
-              />
-
-              <label className="flex h-9 items-center gap-2 rounded border border-outline bg-surface px-2 text-xs text-on-surface">
-                <input
-                  type="checkbox"
-                  checked={createForm.esGenerico}
-                  onChange={(e) =>
-                    setCreateForm((prev) => ({
-                      ...prev,
-                      esGenerico: e.target.checked,
-                    }))
-                  }
-                  disabled={submitting}
-                />
-                Es genérico
-              </label>
-              <label className="flex h-9 items-center gap-2 rounded border border-outline bg-surface px-2 text-xs text-on-surface">
-                <input
-                  type="checkbox"
-                  checked={createForm.activo}
-                  onChange={(e) =>
-                    setCreateForm((prev) => ({
-                      ...prev,
-                      activo: e.target.checked,
-                    }))
-                  }
-                  disabled={submitting}
-                />
-                Activo
-              </label>
 
               <div className="flex flex-wrap items-center gap-2 md:col-span-4">
                 <button

@@ -146,6 +146,18 @@ const router = createBrowserRouter([
             },
             lazy: () => import("@/pages/explorer/EasyHistorialPage"),
           },
+          {
+            path: "facil/insumos",
+            handle: {
+              permiso: [
+                permiso(ACCIONES.VER, RECURSOS.INSUMO),
+                permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+                permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
+                permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
+              ],
+            },
+            lazy: () => import("@/pages/explorer/EasyInsumosPage"),
+          },
 
           // Subdominio 1: Organización
           {

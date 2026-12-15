@@ -166,6 +166,43 @@ export const TIPO_IMPRESION_BADGE_CLASSES = Object.freeze({
   AMBOS: "border border-secondary/30 bg-secondary/10 text-secondary",
 });
 
+export const UNIDAD_MEDIDA = Object.freeze([
+  "UNIDAD",
+  "CAJA",
+  "RESMA",
+  "PAQUETE",
+  "PACK",
+  "BOTELLA",
+  "LITRO",
+  "METRO",
+  "ROLLO",
+  "KIT",
+  "PAR",
+]);
+
+export const UNIDAD_MEDIDA_LABELS = Object.freeze({
+  UNIDAD: "Unidad",
+  CAJA: "Caja",
+  RESMA: "Resma",
+  PAQUETE: "Paquete",
+  PACK: "Pack",
+  BOTELLA: "Botella",
+  LITRO: "Litro",
+  METRO: "Metro",
+  ROLLO: "Rollo",
+  KIT: "Kit",
+  PAR: "Par",
+});
+
+export const UNIDAD_MEDIDA_OPTIONS = Object.freeze(
+  UNIDAD_MEDIDA.map((value) =>
+    Object.freeze({
+      value,
+      label: UNIDAD_MEDIDA_LABELS[value],
+    }),
+  ),
+);
+
 export const TIPO_OPERACION_REMITO_INSUMO = Object.freeze([
   "INGRESO",
   "ENTREGA",

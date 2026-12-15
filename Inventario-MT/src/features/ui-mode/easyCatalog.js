@@ -26,6 +26,7 @@ export const PROFILES = Object.freeze({
       "explorar",
       "movimientos",
       "altas-bajas",
+      "insumos",
       "mantenimiento",
       "historial",
     ]),
@@ -71,6 +72,7 @@ export const PROFILES = Object.freeze({
       "explorar",
       "historial",
       "movimientos",
+      "insumos",
       "mantenimiento",
     ]),
   }),
@@ -190,6 +192,26 @@ export const EASY_MODULES = Object.freeze([
     fallbackLegacyTo: "/trazabilidad/movimientos",
     fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
   }),
+  Object.freeze({
+    id: "insumos",
+    to: "/facil/insumos",
+    end: false,
+    label: "Insumos y stock",
+    shortLabel: "Insumos y stock",
+    description:
+      "Consultá existencias, cargá remitos guiados de ingreso o entrega y gestioná el catálogo de consumibles.",
+    icon: "bi-box-seam",
+    permiso: Object.freeze([
+      permiso(ACCIONES.VER, RECURSOS.INSUMO),
+      permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+      permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
+      permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
+    ]),
+    alwaysVisible: false,
+    phase: 3,
+    fallbackLegacyTo: "/insumos/stock",
+    fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+  }),
 ]);
 
 export function inferEffectiveProfile(can) {
@@ -201,6 +223,8 @@ export function inferEffectiveProfile(can) {
     permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION),
     permiso(ACCIONES.CREAR, RECURSOS.BIEN),
     permiso(ACCIONES.CREAR, RECURSOS.REMITO),
+    permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO),
+    permiso(ACCIONES.CREAR, RECURSOS.INSUMO),
   ]);
   if (canOperatePatrimonio) {
     return PROFILES[PROFILE_IDS.OPERATIVO];

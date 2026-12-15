@@ -5,7 +5,7 @@ import { useCrud } from "@/hooks/useCrud";
 
 export function useRemitoInsumo(options = {}) {
   const crud = useCrud(remitoInsumoService, options);
-  const { execute, fetchListWith, replaceItemWith } = crud;
+  const { execute, fetchListWith, mutateItemWith } = crud;
 
   const fetchPorEstado = useCallback(
     (estado, reqOptions = {}) =>
@@ -41,25 +41,34 @@ export function useRemitoInsumo(options = {}) {
   );
 
   const confirmar = useCallback(
-    (id, reqOptions = {}) =>
-      replaceItemWith(
+    (id, reqOptions = {}) => {
+      const extraKeys = Array.isArray(reqOptions.invalidateKeys)
+        ? reqOptions.invalidateKeys
+        : reqOptions.invalidateKeys
+          ? [reqOptions.invalidateKeys]
+          : [];
+      return mutateItemWith(
         id,
         (signal) =>
           remitoInsumoService.confirmar(id, { ...reqOptions, signal }),
-        reqOptions,
-      ),
-    [replaceItemWith],
+        {
+          ...reqOptions,
+          invalidateKeys: ["stockinsumo", "movimientoinsumo", ...extraKeys],
+        },
+      );
+    },
+    [mutateItemWith],
   );
 
   const anular = useCallback(
     (id, payload, reqOptions = {}) =>
-      replaceItemWith(
+      mutateItemWith(
         id,
         (signal) =>
           remitoInsumoService.anular(id, payload, { ...reqOptions, signal }),
         reqOptions,
       ),
-    [replaceItemWith],
+    [mutateItemWith],
   );
 
   return {
