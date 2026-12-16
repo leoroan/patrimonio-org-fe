@@ -2,7 +2,15 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import {
+  ACCIONES,
+  CARGOS_EMPLEADO_OPTIONS,
+  CARGO_EMPLEADO,
+  RECURSOS,
+  normalizarCargoEmpleado,
+  permiso,
+  puedeSupervisarCargo,
+} from "@/domain";
 import { queryKeys } from "@/lib/queryClient";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import {
@@ -10,13 +18,17 @@ import {
   direccionService,
   empleadoService,
   oficinaService,
+  responsabilidadOficinaService,
 } from "@/services";
 import { normalizeCollection } from "@/features/ui-mode";
 import ModalBase from "@/features/comprobantes/components/ModalBase";
 import ErrorMessage from "@/components/ErrorMessage";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
-import { unwrapEntity } from "@/components/Explorer/explorerUtils";
+import {
+  selectReferenteDireccion,
+  unwrapEntity,
+} from "@/components/Explorer/explorerUtils";
 import { showSuccess, showWarning } from "@/utils/alerts";
 
 const EMPLEADOS_ACTIVOS_PARAMS = Object.freeze({
@@ -36,7 +48,7 @@ const INITIAL_FORM = Object.freeze({
   legajo: "",
   email: "",
   telefono: "",
-  cargo: "",
+  cargo: CARGO_EMPLEADO.EMPLEADO,
   superiorId: "",
   direccionId: "",
   oficinaId: "",
@@ -83,9 +95,16 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
   const canCrearAdscripcion = can(
     permiso(ACCIONES.CREAR, RECURSOS.ADSCRIPCION_EMPLEADO),
   );
+  const canVerAdscripcion = can(
+    permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
+  );
+  const canCrearResponsabilidad = can(
+    permiso(ACCIONES.CREAR, RECURSOS.RESPONSABILIDAD_OFICINA),
+  );
   const showOrgSection = canCrearAdscripcion && canVerDireccion;
 
   const [form, setForm] = useState(INITIAL_FORM);
+  const [superiorTouched, setSuperiorTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
@@ -121,15 +140,30 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
     staleTime: 1000 * 60 * 2,
   });
 
-  const superioresOptions = useMemo(() => {
+  const superioresActivos = useMemo(() => {
     const { items } = normalizeCollection(superioresQuery.data);
-    return items
-      .filter((emp) => emp.activo !== false && !emp.deletedAt && !emp.eliminado)
+    return items.filter(
+      (emp) => emp.activo !== false && !emp.deletedAt && !emp.eliminado,
+    );
+  }, [superioresQuery.data]);
+
+  const empleadoActivoMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of superioresActivos) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [superioresActivos]);
+
+  const superioresOptions = useMemo(() => {
+    return superioresActivos
+      .filter((emp) => puedeSupervisarCargo(emp.cargo, form.cargo))
       .map((emp) => {
         const eId = getEntityId(emp);
         const fullName = [emp.apellido, emp.nombre].filter(Boolean).join(", ");
+        const cargoCanonico = normalizarCargoEmpleado(emp.cargo);
         const sublabel = [
-          emp.cargo || "",
+          cargoCanonico || emp.cargo || "",
           emp.legajo ? `Legajo ${emp.legajo}` : "",
         ]
           .filter(Boolean)
@@ -141,7 +175,7 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
-  }, [superioresQuery.data]);
+  }, [superioresActivos, form.cargo]);
 
   const direccionesOptions = useMemo(() => {
     const { items } = normalizeCollection(direccionesQuery.data);
@@ -194,7 +228,63 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
   }, [oficinasQuery.data, form.direccionId]);
 
+  const adscripcionesDirParams = useMemo(
+    () => ({ direccionId: form.direccionId }),
+    [form.direccionId],
+  );
+
+  const adscripcionesDirQuery = useQuery({
+    queryKey: queryKeys.list("adscripcionempleado-vigentes", adscripcionesDirParams),
+    queryFn: ({ signal }) =>
+      adscripcionEmpleadoService.getVigentes(adscripcionesDirParams, { signal }),
+    enabled: Boolean(showOrgSection && canVerAdscripcion && form.direccionId),
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const suggestedDirectorId = useMemo(() => {
+    if (!form.direccionId || form.cargo === CARGO_EMPLEADO.DIRECTOR) return "";
+    const { items } = normalizeCollection(adscripcionesDirQuery.data);
+    const directorAds = selectReferenteDireccion(
+      items,
+      form.direccionId,
+      empleadoActivoMap,
+    );
+    if (!directorAds) return "";
+    const dirEmpId =
+      directorAds.empleadoId ??
+      directorAds.empleado_id ??
+      getEntityId(directorAds.empleado);
+    if (dirEmpId == null || dirEmpId === "") return "";
+    const empObj =
+      directorAds.empleado || empleadoActivoMap.get(String(dirEmpId));
+    if (empObj && !puedeSupervisarCargo(empObj.cargo, form.cargo)) return "";
+    return String(dirEmpId);
+  }, [
+    adscripcionesDirQuery.data,
+    empleadoActivoMap,
+    form.cargo,
+    form.direccionId,
+  ]);
+
+  const effectiveSuperiorId = superiorTouched
+    ? form.superiorId
+    : form.superiorId || suggestedDirectorId;
+
   const formId = "easy-nuevo-empleado-form";
+
+  function handleCargoChange(nextCargo) {
+    setForm((prev) => {
+      const currentSupId = prev.superiorId || (!superiorTouched ? suggestedDirectorId : "");
+      const supEmp = currentSupId ? empleadoActivoMap.get(String(currentSupId)) : null;
+      const sigueValido =
+        !currentSupId || (supEmp && puedeSupervisarCargo(supEmp.cargo, nextCargo));
+      return {
+        ...prev,
+        cargo: nextCargo,
+        superiorId: sigueValido ? prev.superiorId : "",
+      };
+    });
+  }
 
   function handleDireccionChange(val) {
     setForm((prev) => ({
@@ -259,8 +349,8 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
       ...(email ? { email } : {}),
       ...(telefono ? { telefono } : {}),
       ...(cargo ? { cargo } : {}),
-      superiorId: form.superiorId
-        ? Number(form.superiorId) || form.superiorId
+      superiorId: effectiveSuperiorId
+        ? Number(effectiveSuperiorId) || effectiveSuperiorId
         : null,
     };
 
@@ -273,6 +363,7 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
         ...payload,
       };
 
+      const fechaHoy = getTodayLocalIso();
       let adscripcionErrorMsg = "";
       if (showOrgSection && form.direccionId) {
         if (createdId != null && createdId !== "") {
@@ -283,10 +374,28 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
               oficinaId: form.oficinaId
                 ? Number(form.oficinaId) || form.oficinaId
                 : null,
-              fechaDesde: getTodayLocalIso(),
+              fechaDesde: fechaHoy,
             });
           } catch (adsErr) {
             adscripcionErrorMsg = extractErrorMessage(adsErr);
+          }
+
+          if (
+            !adscripcionErrorMsg &&
+            cargo === CARGO_EMPLEADO.ENCARGADO &&
+            form.oficinaId &&
+            canCrearResponsabilidad
+          ) {
+            try {
+              await responsabilidadOficinaService.create({
+                empleadoId: Number(createdId) || createdId,
+                oficinaId: Number(form.oficinaId) || form.oficinaId,
+                cargoResponsabilidad: CARGO_EMPLEADO.ENCARGADO,
+                fechaDesde: fechaHoy,
+              });
+            } catch (respErr) {
+              adscripcionErrorMsg = `Se vinculó el área, pero no se pudo registrar como Encargado/a responsable de la oficina: ${extractErrorMessage(respErr)}`;
+            }
           }
         } else {
           adscripcionErrorMsg =
@@ -298,6 +407,9 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
         queryClient.invalidateQueries({ queryKey: queryKeys.all("empleado") }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.all("adscripcionempleado"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.all("responsabilidadoficina"),
         }),
       ]);
 
@@ -451,20 +563,23 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
 
             <label className="space-y-1 text-xs sm:col-span-2">
               <span className="font-medium text-on-surface">
-                Cargo / Función
+                Cargo jerárquico *
               </span>
-              <input
-                type="text"
+              <select
                 value={form.cargo}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, cargo: e.target.value }))
-                }
-                placeholder="Ej: Técnico Administrativo"
+                onChange={(e) => handleCargoChange(e.target.value)}
                 className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface focus-ring"
                 disabled={saving}
-              />
+                required
+              >
+                {CARGOS_EMPLEADO_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
               <span className="block text-[11px] text-on-surface-variant">
-                Aparece en actas y remitos patrimoniales.
+                Jerarquía: Director/a → Encargado/a → Empleado/a. Aparece en actas y remitos patrimoniales.
               </span>
             </label>
 
@@ -474,19 +589,25 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
                   Superior directo
                 </span>
                 <SearchableSelect
-                  value={form.superiorId}
-                  onChange={(val) =>
-                    setForm((prev) => ({ ...prev, superiorId: val }))
-                  }
+                  value={effectiveSuperiorId}
+                  onChange={(val) => {
+                    setSuperiorTouched(true);
+                    setForm((prev) => ({ ...prev, superiorId: val }));
+                  }}
                   options={superioresOptions}
                   placeholder={
                     superioresQuery.isLoading
                       ? "Cargando personal activo..."
                       : "Sin superior asignado"
                   }
-                  emptyMessage="Sin empleados coincidentes"
+                  emptyMessage="Sin superiores de jerarquía compatible"
                   disabled={saving || superioresQuery.isLoading}
                 />
+                {!superiorTouched && !form.superiorId && suggestedDirectorId && (
+                  <span className="block text-[11px] text-primary">
+                    Sugerido automáticamente según el Director/a vigente de la Dirección seleccionada.
+                  </span>
+                )}
               </div>
             )}
           </div>

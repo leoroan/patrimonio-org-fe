@@ -19,7 +19,15 @@ import {
 } from "@/features/comprobantes";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
-import { esJerarquiaValida, sonFechasCoherentes } from "@/domain";
+import {
+  CARGOS_EMPLEADO_OPTIONS,
+  CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS,
+  CARGO_EMPLEADO,
+  esJerarquiaValida,
+  normalizarCargoEmpleado,
+  puedeSupervisarCargo,
+  sonFechasCoherentes,
+} from "@/domain";
 import {
   extractErrorMessage,
   formatDateValue,
@@ -166,21 +174,31 @@ export function Component() {
 
   const superioresOptions = useMemo(
     () =>
-      empleadosCatalogo.data.map((emp) => {
-        const eId = getEntityId(emp);
-        return {
-          value: String(eId),
-          label: `${emp.apellido}, ${emp.nombre}`,
-          sublabel: `#${eId}`,
-        };
-      }),
-    [empleadosCatalogo.data],
+      empleadosCatalogo.data
+        .filter((emp) => {
+          const eId = getEntityId(emp);
+          if (String(eId) === String(id)) return false;
+          if (emp.activo === false || emp.deletedAt || emp.eliminado) {
+            return false;
+          }
+          return puedeSupervisarCargo(emp.cargo, editForm.cargo);
+        })
+        .map((emp) => {
+          const eId = getEntityId(emp);
+          const cargoLabel = normalizarCargoEmpleado(emp.cargo) || emp.cargo || "";
+          return {
+            value: String(eId),
+            label: `${emp.apellido}, ${emp.nombre}`,
+            sublabel: [cargoLabel, `#${eId}`].filter(Boolean).join(" · "),
+          };
+        }),
+    [empleadosCatalogo.data, editForm.cargo, id],
   );
 
   const [adsForm, setAdsForm] = useState({
     direccionId: "",
     oficinaId: "",
-    funcion: "",
+    observaciones: "",
     fechaDesde: "",
     fechaHasta: "",
   });
@@ -200,7 +218,7 @@ export function Component() {
   }, [oficinas.data, adsForm.direccionId]);
   const [respForm, setRespForm] = useState({
     oficinaId: "",
-    cargoResponsabilidad: "",
+    cargoResponsabilidad: CARGO_EMPLEADO.ENCARGADO,
     fechaDesde: "",
     fechaHasta: "",
   });
@@ -324,14 +342,16 @@ export function Component() {
         ...(adsForm.oficinaId
           ? { oficinaId: Number(adsForm.oficinaId) || adsForm.oficinaId }
           : {}),
-        ...(adsForm.funcion.trim() ? { funcion: adsForm.funcion.trim() } : {}),
+        ...(adsForm.observaciones.trim()
+          ? { observaciones: adsForm.observaciones.trim() }
+          : {}),
         ...(adsForm.fechaDesde ? { fechaDesde: adsForm.fechaDesde } : {}),
         ...(adsForm.fechaHasta ? { fechaHasta: adsForm.fechaHasta } : {}),
       });
       setAdsForm({
         direccionId: "",
         oficinaId: "",
-        funcion: "",
+        observaciones: "",
         fechaDesde: "",
         fechaHasta: "",
       });
@@ -361,11 +381,14 @@ export function Component() {
       });
       setRespForm({
         oficinaId: "",
-        cargoResponsabilidad: "",
+        cargoResponsabilidad: CARGO_EMPLEADO.ENCARGADO,
         fechaDesde: "",
         fechaHasta: "",
       });
-      await responsabilidades.fetchPorEmpleado(id);
+      await Promise.allSettled([
+        responsabilidades.fetchPorEmpleado(id),
+        empleado.fetchOne(id, { force: true }),
+      ]);
     } catch {
       // Error gestionado por el hook.
     }
@@ -404,7 +427,7 @@ export function Component() {
       apellido: reg.apellido ?? "",
       dni: reg.dni ?? reg.documento ?? "",
       legajo: reg.legajo ?? "",
-      cargo: reg.cargo ?? "",
+      cargo: normalizarCargoEmpleado(reg.cargo) || CARGO_EMPLEADO.EMPLEADO,
       telefono: reg.telefono ?? "",
       email: reg.email ?? "",
       superiorId: String(reg.superiorId ?? ""),
@@ -672,14 +695,36 @@ export function Component() {
                 />
               </label>
               <label className="space-y-1 text-xs">
-                <span>Cargo</span>
-                <input
+                <span>Cargo jerárquico *</span>
+                <select
                   value={editForm.cargo}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, cargo: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const nextCargo = e.target.value;
+                    const supEmp = editForm.superiorId
+                      ? empleadosCatalogo.data.find(
+                          (emp) =>
+                            String(getEntityId(emp)) ===
+                            String(editForm.superiorId),
+                        )
+                      : null;
+                    const sigueValido =
+                      !editForm.superiorId ||
+                      (supEmp && puedeSupervisarCargo(supEmp.cargo, nextCargo));
+                    setEditForm({
+                      ...editForm,
+                      cargo: nextCargo,
+                      superiorId: sigueValido ? editForm.superiorId : "",
+                    });
+                  }}
                   className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
-                />
+                  required
+                >
+                  {CARGOS_EMPLEADO_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.shortLabel}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="space-y-1 text-xs">
                 <span>Teléfono</span>
@@ -899,13 +944,13 @@ export function Component() {
                 </label>
                 <label className="space-y-1 lg:col-span-2">
                   <span className="text-xs font-semibold text-on-surface-variant">
-                    Función / rol operativo
+                    Observaciones
                   </span>
                   <input
-                    placeholder="Ej.: Jefe de área"
-                    value={adsForm.funcion}
+                    placeholder="Opcional: nota o referencia del traslado/adscripción"
+                    value={adsForm.observaciones}
                     onChange={(e) =>
-                      setAdsForm({ ...adsForm, funcion: e.target.value })
+                      setAdsForm({ ...adsForm, observaciones: e.target.value })
                     }
                     className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
                   />
@@ -1011,8 +1056,7 @@ export function Component() {
                 emptyMessage="Sin oficinas coincidentes"
                 required
               />
-              <input
-                placeholder="Cargo de responsabilidad *"
+              <select
                 value={respForm.cargoResponsabilidad}
                 onChange={(e) =>
                   setRespForm({
@@ -1022,7 +1066,13 @@ export function Component() {
                 }
                 className="h-9 rounded border border-outline bg-surface px-2 text-xs"
                 required
-              />
+              >
+                {CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
               <input
                 type="date"
                 value={respForm.fechaDesde}

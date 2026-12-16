@@ -1,8 +1,10 @@
 // Servicio unificado de operaciones patrimoniales (entrega/devolución) y resolución documental de comprobantes para impresión.
 import {
+  CARGO_EMPLEADO,
   sonFechasCoherentes,
   tieneUnicoDestinatario,
-} from "@/domain/patrimonioValidators";
+} from "@/domain";
+import { selectReferenteDireccion } from "@/components/Explorer/explorerUtils";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import { queryClient, queryKeys } from "@/lib/queryClient";
 import { asignacionService } from "@/services/inventario/asignacionService";
@@ -1522,6 +1524,37 @@ async function hidratarUbicacionesParaSnapshot({
     }
   }
 
+  // Si no hay responsable propio de oficina designado, heredar el Director/a vigente de la Dirección
+  let inheritedResponsableDireccion = null;
+  if (
+    targetDireccionId &&
+    !inputResponsableOficina &&
+    responsabilidadesOficina.length === 0
+  ) {
+    const vigentesDirRaw = await adscripcionEmpleadoService
+      .getVigentes({ direccionId: targetDireccionId }, requestOptions)
+      .catch(() => null);
+    const adscripcionesDir = extractCollectionItems(vigentesDirRaw);
+    const directorAds = selectReferenteDireccion(
+      adscripcionesDir,
+      targetDireccionId,
+      empleadosMap,
+    );
+    if (directorAds) {
+      const dirEmpId =
+        directorAds.empleadoId ??
+        directorAds.empleado_id ??
+        getEntityId(directorAds.empleado);
+      if (dirEmpId != null && dirEmpId !== "") {
+        inheritedResponsableDireccion = {
+          empleadoId: dirEmpId,
+          empleado: directorAds.empleado ?? null,
+          cargoResponsabilidad: CARGO_EMPLEADO.DIRECTOR,
+        };
+      }
+    }
+  }
+
   // 4d. Empleados intervinientes (emisor, receptor, empleado asignado, responsable de oficina, operador)
   const empleadoIdsToEnsure = new Set();
   const registerOrQueueEmpleado = (empObj, empId) => {
@@ -1557,6 +1590,12 @@ async function hidratarUbicacionesParaSnapshot({
   );
   for (const resp of responsabilidadesOficina) {
     registerOrQueueEmpleado(resp?.empleado, resp?.empleadoId);
+  }
+  if (inheritedResponsableDireccion) {
+    registerOrQueueEmpleado(
+      inheritedResponsableDireccion.empleado,
+      inheritedResponsableDireccion.empleadoId,
+    );
   }
 
   await Promise.all(
@@ -1629,7 +1668,8 @@ async function hidratarUbicacionesParaSnapshot({
     tipoOperacion: inferredTipoOperacion,
     empresa: resolvedEmpresa,
     operadorPatrimonio,
-    responsableOficina: inputResponsableOficina,
+    responsableOficina:
+      inputResponsableOficina || inheritedResponsableDireccion,
     responsabilidadesOficina,
     ubicacionOrigen,
     ubicacionDestino,

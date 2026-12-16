@@ -3,7 +3,15 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useEmpleado } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import {
+  ACCIONES,
+  CARGOS_EMPLEADO_OPTIONS,
+  CARGO_EMPLEADO,
+  RECURSOS,
+  normalizarCargoEmpleado,
+  permiso,
+  puedeSupervisarCargo,
+} from "@/domain";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -30,6 +38,7 @@ const INITIAL_FORM = {
   legajo: "",
   documento: "",
   email: "",
+  cargo: CARGO_EMPLEADO.EMPLEADO,
   superiorId: "",
 };
 
@@ -62,17 +71,40 @@ export function Component() {
     return map;
   }, [empleadosCatalogo.data]);
 
-  const superioresOptions = useMemo(
+  const superioresFiltroOptions = useMemo(
     () =>
       empleadosCatalogo.data.map((emp) => {
         const eId = getEntityId(emp);
+        const cargoLabel = normalizarCargoEmpleado(emp.cargo) || emp.cargo || "";
         return {
           value: String(eId),
           label: `${emp.apellido}, ${emp.nombre}`,
-          sublabel: `#${eId}`,
+          sublabel: [cargoLabel, `#${eId}`].filter(Boolean).join(" · "),
         };
       }),
     [empleadosCatalogo.data],
+  );
+
+  const superioresFormOptions = useMemo(
+    () =>
+      empleadosCatalogo.data
+        .filter(
+          (emp) =>
+            emp.activo !== false &&
+            !emp.deletedAt &&
+            !emp.eliminado &&
+            puedeSupervisarCargo(emp.cargo, form.cargo),
+        )
+        .map((emp) => {
+          const eId = getEntityId(emp);
+          const cargoLabel = normalizarCargoEmpleado(emp.cargo) || emp.cargo || "";
+          return {
+            value: String(eId),
+            label: `${emp.apellido}, ${emp.nombre}`,
+            sublabel: [cargoLabel, `#${eId}`].filter(Boolean).join(" · "),
+          };
+        }),
+    [empleadosCatalogo.data, form.cargo],
   );
 
   function handleLimpiar() {
@@ -117,6 +149,7 @@ export function Component() {
       dni: form.documento.trim(),
       ...(form.legajo.trim() ? { legajo: form.legajo.trim() } : {}),
       ...(form.email.trim() ? { email: form.email.trim() } : {}),
+      ...(form.cargo ? { cargo: form.cargo } : {}),
       superiorId: form.superiorId
         ? Number(form.superiorId) || form.superiorId
         : null,
@@ -238,6 +271,34 @@ export function Component() {
                 className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
               />
             </label>
+            <label className="space-y-1 text-xs">
+              <span>Cargo jerárquico *</span>
+              <select
+                value={form.cargo}
+                onChange={(e) => {
+                  const nextCargo = e.target.value;
+                  const supEmp = form.superiorId
+                    ? empleadoMap.get(String(form.superiorId))
+                    : null;
+                  const sigueValido =
+                    !form.superiorId ||
+                    (supEmp && puedeSupervisarCargo(supEmp.cargo, nextCargo));
+                  setForm({
+                    ...form,
+                    cargo: nextCargo,
+                    superiorId: sigueValido ? form.superiorId : "",
+                  });
+                }}
+                className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+                required
+              >
+                {CARGOS_EMPLEADO_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="space-y-1 text-xs">
               <span>Superior jerárquico</span>
               <SearchableSelect
@@ -245,9 +306,9 @@ export function Component() {
                 onChange={(val) =>
                   setForm({ ...form, superiorId: val })
                 }
-                options={superioresOptions}
+                options={superioresFormOptions}
                 placeholder="Sin superior asignado"
-                emptyMessage="Sin empleados coincidentes"
+                emptyMessage="Sin superiores de jerarquía compatible"
               />
             </div>
             <div className="flex gap-2 md:col-span-3">
@@ -305,7 +366,7 @@ export function Component() {
                 })
                 .catch(() => {});
             }}
-            options={superioresOptions}
+            options={superioresFiltroOptions}
             placeholder="Filtrar por superior..."
             emptyMessage="Sin superiores coincidentes"
             className="w-56"
@@ -318,6 +379,11 @@ export function Component() {
               label: "Apellido y nombre",
               render: (r) =>
                 [r.apellido, r.nombre].filter(Boolean).join(", ") || "—",
+            },
+            {
+              key: "cargo",
+              label: "Cargo",
+              render: (r) => normalizarCargoEmpleado(r.cargo) || r.cargo || "—",
             },
             { key: "legajo", label: "Legajo", render: (r) => r.legajo || "—" },
             {

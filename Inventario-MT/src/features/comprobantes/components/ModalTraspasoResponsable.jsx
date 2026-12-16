@@ -4,6 +4,10 @@ import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import {
+  CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS,
+  CARGO_EMPLEADO,
+} from "@/domain";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -100,7 +104,7 @@ function ModalTraspasoResponsableBody({
   const [selectedEmpleado, setSelectedEmpleado] = useState(null);
 
   const [cargoResponsabilidad, setCargoResponsabilidad] = useState(
-    "Responsable de oficina",
+    CARGO_EMPLEADO.ENCARGADO,
   );
   const [fechaTraspaso, setFechaTraspaso] = useState(() =>
     getTodayLocalIsoDate(),
@@ -560,15 +564,19 @@ function ModalTraspasoResponsableBody({
         <div className="grid gap-3 text-xs sm:grid-cols-2">
           <label className="space-y-1">
             <span className="font-medium text-on-surface-variant">
-              Cargo / rol de responsabilidad
+              Cargo de responsabilidad
             </span>
-            <input
-              type="text"
+            <select
               value={cargoResponsabilidad}
               onChange={(e) => setCargoResponsabilidad(e.target.value)}
-              placeholder="Ej.: Responsable de oficina / Jefe de Departamento"
               className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-xs text-on-surface focus-ring"
-            />
+            >
+              {CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label className="space-y-1">

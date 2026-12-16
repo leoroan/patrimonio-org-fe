@@ -2,6 +2,108 @@
 
 export const TIPOS_UBICACION = Object.freeze(["EDIFICIO", "OFICINA", "DEPOSITO"]);
 
+export const CARGO_EMPLEADO = Object.freeze({
+  DIRECTOR: "Director/a",
+  ENCARGADO: "Encargado/a",
+  EMPLEADO: "Empleado/a",
+});
+
+export const CARGOS_EMPLEADO = Object.freeze([
+  CARGO_EMPLEADO.DIRECTOR,
+  CARGO_EMPLEADO.ENCARGADO,
+  CARGO_EMPLEADO.EMPLEADO,
+]);
+
+export const CARGOS_EMPLEADO_OPTIONS = Object.freeze([
+  Object.freeze({
+    value: CARGO_EMPLEADO.DIRECTOR,
+    label: "Director/a (responsable general de Dirección)",
+    shortLabel: "Director/a",
+    nivel: 1,
+  }),
+  Object.freeze({
+    value: CARGO_EMPLEADO.ENCARGADO,
+    label: "Encargado/a (responsable operativo de Oficina)",
+    shortLabel: "Encargado/a",
+    nivel: 2,
+  }),
+  Object.freeze({
+    value: CARGO_EMPLEADO.EMPLEADO,
+    label: "Empleado/a (personal del área)",
+    shortLabel: "Empleado/a",
+    nivel: 3,
+  }),
+]);
+
+export const JERARQUIA_CARGO_EMPLEADO = Object.freeze({
+  [CARGO_EMPLEADO.DIRECTOR]: 1,
+  [CARGO_EMPLEADO.ENCARGADO]: 2,
+  [CARGO_EMPLEADO.EMPLEADO]: 3,
+});
+
+export const CARGOS_RESPONSABILIDAD_OFICINA = Object.freeze([
+  CARGO_EMPLEADO.ENCARGADO,
+  CARGO_EMPLEADO.DIRECTOR,
+]);
+
+export const CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS = Object.freeze([
+  Object.freeze({ value: CARGO_EMPLEADO.ENCARGADO, label: "Encargado/a" }),
+  Object.freeze({ value: CARGO_EMPLEADO.DIRECTOR, label: "Director/a" }),
+]);
+
+export function normalizarCargoEmpleado(valor) {
+  if (valor === null || valor === undefined) return "";
+  const trimmed = String(valor).trim();
+  if (!trimmed) return "";
+  if (CARGOS_EMPLEADO.includes(trimmed)) return trimmed;
+
+  const clave = trimmed
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+
+  if (
+    clave === "director/a" ||
+    clave === "director" ||
+    clave === "directora" ||
+    clave.startsWith("responsable de direcci") ||
+    clave.startsWith("administrador")
+  ) {
+    return CARGO_EMPLEADO.DIRECTOR;
+  }
+  if (
+    clave === "encargado/a" ||
+    clave === "encargado" ||
+    clave === "encargada" ||
+    clave.startsWith("encargad") ||
+    clave.startsWith("responsable de oficina") ||
+    clave.startsWith("jefe") ||
+    clave.startsWith("jefa")
+  ) {
+    return CARGO_EMPLEADO.ENCARGADO;
+  }
+  if (
+    clave === "empleado/a" ||
+    clave === "empleado" ||
+    clave === "empleada" ||
+    clave.startsWith("agente")
+  ) {
+    return CARGO_EMPLEADO.EMPLEADO;
+  }
+  return trimmed;
+}
+
+export function puedeSupervisarCargo(cargoSuperior, cargoSubordinado) {
+  const sup = normalizarCargoEmpleado(cargoSuperior);
+  if (!sup || !(sup in JERARQUIA_CARGO_EMPLEADO)) return false;
+  if (sup === CARGO_EMPLEADO.DIRECTOR) return true;
+  const sub = normalizarCargoEmpleado(cargoSubordinado) || CARGO_EMPLEADO.EMPLEADO;
+  const nivelSup = JERARQUIA_CARGO_EMPLEADO[sup];
+  const nivelSub = JERARQUIA_CARGO_EMPLEADO[sub] ?? 3;
+  return nivelSup < nivelSub;
+}
+
 export const ESTADOS_BIEN = Object.freeze([
   "DISPONIBLE",
   "ASIGNADO",

@@ -62,35 +62,38 @@ Antes de recorrer el catálogo completo, es fundamental delimitar las fronteras 
 ### 2.3 `Empleado` (`src/db/models/empleado.model.js` → tabla `empleados`)
 - **Qué representa**: Persona física que trabaja en la organización (puede o no tener cuenta de acceso al sistema).
 - **Responsabilidad**: Centralizar datos personales/laborales, jerarquía de supervisión y participación como destinatario o actor operativo en el patrimonio.
-- **Información que administra**: `superiorId`, `nombre`, `apellido`, `dni` (único), `legajo` (único), `email` (único), `telefono`, `cargo`, `activo`, `deletedAt` (`paranoid: true`).
+- **Información que administra**: `superiorId`, `nombre`, `apellido`, `dni` (único), `legajo` (único), `email` (único), `telefono`, `cargo` (catálogo jerárquico cerrado: `Director/a` > `Encargado/a` > `Empleado/a`), `activo`, `deletedAt` (`paranoid: true`).
 - **Relaciones**:
   - Recursiva: `belongsTo(Empleado, as: "superior")` / `hasMany(Empleado, as: "subordinados")`.
   - `hasOne(Usuario)` (`as: "usuario"`): vincula identidad laboral con cuenta digital (0..1).
   - `hasMany(AdscripcionEmpleado)`, `hasMany(ResponsabilidadOficina)`, `hasMany(Asignacion)`, `hasMany(AutorizacionUso)`.
   - `hasMany(Remito)` como `remitosEmitidos` (`empleadoEmisorId`) y `remitosRecibidos` (`empleadoReceptorId`).
   - `hasMany(MovimientoBien)` (`movimientosRegistrados`), `hasMany(ReparacionBien)` (`reparacionesAsignadas` como `tecnicoId`).
-- **Reglas y restricciones**: `jerarquiaValida()` impide `superiorId === id`. Unicidad de `dni`, `legajo` y `email`.
-- **Métodos relevantes**: `nombreCompleto`, `estaActivo()`, `activar()`, `desactivar()`, `alternarEstado()`, `esSuperiorDe(empleadoOrId)` (recorre cadena con detección de ciclos), `tieneUsuario()`, `buscarActivos()`, `buscarPorDireccion()`, `buscarSubordinados()`.
+- **Reglas y restricciones**:
+  - `cargo` restringido en modelo (`isIn`) y en MySQL (`chk_empleados_cargo_jerarquico`) a `'Director/a'`, `'Encargado/a'`, `'Empleado/a'` (o `NULL`), con normalización automática de variantes históricas.
+  - Jerarquía de supervisión (`validarJerarquiaEmpleado`): `jerarquiaValida()` impide `superiorId === id`, previene ciclos multinivel y exige coherencia de rango (`Director/a` puede supervisar `Director/a`, `Encargado/a` y `Empleado/a`; `Encargado/a` solo puede supervisar `Empleado/a`; `Empleado/a` no puede ser superior directo).
+  - Unicidad de `dni`, `legajo` y `email`.
+- **Métodos relevantes**: `nombreCompleto`, `nivelJerarquico`, `esDirector`, `esEncargado`, `normalizarCargo()`, `obtenerNivelCargo()`, `puedeSupervisarCargo()`, `estaActivo()`, `activar()`, `desactivar()`, `alternarEstado()`, `esSuperiorDe(empleadoOrId)`, `tieneUsuario()`, `buscarActivos()`, `buscarPorDireccion()`, `buscarSubordinados()`.
 - **Qué NO debe resolver**: Autenticación, contraseñas o roles RBAC (corresponde a `Usuario`).
-- **Estado en `resources/empleado`**: CRUD, `findWithStructure`, guard de dependencias (10 asociaciones), endpoints para subordinados, adscripciones y responsabilidades. *(Nota: `crearAsignacion` está comentado en `empleado.service.js`, aunque la ruta `POST /:id/asignaciones` sigue expuesta).*
+- **Estado en `resources/empleado`**: CRUD con validación jerárquica, `findWithStructure`, guard de dependencias (10 asociaciones), endpoints para subordinados, adscripciones y responsabilidades.
 
 ### 2.4 `AdscripcionEmpleado` (`src/db/models/adscripcion-empleado.model.js` → tabla `adscripciones_empleados`)
 - **Qué representa**: Pertenencia organizacional vigente e histórica de un `Empleado` a una `Direccion` (y opcionalmente a una `Oficina` de referencia).
-- **Responsabilidad**: Mantener la trazabilidad de dónde trabaja cada empleado sin sobrescribir su historial.
+- **Responsabilidad**: Mantener la trazabilidad de dónde trabaja cada empleado sin sobrescribir su historial, e identificar al responsable general de la `Direccion` cuando el empleado adscripto activo posee cargo `Director/a`.
 - **Información que administra**: `empleadoId`, `direccionId`, `oficinaId` (opcional), `fechaDesde`, `fechaHasta`, `observaciones`. Sin `paranoid`.
 - **Relaciones**: `belongsTo(Empleado)`, `belongsTo(Direccion)`, `belongsTo(Oficina)`.
-- **Reglas y restricciones**: `fechasCoherentes()` y `CHECK (fecha_hasta IS NULL OR fecha_hasta >= fecha_desde)`. Índice único funcional `uq_adscripciones_empleado_vigente` garantiza **máximo una adscripción vigente** (`fecha_hasta IS NULL`) por empleado.
-- **Métodos relevantes**: `estaVigente`, `tieneVigenciaEn(fecha)`, `finalizar(fechaHasta)`, `buscarVigentes()`, `buscarPorEmpleado()`, `buscarVigentePorEmpleado()`.
-- **Qué NO debe resolver**: Responsabilidad patrimonial sobre bienes ni autoridad sobre una oficina.
-- **Estado en `resources/adscripcionempleado`**: CRUD, `GET /vigentes`, `GET /empleado/:empleadoId`, `PUT /:id/finalizar`.
+- **Reglas y restricciones**: `fechasCoherentes()` y `CHECK (fecha_hasta IS NULL OR fecha_hasta >= fecha_desde)`. Índice único funcional `uq_adscripciones_empleado_vigente` garantiza **máximo una adscripción vigente** (`fecha_hasta IS NULL`) por empleado. Regla de dominio `asegurarUnicoDirectorVigenteEnDireccion` garantiza **máximo un `Director/a` activo vigente por `Direccion`**.
+- **Métodos relevantes**: `estaVigente`, `tieneVigenciaEn(fecha)`, `finalizar(fechaHasta)`, `buscarVigentes()` (incluye `empleado`, `direccion`, `oficina` y soporta filtros `direccionId`, `oficinaId`, `empleadoId`), `buscarPorEmpleado()`, `buscarVigentePorEmpleado()`.
+- **Qué NO debe resolver**: Tenencia patrimonial directa sobre bienes individuales (`Asignacion`).
+- **Estado en `resources/adscripcionempleado`**: CRUD, `POST /incorporar`, `GET /vigentes`, `GET /empleado/:empleadoId`, `PUT /:id/finalizar`.
 
 ### 2.5 `ResponsabilidadOficina` (`src/db/models/responsabilidad-oficina.model.js` → tabla `responsabilidades_oficinas`)
-- **Qué representa**: Designación de un `Empleado` como responsable de una `Oficina` en un período dado.
-- **Responsabilidad**: Registrar quién responde por un espacio físico de oficina.
-- **Información que administra**: `empleadoId`, `oficinaId`, `cargoResponsabilidad`, `fechaDesde`, `fechaHasta`, `observaciones`. Sin `paranoid`.
+- **Qué representa**: Designación de un `Empleado` como encargado/responsable operativo de una `Oficina` en un período dado.
+- **Responsabilidad**: Registrar quién responde localmente por un espacio físico de oficina; cuando una `Oficina` no posee `ResponsabilidadOficina` vigente propia, hereda como responsable general al `Director/a` vigente de su `Direccion`.
+- **Información que administra**: `empleadoId`, `oficinaId`, `cargoResponsabilidad` (`Encargado/a` o `Director/a`), `fechaDesde`, `fechaHasta`, `observaciones`. Sin `paranoid`.
 - **Relaciones**: `belongsTo(Empleado)`, `belongsTo(Oficina)`.
-- **Reglas y restricciones**: `fechasCoherentes()` y `CHECK (fecha_hasta IS NULL OR fecha_hasta >= fecha_desde)`. A diferencia de `AdscripcionEmpleado`, permite múltiples responsables vigentes por oficina o múltiples oficinas por empleado.
-- **Métodos relevantes**: `estaVigente`, `tieneVigenciaEn(fecha)`, `finalizar()`, `buscarVigentes()`, `buscarPorOficina()`, `buscarPorEmpleado()`, `buscarVigentesPorOficina()`, `buscarVigentesPorEmpleado()`.
+- **Reglas y restricciones**: `fechasCoherentes()`, `CHECK (fecha_hasta IS NULL OR fecha_hasta >= fecha_desde)` y `CHECK chk_responsabilidades_oficinas_cargo_jerarquico` (`'Encargado/a'`, `'Director/a'`). Al designar un empleado con cargo `Empleado/a` como responsable vigente de una oficina, el servicio sincroniza automáticamente su cargo jerárquico a `Encargado/a`.
+- **Métodos relevantes**: `estaVigente`, `tieneVigenciaEn(fecha)`, `finalizar()`, `normalizarCargoResponsabilidad()`, `buscarVigentes()`, `buscarPorOficina()`, `buscarPorEmpleado()`, `buscarVigentesPorOficina()`, `buscarVigentesPorEmpleado()`.
 - **Qué NO debe resolver**: Asignación de bienes individuales (`Asignacion`).
 - **Estado en `resources/responsabilidadoficina`**: CRUD, `GET /vigentes`, `GET /oficina/:oficinaId`, `GET /empleado/:empleadoId`, `PUT /:id/finalizar`.
 

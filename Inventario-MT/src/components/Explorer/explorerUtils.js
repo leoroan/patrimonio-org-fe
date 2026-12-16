@@ -1,5 +1,6 @@
 // Utilidades puras de presentación y normalización de dominio para las vistas de Modo Fácil.
 import { formatDateValue, getEntityId } from "@/lib/formatters";
+import { CARGO_EMPLEADO, normalizarCargoEmpleado } from "@/domain";
 import { unwrapPayload } from "@/features/ui-mode/easyCatalog";
 
 export const ESTADO_BIEN_LABELS = Object.freeze({
@@ -49,7 +50,11 @@ export function isVigenteRecord(record) {
 
 const AUTORIDAD_DIRECCION_REGEX = /director|responsable|jefe|titular/i;
 
-export function selectReferenteDireccion(adscripciones, direccionId = null) {
+export function selectReferenteDireccion(
+  adscripciones,
+  direccionId = null,
+  empleadoMap = null,
+) {
   if (!Array.isArray(adscripciones) || adscripciones.length === 0) return null;
 
   const targetDirId =
@@ -66,12 +71,42 @@ export function selectReferenteDireccion(adscripciones, direccionId = null) {
 
   if (vigentes.length === 0) return null;
 
-  const isAutoridad = (item) =>
+  const resolveCargoItem = (item) => {
+    const empId =
+      item?.empleadoId ?? item?.empleado_id ?? getEntityId(item?.empleado);
+    const empFromMap =
+      empId != null && empId !== "" && empleadoMap instanceof Map
+        ? empleadoMap.get(String(empId))
+        : null;
+    const rawCargo =
+      item?.empleado?.cargo ??
+      empFromMap?.cargo ??
+      item?.cargo ??
+      item?.funcion ??
+      item?.empleado?.puesto ??
+      "";
+    return normalizarCargoEmpleado(rawCargo);
+  };
+
+  const isEmpleadoActivo = (item) => {
+    const emp = item?.empleado;
+    if (emp && typeof emp === "object") {
+      if (emp.activo === false || emp.deletedAt || emp.eliminado) return false;
+    }
+    return true;
+  };
+
+  const isDirector = (item) =>
+    isEmpleadoActivo(item) &&
+    resolveCargoItem(item) === CARGO_EMPLEADO.DIRECTOR;
+
+  const isAutoridadFallback = (item) =>
+    isEmpleadoActivo(item) &&
     AUTORIDAD_DIRECCION_REGEX.test(
       [
+        item?.empleado?.cargo,
         item?.cargo,
         item?.funcion,
-        item?.empleado?.cargo,
         item?.empleado?.puesto,
       ]
         .filter(Boolean)
@@ -85,10 +120,12 @@ export function selectReferenteDireccion(adscripciones, direccionId = null) {
   };
 
   return (
-    vigentes.find((item) => isAutoridad(item) && isDirectToDireccion(item)) ??
-    vigentes.find((item) => isAutoridad(item)) ??
-    vigentes.find((item) => isDirectToDireccion(item)) ??
-    vigentes[0] ??
+    vigentes.find((item) => isDirector(item) && isDirectToDireccion(item)) ??
+    vigentes.find((item) => isDirector(item)) ??
+    vigentes.find(
+      (item) => isAutoridadFallback(item) && isDirectToDireccion(item),
+    ) ??
+    vigentes.find((item) => isAutoridadFallback(item)) ??
     null
   );
 }

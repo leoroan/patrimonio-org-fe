@@ -20,6 +20,10 @@ import {
 } from "@/features/comprobantes";
 import { useAuth } from "@/hooks/useAuth";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import {
+  CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS,
+  CARGO_EMPLEADO,
+} from "@/domain";
 import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 import {
   extractErrorMessage,
@@ -1054,17 +1058,23 @@ export function Component() {
                         emptyMessage="Sin empleados coincidentes"
                         required
                       />
-                      <input
-                        placeholder="Cargo / rol"
-                        value={respForm.cargoResponsabilidad}
-                        onChange={(e) =>
-                          setRespForm({
-                            ...respForm,
-                            cargoResponsabilidad: e.target.value,
-                          })
-                        }
-                        className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-                      />
+                       <select
+                         value={respForm.cargoResponsabilidad || CARGO_EMPLEADO.ENCARGADO}
+                         onChange={(e) =>
+                           setRespForm({
+                             ...respForm,
+                             cargoResponsabilidad: e.target.value,
+                           })
+                         }
+                         aria-label="Cargo de responsabilidad"
+                         className="h-9 rounded border border-outline bg-surface px-2 text-xs"
+                       >
+                         {CARGOS_RESPONSABILIDAD_OFICINA_OPTIONS.map((opt) => (
+                           <option key={opt.value} value={opt.value}>
+                             {opt.label}
+                           </option>
+                         ))}
+                       </select>
                       <input
                         type="date"
                         value={respForm.fechaDesde}

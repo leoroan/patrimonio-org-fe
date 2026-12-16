@@ -122,7 +122,10 @@ export function Component() {
     if (Array.isArray(raw.adscripcionesEmpleado)) {
       enriched.adscripcionesEmpleado = raw.adscripcionesEmpleado.map((ads) => {
         if (!ads || typeof ads !== "object") return ads;
-        const emp = ads.empleado || empleadoMap.get(String(ads.empleadoId));
+        const empId = ads.empleadoId ?? ads.empleado_id;
+        const emp =
+          ads.empleado ||
+          (empId != null ? empleadoMap.get(String(empId)) : undefined);
         if (emp) {
           const nombre =
             [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
@@ -130,7 +133,13 @@ export function Component() {
             emp.nombre ||
             emp.apellido;
           if (nombre) {
-            return emp.legajo ? `${nombre} (Leg. ${emp.legajo})` : nombre;
+            const detalles = [
+              emp.cargo || "",
+              emp.legajo ? `Leg. ${emp.legajo}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return detalles ? `${nombre} (${detalles})` : nombre;
           }
         }
         return ads;
