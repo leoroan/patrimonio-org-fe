@@ -70,6 +70,12 @@ function formatItemLabel(item, index) {
   if (typeof item !== "object") return String(item);
   const fullName = [item.apellido, item.nombre].filter(Boolean).join(", ");
   if (item.apellido && item.nombre) return fullName;
+  if (item.empleado && typeof item.empleado === "object") {
+    return formatItemLabel(item.empleado, index);
+  }
+  if (item.bien && typeof item.bien === "object") {
+    return formatItemLabel(item.bien, index);
+  }
   return (
     item.nombre ||
     item.descripcion ||

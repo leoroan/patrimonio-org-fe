@@ -97,6 +97,61 @@ export function Component() {
     return map;
   }, [direccionesCatalogo.data]);
 
+  const empleadoMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of empleados.data) {
+      map.set(String(getEntityId(emp)), emp);
+    }
+    return map;
+  }, [empleados.data]);
+
+  const bienMap = useMemo(() => {
+    const map = new Map();
+    for (const bien of bienes.data) {
+      map.set(String(getEntityId(bien)), bien);
+    }
+    return map;
+  }, [bienes.data]);
+
+  const estructuraData = useMemo(() => {
+    const raw = direcciones.estructura;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+
+    const enriched = { ...raw };
+
+    if (Array.isArray(raw.adscripcionesEmpleado)) {
+      enriched.adscripcionesEmpleado = raw.adscripcionesEmpleado.map((ads) => {
+        if (!ads || typeof ads !== "object") return ads;
+        const emp = ads.empleado || empleadoMap.get(String(ads.empleadoId));
+        if (emp) {
+          const nombre =
+            [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
+            emp.nombreCompleto ||
+            emp.nombre ||
+            emp.apellido;
+          if (nombre) {
+            return emp.legajo ? `${nombre} (Leg. ${emp.legajo})` : nombre;
+          }
+        }
+        return ads;
+      });
+    }
+
+    if (Array.isArray(raw.asignaciones)) {
+      enriched.asignaciones = raw.asignaciones.map((asig) => {
+        if (!asig || typeof asig !== "object") return asig;
+        const bien = asig.bien || bienMap.get(String(asig.bienId));
+        if (bien) {
+          const formatted = formatBienOption(bien);
+          if (formatted?.label) return formatted.label;
+        }
+        return asig;
+      });
+    }
+
+    return enriched;
+  }, [direcciones.estructura, empleadoMap, bienMap]);
+
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -1019,7 +1074,7 @@ export function Component() {
           <div className="grid gap-3 pt-2 md:grid-cols-2">
             <ResumenRelacionalCard
               title="Estructura de dirección"
-              data={direcciones.estructura}
+              data={estructuraData}
             />
             <ResumenRelacionalCard
               title="Dependencias de dirección"
