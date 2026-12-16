@@ -1,8 +1,12 @@
 // Clasificador jerárquico de categorías de bien: distingue categoría general y subcategoría/tipo.
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCategoriaBien, useEmpresa } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { categoriaBienService } from "@/services";
+import { queryKeys } from "@/lib/queryClient";
+import { normalizeCollection } from "@/features/ui-mode";
 import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { esJerarquiaValida } from "@/domain";
 import {
@@ -60,6 +64,7 @@ const DEPENDENCY_LABELS = {
 };
 
 const INITIAL_FORM = {
+  tipoNivel: "general",
   nombre: "",
   codigo: "",
   descripcion: "",
@@ -239,15 +244,19 @@ function normalizeDependencias(rawDependencias, subcategoriasCount = 0) {
 }
 
 export function Component() {
-  const { can } = useAuth();
-  const categorias = useCategoriaBien({
-    autoFetch: true,
-    initialParams: { activo: true, page: 1, limit: 10 },
+  const { can, user } = useAuth();
+  const queryClient = useQueryClient();
+
+  // Única consulta TanStack Query compartida para todo el clasificador (evita doble fetch y paginación mezclada).
+  const catalogoQuery = useQuery({
+    queryKey: queryKeys.list("categoriabien", { noPagination: true }),
+    queryFn: ({ signal }) =>
+      categoriaBienService.getAll({ noPagination: true }, { signal }),
+    staleTime: 1000 * 60 * 5,
   });
-  const categoriasLookup = useCategoriaBien({
-    autoFetch: true,
-    initialParams: { noPagination: true },
-  });
+
+  // Hook en modo solo mutaciones/detalle bajo demanda (sin autoFetch duplicado).
+  const categorias = useCategoriaBien({ autoFetch: false });
   const subcategoriasDetalle = useCategoriaBien({
     autoFetch: false,
     initialParams: { page: 1, limit: 5 },
@@ -257,6 +266,16 @@ export function Component() {
     initialParams: { noPagination: true },
   });
 
+  const [filtroActivo, setFiltroActivo] = useState("activas");
+  const [filtroNaturaleza, setFiltroNaturaleza] = useState("");
+  const [genSearch, setGenSearch] = useState("");
+  const [genPage, setGenPage] = useState(1);
+  const [genLimit, setGenLimit] = useState(10);
+  const [subSearch, setSubSearch] = useState("");
+  const [subFiltroPadreId, setSubFiltroPadreId] = useState("");
+  const [subPage, setSubPage] = useState(1);
+  const [subLimit, setSubLimit] = useState(10);
+
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -264,32 +283,125 @@ export function Component() {
   const [selectedCat, setSelectedCat] = useState(null);
   const [subNombre, setSubNombre] = useState("");
 
-  const categoriasGenerales = useMemo(
-    () => categorias.data.filter((c) => !c.categoriaPadreId),
-    [categorias.data],
-  );
+  const allCategorias = useMemo(() => {
+    const { items } = normalizeCollection(catalogoQuery.data);
+    return [...items].sort((a, b) => {
+      const idA = Number(getEntityId(a)) || 0;
+      const idB = Number(getEntityId(b)) || 0;
+      return idB - idA;
+    });
+  }, [catalogoQuery.data]);
 
-  const subcategorias = useMemo(
-    () => categorias.data.filter((c) => Boolean(c.categoriaPadreId)),
-    [categorias.data],
+  const defaultEmpresaId = useMemo(() => {
+    const fromUser =
+      user?.empresaId ??
+      user?.empresa_id ??
+      user?.empleado?.empresaId ??
+      user?.empleado?.empresa_id ??
+      getEntityId(user?.empresa);
+    if (fromUser !== "" && fromUser != null) return String(fromUser);
+    if (empresas.data.length === 1) {
+      return String(getEntityId(empresas.data[0]));
+    }
+    return "";
+  }, [user, empresas.data]);
+
+  const empresaActivaNombre = useMemo(() => {
+    if (!defaultEmpresaId) return "";
+    const match = empresas.data.find(
+      (e) => String(getEntityId(e)) === String(defaultEmpresaId),
+    );
+    return match?.nombre || match?.razonSocial || "";
+  }, [defaultEmpresaId, empresas.data]);
+
+  const mostrarSelectorEmpresa = empresas.data.length > 1;
+
+  const categoriasFiltradasBase = useMemo(() => {
+    return allCategorias.filter((c) => {
+      if (filtroActivo === "activas" && c.activo === false) return false;
+      if (filtroNaturaleza === "MIXTA") {
+        if (
+          c.naturaleza !== "MIXTA" &&
+          c.naturaleza !== "PATRIMONIAL" &&
+          c.naturaleza !== "CONSUMIBLE"
+        ) {
+          return false;
+        }
+      } else if (filtroNaturaleza && c.naturaleza !== filtroNaturaleza) {
+        return false;
+      }
+      return true;
+    });
+  }, [allCategorias, filtroActivo, filtroNaturaleza]);
+
+  const categoriasGeneralesFiltradas = useMemo(() => {
+    const q = genSearch.trim().toLowerCase();
+    return categoriasFiltradasBase.filter((c) => {
+      if (c.categoriaPadreId) return false;
+      if (!q) return true;
+      return (
+        String(c.nombre || "").toLowerCase().includes(q) ||
+        String(c.codigo || "").toLowerCase().includes(q) ||
+        String(c.descripcion || "").toLowerCase().includes(q)
+      );
+    });
+  }, [categoriasFiltradasBase, genSearch]);
+
+  const genTotalPages = Math.max(
+    1,
+    Math.ceil(categoriasGeneralesFiltradas.length / genLimit),
   );
+  const safeGenPage = Math.min(genPage, genTotalPages);
+  const categoriasGeneralesPaginadas = useMemo(() => {
+    const start = (safeGenPage - 1) * genLimit;
+    return categoriasGeneralesFiltradas.slice(start, start + genLimit);
+  }, [categoriasGeneralesFiltradas, safeGenPage, genLimit]);
+
+  const subcategoriasFiltradas = useMemo(() => {
+    const q = subSearch.trim().toLowerCase();
+    return categoriasFiltradasBase.filter((c) => {
+      if (!c.categoriaPadreId) return false;
+      if (
+        subFiltroPadreId &&
+        String(c.categoriaPadreId) !== String(subFiltroPadreId)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(c.nombre || "").toLowerCase().includes(q) ||
+        String(c.codigo || "").toLowerCase().includes(q) ||
+        String(c.descripcion || "").toLowerCase().includes(q)
+      );
+    });
+  }, [categoriasFiltradasBase, subFiltroPadreId, subSearch]);
+
+  const subTotalPages = Math.max(
+    1,
+    Math.ceil(subcategoriasFiltradas.length / subLimit),
+  );
+  const safeSubPage = Math.min(subPage, subTotalPages);
+  const subcategoriasPaginadas = useMemo(() => {
+    const start = (safeSubPage - 1) * subLimit;
+    return subcategoriasFiltradas.slice(start, start + subLimit);
+  }, [subcategoriasFiltradas, safeSubPage, subLimit]);
 
   const categoriasPorId = useMemo(() => {
     const map = new Map();
-    for (const cat of categoriasLookup.data) {
+    for (const cat of allCategorias) {
       map.set(String(getEntityId(cat)), cat);
     }
     return map;
-  }, [categoriasLookup.data]);
+  }, [allCategorias]);
 
   const posiblesPadres = useMemo(
     () =>
-      categoriasLookup.data.filter(
+      allCategorias.filter(
         (cat) =>
           !cat.categoriaPadreId &&
           (!editId || String(getEntityId(cat)) !== String(editId)),
       ),
-    [categoriasLookup.data, editId],
+    [allCategorias, editId],
   );
 
   const empresasOptions = useMemo(
@@ -319,6 +431,12 @@ export function Component() {
     return padre?.nombre || "Categoría general";
   }
 
+  function invalidateCatalogo() {
+    return queryClient.invalidateQueries({
+      queryKey: queryKeys.all("categoriabien"),
+    });
+  }
+
   function handleLimpiar() {
     setEditId(null);
     setForm(INITIAL_FORM);
@@ -326,25 +444,31 @@ export function Component() {
     setShowForm(false);
   }
 
-  function handleNuevaCategoria() {
-    if (showForm && !editId) {
+  function handleAbrirNuevo(tipoNivel = "general") {
+    if (showForm && !editId && form.tipoNivel === tipoNivel) {
       handleLimpiar();
       return;
     }
     setEditId(null);
-    setForm(INITIAL_FORM);
+    setForm({
+      ...INITIAL_FORM,
+      tipoNivel,
+      empresaId: defaultEmpresaId,
+    });
     setFormError("");
     setShowForm(true);
   }
 
   function handleEditar(row) {
+    const esSub = Boolean(row.categoriaPadreId);
     setEditId(getEntityId(row));
     setForm({
+      tipoNivel: esSub ? "sub" : "general",
       nombre: row.nombre ?? "",
       codigo: row.codigo ?? "",
       descripcion: row.descripcion ?? "",
       naturaleza: row.naturaleza || "PATRIMONIAL",
-      empresaId: String(row.empresaId ?? ""),
+      empresaId: String(row.empresaId ?? defaultEmpresaId ?? ""),
       categoriaPadreId: String(row.categoriaPadreId ?? ""),
     });
     setFormError("");
@@ -367,32 +491,44 @@ export function Component() {
     event.preventDefault();
     setFormError("");
 
-    if (!esJerarquiaValida(editId, form.categoriaPadreId)) {
+    const esSubcategoria = form.tipoNivel === "sub";
+    if (esSubcategoria && !form.categoriaPadreId) {
+      setFormError(
+        "Para crear una subcategoría debés seleccionar su Categoría General padre.",
+      );
+      return;
+    }
+
+    const padreFinal = esSubcategoria ? form.categoriaPadreId : "";
+    if (!esJerarquiaValida(editId, padreFinal)) {
       setFormError("Una categoría no puede referenciarse a sí misma como padre.");
       return;
     }
 
+    const empresaEfectiva = form.empresaId || defaultEmpresaId;
     const payload = {
       nombre: form.nombre.trim(),
       naturaleza: form.naturaleza || "PATRIMONIAL",
       ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
       ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
-      ...(form.empresaId
-        ? { empresaId: Number(form.empresaId) || form.empresaId }
+      ...(empresaEfectiva
+        ? { empresaId: Number(empresaEfectiva) || empresaEfectiva }
         : {}),
-      categoriaPadreId: form.categoriaPadreId
-        ? Number(form.categoriaPadreId) || form.categoriaPadreId
-        : null,
+      categoriaPadreId: padreFinal ? Number(padreFinal) || padreFinal : null,
     };
 
     try {
       if (editId) await categorias.update(editId, payload);
       else await categorias.create(payload);
-      categoriasLookup.refreshList({ force: true });
+      await invalidateCatalogo();
+      if (esSubcategoria) setSubPage(1);
+      else setGenPage(1);
       showSuccess(
         editId
           ? "Categoría actualizada correctamente"
-          : "Categoría creada correctamente",
+          : esSubcategoria
+            ? "Subcategoría creada correctamente"
+            : "Categoría general creada correctamente",
       );
       handleLimpiar();
     } catch (err) {
@@ -409,6 +545,7 @@ export function Component() {
     if (!ok) return;
     try {
       await categorias.activar(cId);
+      await invalidateCatalogo();
       showSuccess("Categoría activada correctamente");
     } catch (err) {
       showError("Error al activar categoría", extractErrorMessage(err));
@@ -426,6 +563,7 @@ export function Component() {
     if (!ok) return;
     try {
       await categorias.desactivar(cId);
+      await invalidateCatalogo();
       showSuccess("Categoría desactivada correctamente");
     } catch (err) {
       showError("Error al desactivar categoría", extractErrorMessage(err));
@@ -437,6 +575,7 @@ export function Component() {
     if (!ok) return;
     try {
       await categorias.restaurar(cId);
+      await invalidateCatalogo();
       showSuccess("Categoría restaurada correctamente");
     } catch (err) {
       showError("Error al restaurar categoría", extractErrorMessage(err));
@@ -448,6 +587,7 @@ export function Component() {
     if (!ok) return;
     try {
       await categorias.remove(cId);
+      await invalidateCatalogo();
       showSuccess("Categoría eliminada correctamente");
     } catch (err) {
       showError("Error al eliminar categoría", extractErrorMessage(err));
@@ -495,7 +635,7 @@ export function Component() {
     const selectedId = selectedCat ? String(getEntityId(selectedCat)) : null;
     const fromApi = extractSubcategoriasFromEstructura(estructuraData);
     const fromList = selectedId
-      ? categorias.data.filter(
+      ? allCategorias.filter(
           (c) => String(c.categoriaPadreId ?? "") === selectedId,
         )
       : [];
@@ -509,7 +649,7 @@ export function Component() {
       byId.set(key, existing ? { ...existing, ...item } : item);
     }
     return Array.from(byId.values());
-  }, [estructuraData, categorias.data, selectedCat]);
+  }, [estructuraData, allCategorias, selectedCat]);
 
   const dependenciasItems = useMemo(
     () =>
@@ -532,19 +672,14 @@ export function Component() {
           <>
             <button
               type="button"
-              onClick={() =>
-                categorias
-                  .setFilters({
-                    activo: undefined,
-                    naturaleza: undefined,
-                    naturaleza__in: undefined,
-                  })
-                  .catch(() => {})
-              }
+              onClick={() => {
+                setFiltroActivo("todas");
+                setFiltroNaturaleza("");
+                setGenPage(1);
+                setSubPage(1);
+              }}
               className={`rounded border px-3 py-1.5 text-xs ${
-                categorias.params.activo === undefined &&
-                !categorias.params.naturaleza &&
-                !categorias.params.naturaleza__in
+                filtroActivo === "todas" && !filtroNaturaleza
                   ? "border-primary bg-primary-container font-semibold text-primary"
                   : "border-outline bg-surface"
               }`}
@@ -553,11 +688,13 @@ export function Component() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                categorias.setFilters({ activo: true }).catch(() => {})
-              }
+              onClick={() => {
+                setFiltroActivo("activas");
+                setGenPage(1);
+                setSubPage(1);
+              }}
               className={`rounded border px-3 py-1.5 text-xs ${
-                categorias.params.activo === true
+                filtroActivo === "activas"
                   ? "border-primary bg-primary-container font-semibold text-primary"
                   : "border-outline bg-surface"
               }`}
@@ -565,30 +702,17 @@ export function Component() {
               Solo activas
             </button>
             {NATURALEZA_CATEGORIA.map((nat) => {
-              const isMixta = nat === "MIXTA";
-              const isSelected = isMixta
-                ? Boolean(categorias.params.naturaleza__in)
-                : categorias.params.naturaleza === nat;
+              const isSelected = filtroNaturaleza === nat;
               return (
                 <button
                   key={nat}
                   type="button"
                   title={NATURALEZA_DESCRIPCIONES[nat]}
-                  onClick={() =>
-                    categorias
-                      .setFilters(
-                        isMixta
-                          ? {
-                              naturaleza: undefined,
-                              naturaleza__in: "PATRIMONIAL,CONSUMIBLE",
-                            }
-                          : {
-                              naturaleza: nat,
-                              naturaleza__in: undefined,
-                            },
-                      )
-                      .catch(() => {})
-                  }
+                  onClick={() => {
+                    setFiltroNaturaleza((prev) => (prev === nat ? "" : nat));
+                    setGenPage(1);
+                    setSubPage(1);
+                  }}
                   className={`rounded border px-3 py-1.5 text-xs ${
                     isSelected
                       ? "border-primary bg-primary-container font-semibold text-primary"
@@ -614,7 +738,12 @@ export function Component() {
         ))}
       </div>
 
-      <ErrorMessage message={formError || extractErrorMessage(categorias.error)} />
+      <ErrorMessage
+        message={
+          formError ||
+          extractErrorMessage(catalogoQuery.error || categorias.error)
+        }
+      />
       {categorias.mutating && <LoadingSpinner label="Actualizando clasificador..." />}
 
       {showForm &&
@@ -622,8 +751,19 @@ export function Component() {
           ? can(permiso(ACCIONES.EDITAR, RECURSOS.CATEGORIA_BIEN))
           : can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN))) && (
         <SectionCard
-          title={editId ? `Editar categoría #${editId}` : "Nueva categoría o subcategoría"}
-          focusKey={editId || "nueva-categoria"}
+          title={
+            editId
+              ? `Editar ${form.tipoNivel === "sub" ? "subcategoría" : "categoría general"} #${editId}`
+              : form.tipoNivel === "sub"
+                ? "Nueva subcategoría / tipo de bien"
+                : "Nueva categoría general"
+          }
+          subtitle={
+            empresaActivaNombre && !mostrarSelectorEmpresa
+              ? `Ámbito organizativo: ${empresaActivaNombre}`
+              : undefined
+          }
+          focusKey={editId || `nueva-${form.tipoNivel}`}
           actions={
             <button
               type="button"
@@ -634,64 +774,168 @@ export function Component() {
             </button>
           }
         >
-          <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-6">
-            <input
-              placeholder="Nombre *"
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            />
-            <input
-              placeholder="Código"
-              value={form.codigo}
-              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <input
-              placeholder="Descripción"
-              value={form.descripcion}
-              onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-            />
-            <select
-              value={form.naturaleza}
-              onChange={(e) => setForm({ ...form, naturaleza: e.target.value })}
-              title={NATURALEZA_DESCRIPCIONES[form.naturaleza] || ""}
-              className="h-9 rounded border border-outline bg-surface px-2 text-xs"
-              required
-            >
-              {NATURALEZA_CATEGORIA_OPTIONS.map((opt) => (
-                <option
-                  key={opt.value}
-                  value={opt.value}
-                  title={NATURALEZA_DESCRIPCIONES[opt.value] || ""}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Selector explícito de nivel: Categoría General vs Subcategoría */}
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-on-surface-variant">
+                ¿Qué querés {editId ? "gestionar" : "crear"}? *
+              </span>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      tipoNivel: "general",
+                      categoriaPadreId: "",
+                    }))
+                  }
+                  className={`rounded-lg border p-3 text-left text-xs transition ${
+                    form.tipoNivel === "general"
+                      ? "border-primary bg-primary-container/60 text-on-surface ring-1 ring-primary"
+                      : "border-outline-variant bg-surface hover:border-primary/60"
+                  }`}
                 >
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <SearchableSelect
-              value={form.empresaId}
-              onChange={(val) => setForm({ ...form, empresaId: val })}
-              options={empresasOptions}
-              placeholder="Empresa"
-              emptyMessage="Sin empresas coincidentes"
-            />
-            <SearchableSelect
-              value={form.categoriaPadreId}
-              onChange={(val) =>
-                setForm({ ...form, categoriaPadreId: val })
-              }
-              options={posiblesPadresOptions}
-              placeholder="Categoría general (sin padre)"
-              emptyMessage="Sin categorías coincidentes"
-            />
-            <div className="flex gap-2 md:col-span-6">
+                  <p className="font-semibold text-on-surface">
+                    Categoría general (nivel principal)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                    Agrupa rubros principales sin depender de otra categoría (ej.: Informática, Mobiliario).
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      tipoNivel: "sub",
+                    }))
+                  }
+                  className={`rounded-lg border p-3 text-left text-xs transition ${
+                    form.tipoNivel === "sub"
+                      ? "border-primary bg-primary-container/60 text-on-surface ring-1 ring-primary"
+                      : "border-outline-variant bg-surface hover:border-primary/60"
+                  }`}
+                >
+                  <p className="font-semibold text-on-surface">
+                    Subcategoría / Tipo de bien
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                    Pertenece a una Categoría General existente (ej.: Notebook dentro de Informática).
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {form.tipoNivel === "sub" && (
+                <div className="space-y-1 text-xs sm:col-span-2 lg:col-span-3">
+                  <span className="font-semibold text-on-surface">
+                    Categoría General padre *
+                  </span>
+                  <SearchableSelect
+                    value={form.categoriaPadreId}
+                    onChange={(val) => {
+                      const padre = categoriasPorId.get(String(val));
+                      setForm((prev) => ({
+                        ...prev,
+                        categoriaPadreId: val,
+                        ...(padre?.naturaleza
+                          ? { naturaleza: padre.naturaleza }
+                          : {}),
+                      }));
+                    }}
+                    options={posiblesPadresOptions}
+                    placeholder="Buscá y seleccioná la categoría general a la que pertenece..."
+                    emptyMessage="Sin categorías generales coincidentes"
+                    required
+                  />
+                </div>
+              )}
+
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-on-surface">Nombre *</span>
+                <input
+                  placeholder={
+                    form.tipoNivel === "sub"
+                      ? "Ej.: Notebook, Impresora láser..."
+                      : "Ej.: Informática, Mobiliario..."
+                  }
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  maxLength={120}
+                  className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface"
+                  required
+                />
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-on-surface">Naturaleza *</span>
+                <select
+                  value={form.naturaleza}
+                  onChange={(e) => setForm({ ...form, naturaleza: e.target.value })}
+                  title={NATURALEZA_DESCRIPCIONES[form.naturaleza] || ""}
+                  className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface"
+                  required
+                >
+                  {NATURALEZA_CATEGORIA_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      title={NATURALEZA_DESCRIPCIONES[opt.value] || ""}
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span className="font-medium text-on-surface">Código (opcional)</span>
+                <input
+                  placeholder="Ej.: INF-01"
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  maxLength={30}
+                  className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface"
+                />
+              </label>
+
+              <label className="space-y-1 text-xs sm:col-span-2 lg:col-span-3">
+                <span className="flex items-center justify-between font-medium text-on-surface">
+                  <span>Descripción (opcional)</span>
+                  <span className="text-[11px] font-normal tabular-nums text-on-surface-variant">
+                    {form.descripcion.length}/255
+                  </span>
+                </span>
+                <input
+                  placeholder="Breve aclaración del alcance de esta categoría"
+                  value={form.descripcion}
+                  onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+                  maxLength={255}
+                  className="h-9 w-full rounded border border-outline bg-surface px-2.5 text-sm text-on-surface"
+                />
+              </label>
+
+              {mostrarSelectorEmpresa && (
+                <div className="space-y-1 text-xs sm:col-span-2">
+                  <span className="font-medium text-on-surface">Empresa</span>
+                  <SearchableSelect
+                    value={form.empresaId || defaultEmpresaId}
+                    onChange={(val) => setForm({ ...form, empresaId: val })}
+                    options={empresasOptions}
+                    placeholder="Seleccionar empresa"
+                    emptyMessage="Sin empresas coincidentes"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2">
               <button
                 type="submit"
-                disabled={categorias.mutating || categorias.loading}
-                className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary disabled:opacity-50"
+                disabled={categorias.mutating || catalogoQuery.isLoading}
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
               >
                 {categorias.mutating && <ButtonSpinner />}
                 <span>
@@ -699,13 +943,15 @@ export function Component() {
                     ? "Guardando..."
                     : editId
                       ? "Guardar cambios"
-                      : "Crear categoría"}
+                      : form.tipoNivel === "sub"
+                        ? "Crear subcategoría"
+                        : "Crear categoría general"}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={handleLimpiar}
-                className="rounded border border-outline bg-surface px-3 py-1.5 text-xs"
+                className="rounded border border-outline bg-surface px-3 py-2 text-xs"
               >
                 Cancelar
               </button>
@@ -715,20 +961,46 @@ export function Component() {
       )}
 
       <SectionCard
-        title="Categorías Generales"
-        subtitle="Agrupaciones principales de primer nivel"
+        title={`Categorías Generales (${categoriasGeneralesFiltradas.length})`}
+        subtitle="Agrupaciones principales de primer nivel — ordenadas de la más reciente a la más antigua"
         actions={
           can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN)) ? (
             <button
               type="button"
-              onClick={handleNuevaCategoria}
+              onClick={() => handleAbrirNuevo("general")}
               className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary"
             >
-              {showForm && !editId ? "Cerrar formulario" : "+ Nueva categoría"}
+              {showForm && !editId && form.tipoNivel === "general"
+                ? "Cerrar formulario"
+                : "+ Nueva categoría general"}
             </button>
           ) : null
         }
       >
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={genSearch}
+            onChange={(e) => {
+              setGenSearch(e.target.value);
+              setGenPage(1);
+            }}
+            placeholder="Filtrar categorías generales por nombre o código..."
+            className="h-9 w-full max-w-sm rounded border border-outline bg-surface px-2.5 text-xs text-on-surface"
+          />
+          {genSearch && (
+            <button
+              type="button"
+              onClick={() => {
+                setGenSearch("");
+                setGenPage(1);
+              }}
+              className="rounded border border-outline bg-surface px-2.5 py-1.5 text-xs"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
@@ -745,16 +1017,80 @@ export function Component() {
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
-          rows={categoriasGenerales}
-          loading={categorias.loading}
+          rows={categoriasGeneralesPaginadas}
+          loading={catalogoQuery.isLoading}
           renderActions={renderRowActions}
+        />
+        <Pagination
+          pagination={{
+            page: safeGenPage,
+            limit: genLimit,
+            total: categoriasGeneralesFiltradas.length,
+            totalPages: genTotalPages,
+          }}
+          onPageChange={setGenPage}
+          onLimitChange={(nextLimit) => {
+            setGenLimit(nextLimit);
+            setGenPage(1);
+          }}
+          loading={catalogoQuery.isLoading}
         />
       </SectionCard>
 
       <SectionCard
-        title="Subcategorías / Tipos de Bien"
+        title={`Subcategorías / Tipos de Bien (${subcategoriasFiltradas.length})`}
         subtitle="Tipos específicos de activos que pertenecen a una Categoría General"
+        actions={
+          can(permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN)) ? (
+            <button
+              type="button"
+              onClick={() => handleAbrirNuevo("sub")}
+              className="rounded border border-primary bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary-container"
+            >
+              {showForm && !editId && form.tipoNivel === "sub"
+                ? "Cerrar formulario"
+                : "+ Nueva subcategoría"}
+            </button>
+          ) : null
+        }
       >
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={subSearch}
+            onChange={(e) => {
+              setSubSearch(e.target.value);
+              setSubPage(1);
+            }}
+            placeholder="Filtrar subcategorías por nombre o código..."
+            className="h-9 w-full max-w-xs rounded border border-outline bg-surface px-2.5 text-xs text-on-surface"
+          />
+          <div className="w-full max-w-xs">
+            <SearchableSelect
+              value={subFiltroPadreId}
+              onChange={(val) => {
+                setSubFiltroPadreId(val);
+                setSubPage(1);
+              }}
+              options={posiblesPadresOptions}
+              placeholder="Filtrar por categoría general..."
+              emptyMessage="Sin categorías generales"
+            />
+          </div>
+          {(subSearch || subFiltroPadreId) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubSearch("");
+                setSubFiltroPadreId("");
+                setSubPage(1);
+              }}
+              className="rounded border border-outline bg-surface px-2.5 py-1.5 text-xs"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
         <DataTable
           actionsWidthClass="w-52"
           columns={[
@@ -771,15 +1107,23 @@ export function Component() {
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
-          rows={subcategorias}
-          loading={categorias.loading}
+          rows={subcategoriasPaginadas}
+          loading={catalogoQuery.isLoading}
           renderActions={renderRowActions}
         />
         <Pagination
-          pagination={categorias.pagination}
-          onPageChange={categorias.setPage}
-          onLimitChange={categorias.setLimit}
-          loading={categorias.loading}
+          pagination={{
+            page: safeSubPage,
+            limit: subLimit,
+            total: subcategoriasFiltradas.length,
+            totalPages: subTotalPages,
+          }}
+          onPageChange={setSubPage}
+          onLimitChange={(nextLimit) => {
+            setSubLimit(nextLimit);
+            setSubPage(1);
+          }}
+          loading={catalogoQuery.isLoading}
         />
       </SectionCard>
 
@@ -812,8 +1156,7 @@ export function Component() {
                     nombre: subNombre.trim(),
                   });
                   subcategoriasDetalle.refreshList({ force: true });
-                  categoriasLookup.refreshList({ force: true });
-                  categorias.refreshList({ force: true });
+                  await invalidateCatalogo();
                   showSuccess("Subcategoría creada correctamente");
                   setSubNombre("");
                 } catch (err) {
