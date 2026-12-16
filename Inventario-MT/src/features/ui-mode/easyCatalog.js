@@ -29,6 +29,7 @@ export const PROFILES = Object.freeze({
       "insumos",
       "mantenimiento",
       "historial",
+      "reportes",
     ]),
   }),
   [PROFILE_IDS.MANTENIMIENTO]: Object.freeze({
@@ -44,6 +45,7 @@ export const PROFILES = Object.freeze({
       "explorar",
       "historial",
       "movimientos",
+      "reportes",
     ]),
   }),
   [PROFILE_IDS.ESTRUCTURA]: Object.freeze({
@@ -58,6 +60,7 @@ export const PROFILES = Object.freeze({
       "explorar",
       "movimientos",
       "historial",
+      "reportes",
     ]),
   }),
   [PROFILE_IDS.PATRIMONIO_CONSULTA]: Object.freeze({
@@ -74,6 +77,7 @@ export const PROFILES = Object.freeze({
       "movimientos",
       "insumos",
       "mantenimiento",
+      "reportes",
     ]),
   }),
 });
@@ -211,6 +215,23 @@ export const EASY_MODULES = Object.freeze([
     phase: 3,
     fallbackLegacyTo: "/insumos/stock",
     fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+  }),
+  Object.freeze({
+    id: "reportes",
+    to: "/facil/reportes",
+    end: false,
+    label: "Reportes",
+    shortLabel: "Reportes",
+    description:
+      "Generá y descargá reportes PDF del estado actual de bienes patrimoniales y stock de insumos.",
+    icon: "bi-file-earmark-bar-graph",
+    permiso: Object.freeze([
+      permiso(ACCIONES.VER, RECURSOS.BIEN),
+      permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+      permiso(ACCIONES.VER, RECURSOS.INSUMO),
+    ]),
+    alwaysVisible: false,
+    phase: 3,
   }),
 ]);
 
