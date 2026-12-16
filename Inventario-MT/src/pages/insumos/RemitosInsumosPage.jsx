@@ -8,7 +8,7 @@ import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
 import { ESTADOS_REMITO } from "@/domain";
 import {
   extractErrorMessage,
-  formatDateValue,
+  formatDateTimeValue,
   getEntityId,
 } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
@@ -20,6 +20,7 @@ import ButtonSpinner from "@/components/base/ButtonSpinner";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
+import TableToolbar from "@/components/base/TableToolbar";
 import {
   formatAuthenticatedOperatorLabel,
   getAuthenticatedEmpleadoId,
@@ -97,7 +98,7 @@ export function Component() {
   );
   const remitos = useRemitoInsumo({
     autoFetch: true,
-    initialParams: { page: 1, limit: 10 },
+    initialParams: { page: 1, limit: 10, order: "createdAt", direction: "DESC" },
   });
   const empleados = useEmpleado({
     autoFetch: true,
@@ -532,6 +533,38 @@ export function Component() {
           ) : null
         }
       >
+        <TableToolbar
+          crud={remitos}
+          searchFields={["numero", "remitoProveedor", "observaciones"]}
+          searchPlaceholder="Buscar por número, remito proveedor u observaciones..."
+          sortOptions={[
+            { value: "createdAt", label: "Fecha y hora" },
+            { value: "fecha", label: "Fecha de remito" },
+            { value: "numero", label: "Número" },
+            { value: "estado", label: "Estado" },
+          ]}
+          defaultOrder="createdAt"
+          defaultDirection="DESC"
+          extraFilters={{
+            estado: filtroEstado === "TODOS" ? undefined : filtroEstado,
+          }}
+          hasExtraFilters={filtroEstado !== "TODOS"}
+          onResetExtraFilters={() => setFiltroEstado("TODOS")}
+        >
+          <select
+            aria-label="Filtrar por estado"
+            value={filtroEstado}
+            onChange={(e) => handleFiltroEstado(e.target.value)}
+            className="h-9 rounded border border-outline bg-surface px-2.5 text-xs text-on-surface"
+          >
+            <option value="TODOS">Todos los estados</option>
+            {ESTADOS_REMITO.map((est) => (
+              <option key={est} value={est}>
+                {est}
+              </option>
+            ))}
+          </select>
+        </TableToolbar>
         <DataTable
           actionsWidthClass="w-40"
           columns={[
@@ -542,8 +575,8 @@ export function Component() {
             },
             {
               key: "fecha",
-              label: "Fecha",
-              render: (r) => formatDateValue(r.fecha ?? r.createdAt),
+              label: "Fecha y hora",
+              render: (r) => formatDateTimeValue(r.createdAt ?? r.fecha),
             },
             {
               key: "estado",

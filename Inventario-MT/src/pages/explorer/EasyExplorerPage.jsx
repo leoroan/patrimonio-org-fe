@@ -874,45 +874,61 @@ export function Component() {
     return items.filter((item) => isVigenteRecord(item));
   }, [responsabilidadesQuery.data]);
 
-  const responsableVigente = responsablesVigentes[0] ?? null;
+  const missingRespEmpIds = useMemo(() => {
+    if (!canVerEmpleado) return [];
+    const ids = new Set();
+    for (const resp of responsablesVigentes) {
+      if (resp?.empleado?.nombre || resp?.empleado?.apellido) continue;
+      const empId =
+        resp?.empleadoId ?? resp?.empleado_id ?? getEntityId(resp?.empleado);
+      const strId = empId !== "" && empId != null ? String(empId) : "";
+      if (strId) ids.add(strId);
+    }
+    return Array.from(ids);
+  }, [responsablesVigentes, canVerEmpleado]);
 
-  const respEmpId = responsableVigente
-    ? (responsableVigente.empleadoId ??
-        responsableVigente.empleado_id ??
-        getEntityId(responsableVigente.empleado))
-    : null;
-  const respEmpIdStr =
-    respEmpId !== "" && respEmpId != null ? String(respEmpId) : "";
-  const needsRespEmpHydration = Boolean(
-    respEmpIdStr &&
-      canVerEmpleado &&
-      !(
-        responsableVigente?.empleado?.nombre ||
-        responsableVigente?.empleado?.apellido
-      ),
-  );
-
-  const responsableEmpleadoQuery = useQuery({
-    queryKey: queryKeys.detail("empleado", respEmpIdStr),
-    queryFn: ({ signal }) => empleadoService.getById(respEmpIdStr, { signal }),
-    enabled: needsRespEmpHydration,
-    staleTime: 1000 * 60 * 5,
+  const hydratedRespEmpQueries = useQueries({
+    queries: missingRespEmpIds.map((empId) => ({
+      queryKey: queryKeys.detail("empleado", empId),
+      queryFn: ({ signal }) => empleadoService.getById(empId, { signal }),
+      enabled: Boolean(empId && canVerEmpleado),
+      staleTime: 1000 * 60 * 5,
+    })),
   });
 
-  const responsableHidratado = useMemo(() => {
-    if (!responsableVigente) return null;
-    const hydratedEmp = unwrapEntity(responsableEmpleadoQuery.data);
-    if (
-      hydratedEmp &&
-      !(
-        responsableVigente.empleado?.nombre ||
-        responsableVigente.empleado?.apellido
-      )
-    ) {
-      return { ...responsableVigente, empleado: hydratedEmp };
-    }
-    return responsableVigente;
-  }, [responsableVigente, responsableEmpleadoQuery.data]);
+  const respEmpLookup = useMemo(() => {
+    const map = new Map();
+    missingRespEmpIds.forEach((empId, index) => {
+      const entity = unwrapEntity(hydratedRespEmpQueries[index]?.data);
+      if (entity) map.set(empId, entity);
+    });
+    return map;
+  }, [missingRespEmpIds, hydratedRespEmpQueries]);
+
+  const loadingRespEmpIds = useMemo(() => {
+    const set = new Set();
+    missingRespEmpIds.forEach((empId, index) => {
+      if (hydratedRespEmpQueries[index]?.isLoading) {
+        set.add(empId);
+      }
+    });
+    return set;
+  }, [missingRespEmpIds, hydratedRespEmpQueries]);
+
+  const responsablesVigentesHidratados = useMemo(
+    () =>
+      responsablesVigentes.map((resp) => {
+        if (resp?.empleado?.nombre || resp?.empleado?.apellido) return resp;
+        const empId =
+          resp?.empleadoId ?? resp?.empleado_id ?? getEntityId(resp?.empleado);
+        const empIdStr = empId !== "" && empId != null ? String(empId) : "";
+        const hydratedEmp = empIdStr ? respEmpLookup.get(empIdStr) : null;
+        return hydratedEmp ? { ...resp, empleado: hydratedEmp } : resp;
+      }),
+    [responsablesVigentes, respEmpLookup],
+  );
+
+  const responsableHidratado = responsablesVigentesHidratados[0] ?? null;
 
   // Fallback institucional: si la oficina no tiene responsable propio vigente, hereda el referente vigente de su Dirección.
   const oficinaDireccionId = useMemo(() => {
@@ -2048,22 +2064,16 @@ export function Component() {
                   )
                 ) : (
                   <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {responsablesVigentes.map((resp, idx) => {
-                      const respId = getEntityId(resp);
+                    {responsablesVigentesHidratados.map((respEfectivo) => {
+                      const respId = getEntityId(respEfectivo);
                       const empId =
-                        resp.empleadoId ??
-                        resp.empleado_id ??
-                        getEntityId(resp.empleado);
+                        respEfectivo.empleadoId ??
+                        respEfectivo.empleado_id ??
+                        getEntityId(respEfectivo.empleado);
                       const empIdStr =
                         empId !== "" && empId != null ? String(empId) : "";
-                      const respEfectivo =
-                        idx === 0 && responsableHidratado
-                          ? responsableHidratado
-                          : resp;
                       const isLoadingRespEmp =
-                        idx === 0 &&
-                        needsRespEmpHydration &&
-                        responsableEmpleadoQuery.isLoading;
+                        Boolean(empIdStr) && loadingRespEmpIds.has(empIdStr);
                       const empDisplay = formatEmpleadoDisplay(
                         respEfectivo.empleado,
                         empIdStr,
