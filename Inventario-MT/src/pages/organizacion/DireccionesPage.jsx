@@ -207,7 +207,17 @@ export function Component() {
   );
 
   const bienOptions = useMemo(
-    () => bienes.data.map(formatBienOption),
+    () =>
+      bienes.data
+        .filter(
+          (b) =>
+            b &&
+            b.activo !== false &&
+            !b.deletedAt &&
+            !b.eliminado &&
+            String(b.estado || "").toUpperCase() === "DISPONIBLE",
+        )
+        .map(formatBienOption),
     [bienes.data],
   );
 
@@ -930,7 +940,10 @@ export function Component() {
                               : {}),
                           });
                           setAdsForm({ empleadoId: "", fechaDesde: "" });
-                          await direcciones.fetchDependencias(selectedId);
+                          await Promise.allSettled([
+                            direcciones.fetchEstructura(selectedId),
+                            direcciones.fetchDependencias(selectedId),
+                          ]);
                           showSuccess("Empleado adscripto");
                         } catch (err) {
                           showError(
@@ -1010,7 +1023,14 @@ export function Component() {
                               : {}),
                           });
                           setAsigForm({ bienId: "", fechaDesde: "" });
-                          await direcciones.fetchDependencias(selectedId);
+                          await Promise.allSettled([
+                            direcciones.fetchEstructura(selectedId),
+                            direcciones.fetchDependencias(selectedId),
+                            bienes.fetchAll(
+                              { noPagination: true },
+                              { silent: true },
+                            ),
+                          ]);
                           showSuccess("Bien asignado");
                         } catch (err) {
                           showError(

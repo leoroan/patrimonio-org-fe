@@ -50,6 +50,29 @@ function getTodayLocalIso() {
   return `${y}-${m}-${d}`;
 }
 
+function extractCreatedId(response) {
+  const entity = unwrapEntity(response);
+  const entityId = getEntityId(entity);
+  if (entityId !== "" && entityId != null) return entityId;
+
+  const directId = getEntityId(response);
+  if (directId !== "" && directId != null) return directId;
+
+  const candidateText =
+    typeof response === "string"
+      ? response
+      : typeof response?.payload === "string"
+        ? response.payload
+        : typeof response?.data === "string"
+          ? response.data
+          : typeof response?.message === "string"
+            ? response.message
+            : "";
+
+  const match = candidateText.match(/ID\s*:\s*(\d+)/i);
+  return match ? Number(match[1]) : "";
+}
+
 function EasyEmpleadoModalBody({ onClose, onCreated }) {
   const queryClient = useQueryClient();
   const { can } = useAuth();
@@ -244,22 +267,30 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
     setSaving(true);
     try {
       const response = await empleadoService.create(payload);
-      const createdEmpleado = unwrapEntity(response) || response;
-      const createdId = getEntityId(createdEmpleado);
+      const createdId = extractCreatedId(response);
+      const createdEmpleado = unwrapEntity(response) || {
+        ...(createdId !== "" ? { id: createdId } : {}),
+        ...payload,
+      };
 
       let adscripcionErrorMsg = "";
-      if (showOrgSection && form.direccionId && createdId != null && createdId !== "") {
-        try {
-          await adscripcionEmpleadoService.create({
-            empleadoId: Number(createdId) || createdId,
-            direccionId: Number(form.direccionId) || form.direccionId,
-            oficinaId: form.oficinaId
-              ? Number(form.oficinaId) || form.oficinaId
-              : null,
-            fechaDesde: getTodayLocalIso(),
-          });
-        } catch (adsErr) {
-          adscripcionErrorMsg = extractErrorMessage(adsErr);
+      if (showOrgSection && form.direccionId) {
+        if (createdId != null && createdId !== "") {
+          try {
+            await adscripcionEmpleadoService.create({
+              empleadoId: Number(createdId) || createdId,
+              direccionId: Number(form.direccionId) || form.direccionId,
+              oficinaId: form.oficinaId
+                ? Number(form.oficinaId) || form.oficinaId
+                : null,
+              fechaDesde: getTodayLocalIso(),
+            });
+          } catch (adsErr) {
+            adscripcionErrorMsg = extractErrorMessage(adsErr);
+          }
+        } else {
+          adscripcionErrorMsg =
+            "No se pudo obtener el ID del empleado recién creado para vincular su dirección.";
         }
       }
 

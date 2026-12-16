@@ -17,7 +17,7 @@ export const direccionService = Object.freeze({
   crearOficina: (id, data, options = {}) =>
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/oficinas`, data, options),
   crearAdscripcion: (id, data, options = {}) =>
-    api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/adscripciones`, data, options),
+    api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/adscripciones-empleado`, data, options),
   crearAsignacion: (id, data, options = {}) =>
     api.post(`${RESOURCE_PATH}/${encodeURIComponent(id)}/asignaciones`, data, options),
   activar: (id, options = {}) =>
