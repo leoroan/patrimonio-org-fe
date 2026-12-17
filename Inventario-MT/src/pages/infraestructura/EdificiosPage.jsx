@@ -30,7 +30,7 @@ import {
 const INITIAL_FORM = {
   nombre: "",
   codigo: "",
-  direccion: "",
+  domicilio: "",
   localidad: "",
   empresaId: "",
 };
@@ -90,7 +90,7 @@ export function Component() {
     setForm({
       nombre: row.nombre ?? "",
       codigo: row.codigo ?? "",
-      direccion: row.direccion ?? row.domicilio ?? "",
+      domicilio: row.domicilio ?? "",
       localidad: row.localidad ?? "",
       empresaId: String(row.empresaId ?? ""),
     });
@@ -102,7 +102,7 @@ export function Component() {
     const payload = {
       nombre: form.nombre.trim(),
       ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
-      ...(form.direccion.trim() ? { direccion: form.direccion.trim() } : {}),
+      domicilio: form.domicilio.trim(),
       ...(form.localidad.trim() ? { localidad: form.localidad.trim() } : {}),
       ...(form.empresaId
         ? { empresaId: Number(form.empresaId) || form.empresaId }
@@ -196,11 +196,12 @@ export function Component() {
             />
           </label>
           <label className="space-y-1 text-xs">
-            <span>Domicilio</span>
+            <span>Domicilio *</span>
             <input
-              value={form.direccion}
-              onChange={(e) => setForm({ ...form, direccion: e.target.value })}
+              value={form.domicilio}
+              onChange={(e) => setForm({ ...form, domicilio: e.target.value })}
               className="h-9 w-full rounded border border-outline bg-surface px-2 text-sm"
+              required
             />
           </label>
           <label className="space-y-1 text-xs">
@@ -265,7 +266,7 @@ export function Component() {
       >
         <TableToolbar
           crud={edificios}
-          searchFields={["nombre", "direccion"]}
+          searchFields={["nombre", "domicilio"]}
           searchPlaceholder="Buscar por nombre o domicilio..."
           sortOptions={[
             { value: "nombre", label: "Nombre" },
@@ -278,9 +279,9 @@ export function Component() {
           columns={[
             { key: "nombre", label: "Nombre" },
             {
-              key: "direccion",
+              key: "domicilio",
               label: "Domicilio",
-              render: (r) => r.direccion || r.domicilio || "—",
+              render: (r) => r.domicilio || "—",
             },
             ...((empresas.data?.length ?? 0) > 1
               ? [
