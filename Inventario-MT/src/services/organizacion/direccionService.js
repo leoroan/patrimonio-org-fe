@@ -24,4 +24,15 @@ export const direccionService = Object.freeze({
     api.put(`${RESOURCE_PATH}/${encodeURIComponent(id)}/activar`, undefined, options),
   desactivar: (id, options = {}) =>
     api.put(`${RESOURCE_PATH}/${encodeURIComponent(id)}/desactivar`, undefined, options),
+  getResumenTraspasoDirector: (id, options = {}) =>
+    api.get(
+      `${RESOURCE_PATH}/${encodeURIComponent(id)}/traspaso-director/resumen`,
+      options,
+    ),
+  traspasarDirector: (id, data, options = {}) =>
+    api.post(
+      `${RESOURCE_PATH}/${encodeURIComponent(id)}/traspaso-director`,
+      data,
+      options,
+    ),
 });

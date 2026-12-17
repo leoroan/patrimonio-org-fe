@@ -104,7 +104,6 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
   const showOrgSection = canCrearAdscripcion && canVerDireccion;
 
   const [form, setForm] = useState(INITIAL_FORM);
-  const [superiorTouched, setSuperiorTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
@@ -177,10 +176,15 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
   }, [superioresActivos, form.cargo]);
 
-  const direccionesOptions = useMemo(() => {
+  const direccionesList = useMemo(() => {
     const { items } = normalizeCollection(direccionesQuery.data);
-    return items
-      .filter((dir) => dir.activo !== false && !dir.deletedAt && !dir.eliminado)
+    return items.filter(
+      (dir) => dir.activo !== false && !dir.deletedAt && !dir.eliminado,
+    );
+  }, [direccionesQuery.data]);
+
+  const direccionesOptions = useMemo(() => {
+    return direccionesList
       .map((dir) => {
         const dId = getEntityId(dir);
         return {
@@ -190,24 +194,27 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
-  }, [direccionesQuery.data]);
+  }, [direccionesList]);
 
-  const oficinasOptions = useMemo(() => {
+  const oficinasList = useMemo(() => {
     if (!form.direccionId) return [];
     const { items } = normalizeCollection(oficinasQuery.data);
-    return items
-      .filter((ofi) => {
-        if (ofi.activo === false || ofi.deletedAt || ofi.eliminado) {
-          return false;
-        }
-        const ofiDirId =
-          ofi.direccionId ?? ofi.direccion_id ?? getEntityId(ofi.direccion);
-        return (
-          ofiDirId == null ||
-          ofiDirId === "" ||
-          String(ofiDirId) === String(form.direccionId)
-        );
-      })
+    return items.filter((ofi) => {
+      if (ofi.activo === false || ofi.deletedAt || ofi.eliminado) {
+        return false;
+      }
+      const ofiDirId =
+        ofi.direccionId ?? ofi.direccion_id ?? getEntityId(ofi.direccion);
+      return (
+        ofiDirId == null ||
+        ofiDirId === "" ||
+        String(ofiDirId) === String(form.direccionId)
+      );
+    });
+  }, [oficinasQuery.data, form.direccionId]);
+
+  const oficinasOptions = useMemo(() => {
+    return oficinasList
       .map((ofi) => {
         const oId = getEntityId(ofi);
         const edificioNombre =
@@ -226,58 +233,131 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
-  }, [oficinasQuery.data, form.direccionId]);
+  }, [oficinasList]);
+
+  const selectedDireccionObj = useMemo(
+    () =>
+      form.direccionId
+        ? direccionesList.find(
+            (d) => String(getEntityId(d)) === String(form.direccionId),
+          ) ?? null
+        : null,
+    [direccionesList, form.direccionId],
+  );
+
+  const selectedOficinaObj = useMemo(
+    () =>
+      form.oficinaId
+        ? oficinasList.find(
+            (o) => String(getEntityId(o)) === String(form.oficinaId),
+          ) ?? null
+        : null,
+    [oficinasList, form.oficinaId],
+  );
 
   const adscripcionesDirParams = useMemo(
     () => ({ direccionId: form.direccionId }),
     [form.direccionId],
   );
 
+  const hasBackendDirectorVigente = Boolean(
+    selectedDireccionObj?.directorVigente?.empleado,
+  );
+
   const adscripcionesDirQuery = useQuery({
     queryKey: queryKeys.list("adscripcionempleado-vigentes", adscripcionesDirParams),
     queryFn: ({ signal }) =>
       adscripcionEmpleadoService.getVigentes(adscripcionesDirParams, { signal }),
-    enabled: Boolean(showOrgSection && canVerAdscripcion && form.direccionId),
+    enabled: Boolean(
+      showOrgSection &&
+        canVerAdscripcion &&
+        form.direccionId &&
+        !hasBackendDirectorVigente,
+    ),
     staleTime: 1000 * 60 * 2,
   });
 
-  const suggestedDirectorId = useMemo(() => {
-    if (!form.direccionId || form.cargo === CARGO_EMPLEADO.DIRECTOR) return "";
+  // Vista previa informativa del superior efectivo automático (sin prellenar superiorId estático).
+  const autoSuperiorPreview = useMemo(() => {
+    if (!form.direccionId) return null;
+
+    if (form.cargo === CARGO_EMPLEADO.DIRECTOR) {
+      const parentId = selectedDireccionObj?.direccionPadreId;
+      if (!parentId) return null;
+      const parentDir = direccionesList.find(
+        (d) => String(getEntityId(d)) === String(parentId),
+      );
+      const parentDirEmp = parentDir?.directorVigente?.empleado ?? null;
+      if (parentDirEmp) {
+        return {
+          empleado: parentDirEmp,
+          origenLabel: "Director/a de la Dirección padre",
+        };
+      }
+      return null;
+    }
+
+    if (
+      form.cargo === CARGO_EMPLEADO.EMPLEADO &&
+      selectedOficinaObj?.responsableEfectivo?.empleado
+    ) {
+      const resp = selectedOficinaObj.responsableEfectivo;
+      return {
+        empleado: resp.empleado,
+        origenLabel:
+          resp.origen === "OFICINA"
+            ? "Encargado/a de la oficina"
+            : "Director/a de la dirección",
+      };
+    }
+
+    const dirEmp = selectedDireccionObj?.directorVigente?.empleado ?? null;
+    if (dirEmp && puedeSupervisarCargo(dirEmp.cargo, form.cargo)) {
+      return {
+        empleado: dirEmp,
+        origenLabel: "Director/a de la dirección",
+      };
+    }
+
     const { items } = normalizeCollection(adscripcionesDirQuery.data);
     const directorAds = selectReferenteDireccion(
       items,
       form.direccionId,
       empleadoActivoMap,
     );
-    if (!directorAds) return "";
+    if (!directorAds) return null;
     const dirEmpId =
       directorAds.empleadoId ??
       directorAds.empleado_id ??
       getEntityId(directorAds.empleado);
-    if (dirEmpId == null || dirEmpId === "") return "";
     const empObj =
-      directorAds.empleado || empleadoActivoMap.get(String(dirEmpId));
-    if (empObj && !puedeSupervisarCargo(empObj.cargo, form.cargo)) return "";
-    return String(dirEmpId);
+      directorAds.empleado ||
+      (dirEmpId != null ? empleadoActivoMap.get(String(dirEmpId)) : null);
+    if (!empObj || !puedeSupervisarCargo(empObj.cargo, form.cargo)) return null;
+    return {
+      empleado: empObj,
+      origenLabel: "Director/a de la dirección",
+    };
   }, [
     adscripcionesDirQuery.data,
+    direccionesList,
     empleadoActivoMap,
     form.cargo,
     form.direccionId,
+    selectedDireccionObj,
+    selectedOficinaObj,
   ]);
-
-  const effectiveSuperiorId = superiorTouched
-    ? form.superiorId
-    : form.superiorId || suggestedDirectorId;
 
   const formId = "easy-nuevo-empleado-form";
 
   function handleCargoChange(nextCargo) {
     setForm((prev) => {
-      const currentSupId = prev.superiorId || (!superiorTouched ? suggestedDirectorId : "");
-      const supEmp = currentSupId ? empleadoActivoMap.get(String(currentSupId)) : null;
+      const supEmp = prev.superiorId
+        ? empleadoActivoMap.get(String(prev.superiorId))
+        : null;
       const sigueValido =
-        !currentSupId || (supEmp && puedeSupervisarCargo(supEmp.cargo, nextCargo));
+        !prev.superiorId ||
+        (supEmp && puedeSupervisarCargo(supEmp.cargo, nextCargo));
       return {
         ...prev,
         cargo: nextCargo,
@@ -349,8 +429,8 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
       ...(email ? { email } : {}),
       ...(telefono ? { telefono } : {}),
       ...(cargo ? { cargo } : {}),
-      superiorId: effectiveSuperiorId
-        ? Number(effectiveSuperiorId) || effectiveSuperiorId
+      superiorId: form.superiorId
+        ? Number(form.superiorId) || form.superiorId
         : null,
     };
 
@@ -585,29 +665,55 @@ function EasyEmpleadoModalBody({ onClose, onCreated }) {
 
             {canVerEmpleado && (
               <div className="space-y-1 text-xs sm:col-span-2">
-                <span className="font-medium text-on-surface">
-                  Superior directo
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-on-surface">
+                    Superior directo (opcional · sobrescritura manual)
+                  </span>
+                  {form.superiorId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, superiorId: "" }))
+                      }
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Usar automático
+                    </button>
+                  )}
+                </div>
                 <SearchableSelect
-                  value={effectiveSuperiorId}
-                  onChange={(val) => {
-                    setSuperiorTouched(true);
-                    setForm((prev) => ({ ...prev, superiorId: val }));
-                  }}
+                  value={form.superiorId}
+                  onChange={(val) =>
+                    setForm((prev) => ({ ...prev, superiorId: val }))
+                  }
                   options={superioresOptions}
                   placeholder={
                     superioresQuery.isLoading
                       ? "Cargando personal activo..."
-                      : "Sin superior asignado"
+                      : "Automático según estructura (recomendado)"
                   }
                   emptyMessage="Sin superiores de jerarquía compatible"
                   disabled={saving || superioresQuery.isLoading}
                 />
-                {!superiorTouched && !form.superiorId && suggestedDirectorId && (
+                {!form.superiorId && autoSuperiorPreview ? (
                   <span className="block text-[11px] text-primary">
-                    Sugerido automáticamente según el Director/a vigente de la Dirección seleccionada.
+                    Superior efectivo automático:{" "}
+                    <strong>
+                      {[
+                        autoSuperiorPreview.empleado.apellido,
+                        autoSuperiorPreview.empleado.nombre,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </strong>{" "}
+                    ({autoSuperiorPreview.origenLabel}).
                   </span>
-                )}
+                ) : !form.superiorId ? (
+                  <span className="block text-[11px] text-on-surface-variant">
+                    Se resolverá automáticamente según la Dirección u Oficina
+                    donde quede adscripto el empleado.
+                  </span>
+                ) : null}
               </div>
             )}
           </div>

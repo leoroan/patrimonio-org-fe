@@ -1772,11 +1772,122 @@ export async function registrarTraspasoResponsableOficina({
   };
 }
 
+const TRASPASO_DIRECTOR_CACHE_RESOURCES = Object.freeze([
+  "direccion",
+  "oficina",
+  "adscripcionempleado",
+  "empleado",
+  "responsabilidadoficina",
+  "remito",
+  "remitodetalle",
+  "movimientobien",
+  "edificio",
+]);
+
+/**
+ * Registra el traspaso atómico de Director/a de una Dirección (cierre de adscripción saliente,
+ * promoción/alta de titular entrante, opcional degradación/continuidad del saliente y emisión de Remito/Acta).
+ *
+ * @param {object} params
+ * @returns {Promise<{
+ *   direccion: object|null,
+ *   directorAnterior: object|null,
+ *   directorNuevo: object|null,
+ *   adscripcionAnterior: object|null,
+ *   adscripcionNueva: object|null,
+ *   oficinasAbarcadas: Array<object>,
+ *   empleadosDireccion: Array<object>,
+ *   remito: object|null,
+ *   remitoDetalles: Array<object>,
+ *   bienesDirectosCount: number,
+ *   bienesOficinasCount: number,
+ *   bienesCustodiaDireccionCount: number,
+ * }>}
+ */
+export async function registrarTraspasoDirectorDireccion({
+  direccionId,
+  nuevoDirectorEmpleadoId,
+  fechaTraspaso = "",
+  observaciones = "",
+  generarRemito = true,
+  degradarSalienteAEmpleado = false,
+  mantenerSalienteEnDireccion = false,
+  signal,
+} = {}) {
+  const resolvedDireccionId = toNumericOrRawId(direccionId);
+  const resolvedNuevoDirectorId = toNumericOrRawId(nuevoDirectorEmpleadoId);
+
+  if (!resolvedDireccionId) {
+    throw new Error("Debe indicar la dirección sobre la cual se realiza el traspaso.");
+  }
+  if (!resolvedNuevoDirectorId) {
+    throw new Error("Debe seleccionar el nuevo Director/a entrante.");
+  }
+
+  const degradar = Boolean(degradarSalienteAEmpleado);
+  const payload = {
+    nuevoDirectorEmpleadoId: resolvedNuevoDirectorId,
+    ...(fechaTraspaso ? { fechaTraspaso: String(fechaTraspaso).slice(0, 10) } : {}),
+    ...(String(observaciones ?? "").trim()
+      ? { observaciones: String(observaciones).trim() }
+      : {}),
+    generarRemito: Boolean(generarRemito),
+    degradarSalienteAEmpleado: degradar,
+    mantenerSalienteEnDireccion: degradar ? Boolean(mantenerSalienteEnDireccion) : false,
+  };
+
+  const requestOptions = signal ? { signal } : {};
+  const response = await direccionService.traspasarDirector(
+    resolvedDireccionId,
+    payload,
+    requestOptions,
+  );
+
+  await Promise.allSettled(
+    TRASPASO_DIRECTOR_CACHE_RESOURCES.map((res) =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.all(res) }),
+    ),
+  );
+
+  const body = response?.payload ?? response?.data ?? response ?? {};
+  const remito =
+    body.remito && typeof body.remito === "object" ? body.remito : null;
+  const remitoDetalles = Array.isArray(body.remitoDetalles)
+    ? body.remitoDetalles
+    : Array.isArray(remito?.detalles)
+      ? remito.detalles
+      : Array.isArray(remito?.remitoDetalles)
+        ? remito.remitoDetalles
+        : [];
+
+  return {
+    direccion: body.direccion ?? null,
+    directorAnterior: body.directorAnterior ?? null,
+    directorNuevo: body.directorNuevo ?? null,
+    adscripcionAnterior: body.adscripcionAnterior ?? null,
+    adscripcionNueva: body.adscripcionNueva ?? null,
+    oficinasAbarcadas: Array.isArray(body.oficinasAbarcadas)
+      ? body.oficinasAbarcadas
+      : [],
+    empleadosDireccion: Array.isArray(body.empleadosDireccion)
+      ? body.empleadosDireccion
+      : [],
+    remito,
+    remitoDetalles,
+    bienesDirectosCount: Number(body.bienesDirectosCount ?? 0),
+    bienesOficinasCount: Number(body.bienesOficinasCount ?? 0),
+    bienesCustodiaDireccionCount: Number(
+      body.bienesCustodiaDireccionCount ?? remitoDetalles.length ?? 0,
+    ),
+  };
+}
+
 export const operacionPatrimonialService = Object.freeze({
   generarNumeroRemitoSugerido,
   obtenerResponsablesVigentesOficina,
   registrarEntregaPatrimonial,
   registrarDevolucionPatrimonial,
   registrarTraspasoResponsableOficina,
+  registrarTraspasoDirectorDireccion,
   resolverComprobanteParaImpresion,
 });

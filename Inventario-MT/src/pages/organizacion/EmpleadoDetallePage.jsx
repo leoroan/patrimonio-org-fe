@@ -51,6 +51,13 @@ import {
   showSuccess,
 } from "@/utils/alerts";
 
+const SUPERIOR_ORIGEN_LABELS = Object.freeze({
+  MANUAL: "Manual",
+  ENCARGADO_OFICINA: "Automático (Encargado)",
+  DIRECTOR_DIRECCION: "Automático (Director)",
+  DIRECTOR_PADRE: "Automático (Dir. padre)",
+});
+
 export function Component() {
   const { can } = useAuth();
   const { id } = useParams();
@@ -749,16 +756,32 @@ export function Component() {
                 />
               </label>
               <div className="space-y-1 text-xs">
-                <span>Superior jerárquico</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Superior jerárquico</span>
+                  {editForm.superiorId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditForm({ ...editForm, superiorId: "" })
+                      }
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Volver a automático
+                    </button>
+                  )}
+                </div>
                 <SearchableSelect
                   value={editForm.superiorId}
                   onChange={(val) =>
                     setEditForm({ ...editForm, superiorId: val })
                   }
                   options={superioresOptions}
-                  placeholder="Sin superior asignado"
+                  placeholder="Automático según estructura (recomendado)"
                   emptyMessage="Sin empleados coincidentes"
                 />
+                <span className="block text-[11px] text-on-surface-variant">
+                  Dejalo vacío para resolver automáticamente según su oficina o dirección.
+                </span>
               </div>
               <div className="flex gap-2 md:col-span-3">
                 <button
@@ -833,25 +856,66 @@ export function Component() {
                 ["DNI", reg.dni || reg.documento || "—"],
                 ["Cargo", reg.cargo || "—"],
                 ["Teléfono", reg.telefono || "—"],
-                ...(reg.superiorId
+                ...(reg.superiorEfectivo?.empleado
                   ? [
                       [
-                        "Superior",
-                        superiorReg ? (
-                          <Link
-                            to={`/organizacion/empleados/${reg.superiorId}`}
-                            className="text-primary underline"
-                          >
-                            {[superiorReg.apellido, superiorReg.nombre]
+                        "Superior efectivo",
+                        (() => {
+                          const eff = reg.superiorEfectivo;
+                          const effEmp = eff.empleado;
+                          const effId = getEntityId(effEmp);
+                          const effLabel =
+                            [effEmp.apellido, effEmp.nombre]
                               .filter(Boolean)
-                              .join(", ")}
-                          </Link>
-                        ) : (
-                          `Empleado #${reg.superiorId}`
-                        ),
+                              .join(", ") || `Empleado #${effId}`;
+                          const origenLabel =
+                            SUPERIOR_ORIGEN_LABELS[eff.origen] ||
+                            (eff.esManual ? "Manual" : "Automático");
+                          return (
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                              {effId ? (
+                                <Link
+                                  to={`/organizacion/empleados/${effId}`}
+                                  className="text-primary underline"
+                                >
+                                  {effLabel}
+                                </Link>
+                              ) : (
+                                effLabel
+                              )}
+                              <span
+                                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                                  eff.esManual
+                                    ? "border-outline bg-surface-container text-on-surface-variant"
+                                    : "border-primary/30 bg-primary-container text-on-primary-container"
+                                }`}
+                              >
+                                {origenLabel}
+                              </span>
+                            </span>
+                          );
+                        })(),
                       ],
                     ]
-                  : []),
+                  : reg.superiorId
+                    ? [
+                        [
+                          "Superior",
+                          superiorReg ? (
+                            <Link
+                              to={`/organizacion/empleados/${reg.superiorId}`}
+                              className="text-primary underline"
+                            >
+                              {[superiorReg.apellido, superiorReg.nombre]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </Link>
+                          ) : (
+                            `Empleado #${reg.superiorId}`
+                          ),
+                        ],
+                      ]
+                    : []),
               ].map(([label, value]) => (
                 <div
                   key={label}

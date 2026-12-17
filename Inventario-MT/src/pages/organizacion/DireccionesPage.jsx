@@ -15,9 +15,11 @@ import { esJerarquiaValida } from "@/domain";
 import {
   extractErrorMessage,
   formatBienOption,
+  formatDateValue,
   formatEstadoActivo,
   getEntityId,
 } from "@/lib/formatters";
+import { ModalTraspasoDirector } from "@/features/comprobantes";
 import ErrorMessage from "@/components/ErrorMessage";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PageHeader from "@/components/base/PageHeader";
@@ -119,43 +121,102 @@ export function Component() {
 
     const enriched = { ...raw };
 
-    if (Array.isArray(raw.adscripcionesEmpleado)) {
-      enriched.adscripcionesEmpleado = raw.adscripcionesEmpleado.map((ads) => {
-        if (!ads || typeof ads !== "object") return ads;
-        const empId = ads.empleadoId ?? ads.empleado_id;
-        const emp =
-          ads.empleado ||
-          (empId != null ? empleadoMap.get(String(empId)) : undefined);
-        if (emp) {
-          const nombre =
-            [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
-            emp.nombreCompleto ||
-            emp.nombre ||
-            emp.apellido;
-          if (nombre) {
-            const detalles = [
-              emp.cargo || "",
-              emp.legajo ? `Leg. ${emp.legajo}` : "",
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            return detalles ? `${nombre} (${detalles})` : nombre;
+    if (raw.directorVigente && typeof raw.directorVigente === "object") {
+      const dirEmp = raw.directorVigente.empleado;
+      if (dirEmp) {
+        const nombre =
+          [dirEmp.apellido, dirEmp.nombre].filter(Boolean).join(", ") ||
+          dirEmp.nombreCompleto ||
+          `Empleado #${getEntityId(dirEmp)}`;
+        const desde = raw.directorVigente.fechaDesde
+          ? ` (desde ${formatDateValue(raw.directorVigente.fechaDesde)})`
+          : "";
+        enriched.directorVigente = `${nombre}${desde}`;
+      }
+    }
+
+    if (Array.isArray(raw.subdirecciones)) {
+      enriched.subdirecciones = raw.subdirecciones.map((sub) => {
+        if (!sub || typeof sub !== "object") return sub;
+        const baseName = sub.nombre || `Subdirección #${getEntityId(sub)}`;
+        const subDirEmp = sub.directorVigente?.empleado;
+        if (subDirEmp) {
+          const dirNombre = [subDirEmp.apellido, subDirEmp.nombre]
+            .filter(Boolean)
+            .join(", ");
+          if (dirNombre) {
+            return `${baseName} — Director/a: ${dirNombre}`;
           }
         }
-        return ads;
+        return baseName;
       });
     }
 
-    if (Array.isArray(raw.asignaciones)) {
-      enriched.asignaciones = raw.asignaciones.map((asig) => {
-        if (!asig || typeof asig !== "object") return asig;
-        const bien = asig.bien || bienMap.get(String(asig.bienId));
-        if (bien) {
-          const formatted = formatBienOption(bien);
-          if (formatted?.label) return formatted.label;
+    if (Array.isArray(raw.oficinas)) {
+      enriched.oficinas = raw.oficinas.map((ofi) => {
+        if (!ofi || typeof ofi !== "object") return ofi;
+        const baseName = ofi.nombre || `Oficina #${getEntityId(ofi)}`;
+        const resp = ofi.responsableEfectivo;
+        if (resp?.empleado) {
+          const respNombre = [resp.empleado.apellido, resp.empleado.nombre]
+            .filter(Boolean)
+            .join(", ");
+          if (resp.origen === "OFICINA") {
+            const cargo = resp.cargoResponsabilidad || "Encargado/a";
+            return `${baseName} — ${cargo}: ${respNombre}`;
+          }
+          if (resp.origen === "DIRECCION") {
+            return `${baseName} — Director/a (heredado): ${respNombre}`;
+          }
         }
-        return asig;
+        if (resp?.origen === "SIN_RESPONSABLE") {
+          return `${baseName} — Sin responsable`;
+        }
+        return baseName;
       });
+    }
+
+    if (Array.isArray(raw.adscripcionesEmpleado)) {
+      enriched.adscripcionesEmpleado = raw.adscripcionesEmpleado
+        .filter((ads) => !ads || typeof ads !== "object" || !(ads.fechaHasta ?? ads.fecha_hasta))
+        .map((ads) => {
+          if (!ads || typeof ads !== "object") return ads;
+          const empId = ads.empleadoId ?? ads.empleado_id;
+          const emp =
+            ads.empleado ||
+            (empId != null ? empleadoMap.get(String(empId)) : undefined);
+          if (emp) {
+            const nombre =
+              [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
+              emp.nombreCompleto ||
+              emp.nombre ||
+              emp.apellido;
+            if (nombre) {
+              const detalles = [
+                emp.cargo || "",
+                emp.legajo ? `Leg. ${emp.legajo}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return detalles ? `${nombre} (${detalles})` : nombre;
+            }
+          }
+          return ads;
+        });
+    }
+
+    if (Array.isArray(raw.asignaciones)) {
+      enriched.asignaciones = raw.asignaciones
+        .filter((asig) => !asig || typeof asig !== "object" || !(asig.fechaHasta ?? asig.fecha_hasta))
+        .map((asig) => {
+          if (!asig || typeof asig !== "object") return asig;
+          const bien = asig.bien || bienMap.get(String(asig.bienId));
+          if (bien) {
+            const formatted = formatBienOption(bien);
+            if (formatted?.label) return formatted.label;
+          }
+          return asig;
+        });
     }
 
     return enriched;
@@ -166,6 +227,7 @@ export function Component() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
   const [selectedRow, setSelectedRow] = useState(null);
+  const [traspasoDirectorTarget, setTraspasoDirectorTarget] = useState(null);
   const [showEditor, setShowEditor] = useState(false);
   const [editorTab, setEditorTab] = useState("sub");
   const [subNombre, setSubNombre] = useState("");
@@ -548,6 +610,22 @@ export function Component() {
                 );
               },
             },
+            {
+              key: "directorVigente",
+              label: "Director/a vigente",
+              render: (r) => {
+                const dirEmp = r.directorVigente?.empleado;
+                if (!dirEmp) {
+                  return (
+                    <span className="text-on-surface-variant">Sin asignar</span>
+                  );
+                }
+                return (
+                  [dirEmp.apellido, dirEmp.nombre].filter(Boolean).join(", ") ||
+                  `Empleado #${getEntityId(dirEmp)}`
+                );
+              },
+            },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
           rows={direcciones.data}
@@ -666,7 +744,18 @@ export function Component() {
           subtitle="Gestion de dependencias de la Dirección"
           focusKey={selectedId || selectedRow.nombre}
           actions={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {can(permiso(ACCIONES.EDITAR, RECURSOS.DIRECCION)) &&
+                selectedRow.activo !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setTraspasoDirectorTarget(selectedRow)}
+                    className="inline-flex items-center gap-1.5 rounded border border-primary bg-surface px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-container"
+                  >
+                    <i className="bi bi-arrow-left-right" aria-hidden="true" />
+                    <span>Traspasar Dirección</span>
+                  </button>
+                )}
               {can([
                 permiso(ACCIONES.CREAR, RECURSOS.DIRECCION),
                 permiso(ACCIONES.CREAR, RECURSOS.OFICINA),
@@ -694,6 +783,52 @@ export function Component() {
             </div>
           }
         >
+          {(() => {
+            const directorActual =
+              direcciones.estructura?.directorVigente ??
+              selectedRow.directorVigente ??
+              null;
+            const dirEmp = directorActual?.empleado ?? null;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <i
+                    className="bi bi-person-badge text-sm text-primary"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-[11px] font-medium text-on-surface-variant">
+                      Director/a vigente
+                    </p>
+                    {dirEmp ? (
+                      <p className="font-semibold text-on-surface">
+                        {[dirEmp.apellido, dirEmp.nombre]
+                          .filter(Boolean)
+                          .join(", ") || `Empleado #${getEntityId(dirEmp)}`}
+                        {dirEmp.legajo ? ` · Leg. ${dirEmp.legajo}` : ""}
+                        {directorActual?.fechaDesde
+                          ? ` · Desde ${formatDateValue(directorActual.fechaDesde)}`
+                          : ""}
+                      </p>
+                    ) : (
+                      <p className="text-on-surface-variant">
+                        Sin Director/a vigente designado
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {dirEmp ? (
+                  <span className="rounded border border-success/30 bg-success-container px-2 py-0.5 text-[11px] font-semibold text-on-success-container">
+                    Titular vigente
+                  </span>
+                ) : (
+                  <span className="rounded border border-outline bg-surface px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                    Vacante
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           {showEditor &&
             can([
               permiso(ACCIONES.CREAR, RECURSOS.DIRECCION),
@@ -1112,6 +1247,42 @@ export function Component() {
           </div>
         </SectionCard>
       )}
+
+      <ModalTraspasoDirector
+        open={Boolean(traspasoDirectorTarget)}
+        onClose={() => setTraspasoDirectorTarget(null)}
+        direccion={traspasoDirectorTarget}
+        onSuccess={(resultado) => {
+          const targetId = getEntityId(traspasoDirectorTarget || selectedRow);
+          if (resultado?.directorNuevo && selectedRow) {
+            setSelectedRow((prev) =>
+              prev && String(getEntityId(prev)) === String(targetId)
+                ? {
+                    ...prev,
+                    directorVigente: {
+                      empleado: resultado.directorNuevo,
+                      adscripcionId:
+                        getEntityId(resultado.adscripcionNueva) || null,
+                      fechaDesde:
+                        resultado.adscripcionNueva?.fechaDesde ?? null,
+                    },
+                  }
+                : prev,
+            );
+          }
+          if (targetId) {
+            direcciones.fetchEstructura(targetId).catch(() => {});
+            direcciones.fetchDependencias(targetId).catch(() => {});
+          }
+          direcciones.refreshList({ force: true }).catch(() => {});
+          direccionesCatalogo.refreshList({ force: true }).catch(() => {});
+          if (catalogsLoaded) {
+            empleados
+              .fetchAll({ noPagination: true }, { silent: true })
+              .catch(() => {});
+          }
+        }}
+      />
     </div>
   );
 }

@@ -24,6 +24,7 @@ export {
   registrarEntregaPatrimonial,
   registrarDevolucionPatrimonial,
   registrarTraspasoResponsableOficina,
+  registrarTraspasoDirectorDireccion,
   resolverComprobanteParaImpresion,
 } from "@/features/comprobantes/services/operacionPatrimonialService";
 
@@ -31,3 +32,4 @@ export { default as ModalComprobantePdf } from "@/features/comprobantes/componen
 export { default as ModalEntregaPatrimonial } from "@/features/comprobantes/components/ModalEntregaPatrimonial";
 export { default as ModalDevolucionPatrimonial } from "@/features/comprobantes/components/ModalDevolucionPatrimonial";
 export { default as ModalTraspasoResponsable } from "@/features/comprobantes/components/ModalTraspasoResponsable";
+export { default as ModalTraspasoDirector } from "@/features/comprobantes/components/ModalTraspasoDirector";

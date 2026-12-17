@@ -523,7 +523,10 @@ export function Component() {
       });
       setRespForm({ empleadoId: "", cargoResponsabilidad: "", fechaDesde: "" });
       showSuccess("Responsable asignado a la oficina");
-      await responsabilidades.fetchPorOficina(oId);
+      await Promise.allSettled([
+        responsabilidades.fetchPorOficina(oId),
+        oficinas.fetchAll({ edificioId: id, noPagination: true }),
+      ]);
     } catch (err) {
       showError("Error al asignar responsable", extractErrorMessage(err));
     }
@@ -543,7 +546,10 @@ export function Component() {
       await responsabilidades.finalizar(rId, {});
       showSuccess("Responsabilidad finalizada");
       if (selectedOficina) {
-        await responsabilidades.fetchPorOficina(getEntityId(selectedOficina));
+        await Promise.allSettled([
+          responsabilidades.fetchPorOficina(getEntityId(selectedOficina)),
+          oficinas.fetchAll({ edificioId: id, noPagination: true }),
+        ]);
       }
     } catch (err) {
       showError("Error al finalizar responsabilidad", extractErrorMessage(err));
@@ -567,17 +573,119 @@ export function Component() {
     return <DetailSkeleton cards={2} />;
   }
 
-  const selectedOficinaUbicacion = selectedOficina
-    ? selectedOficina.ubicacion ||
-      ubicacionMap.get(String(selectedOficina.ubicacionId ?? ""))
+  const selectedOficinaLive = selectedOficina
+    ? oficinasEdificio.find(
+        (o) =>
+          String(getEntityId(o)) === String(getEntityId(selectedOficina)),
+      ) || selectedOficina
     : null;
-  const selectedOficinaDireccion = selectedOficina
-    ? selectedOficina.direccion ||
-      direccionMap.get(String(selectedOficina.direccionId ?? ""))
+
+  const selectedOficinaUbicacion = selectedOficinaLive
+    ? selectedOficinaLive.ubicacion ||
+      ubicacionMap.get(String(selectedOficinaLive.ubicacionId ?? ""))
+    : null;
+  const selectedOficinaDireccion = selectedOficinaLive
+    ? selectedOficinaLive.direccion ||
+      direccionMap.get(String(selectedOficinaLive.direccionId ?? ""))
     : null;
   const responsableVigenteOficina =
     responsabilidades.data.find((r) => !r.fechaHasta && r.vigente !== false) ??
     null;
+
+  const responsableEfectivoSelected = (() => {
+    if (responsableVigenteOficina) {
+      const empId =
+        responsableVigenteOficina.empleadoId ??
+        getEntityId(responsableVigenteOficina.empleado);
+      const emp =
+        responsableVigenteOficina.empleado ||
+        (empId != null ? empleadoMap.get(String(empId)) : null);
+      return {
+        empleado: emp ?? null,
+        empleadoId: empId ?? null,
+        cargoResponsabilidad:
+          responsableVigenteOficina.cargoResponsabilidad ||
+          CARGO_EMPLEADO.ENCARGADO,
+        origen: "OFICINA",
+        esHeredado: false,
+      };
+    }
+    const backendResp = selectedOficinaLive?.responsableEfectivo ?? null;
+    if (backendResp) {
+      return {
+        empleado: backendResp.empleado ?? null,
+        empleadoId: getEntityId(backendResp.empleado) || null,
+        cargoResponsabilidad: backendResp.cargoResponsabilidad ?? null,
+        origen: backendResp.origen ?? "SIN_RESPONSABLE",
+        esHeredado: Boolean(backendResp.esHeredado),
+      };
+    }
+    return {
+      empleado: null,
+      empleadoId: null,
+      cargoResponsabilidad: null,
+      origen: "SIN_RESPONSABLE",
+      esHeredado: false,
+    };
+  })();
+
+  function renderResponsableEfectivoBadge(resp) {
+    const origen = resp?.origen || "SIN_RESPONSABLE";
+    const emp = resp?.empleado;
+    const empId = getEntityId(emp) || resp?.empleadoId;
+    const empNombre = emp
+      ? [emp.apellido, emp.nombre].filter(Boolean).join(", ") ||
+        `Empleado #${empId}`
+      : empId
+        ? `Empleado #${empId}`
+        : "";
+
+    if (origen === "OFICINA" && empNombre) {
+      return (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {empId ? (
+            <Link
+              to={`/organizacion/empleados/${empId}`}
+              className="font-medium text-primary underline"
+            >
+              {empNombre}
+            </Link>
+          ) : (
+            <span className="font-medium text-on-surface">{empNombre}</span>
+          )}
+          <span className="inline-flex items-center rounded border border-success/30 bg-success-container px-1.5 py-0.5 text-[10px] font-semibold text-on-success-container">
+            Encargado/a (Oficina)
+          </span>
+        </div>
+      );
+    }
+
+    if (origen === "DIRECCION" && empNombre) {
+      return (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {empId ? (
+            <Link
+              to={`/organizacion/empleados/${empId}`}
+              className="font-medium text-primary underline"
+            >
+              {empNombre}
+            </Link>
+          ) : (
+            <span className="font-medium text-on-surface">{empNombre}</span>
+          )}
+          <span className="inline-flex items-center rounded border border-primary/30 bg-primary-container px-1.5 py-0.5 text-[10px] font-semibold text-on-primary-container">
+            Director/a (Heredado de Dirección)
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center rounded border border-outline bg-surface-container px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant">
+        Sin responsable
+      </span>
+    );
+  }
   const bienesOficinaVigentesCount = selectedOficina
     ? asignacionesOficina.data.filter(
         (a) =>
@@ -761,6 +869,12 @@ export function Component() {
                       (r.direccionId ? `Dirección #${r.direccionId}` : "—")
                     );
                   },
+                },
+                {
+                  key: "responsableEfectivo",
+                  label: "Responsable efectivo",
+                  render: (r) =>
+                    renderResponsableEfectivoBadge(r.responsableEfectivo),
                 },
               ]}
               rows={paginatedOficinas}
@@ -1039,9 +1153,32 @@ export function Component() {
 
               <div className="grid gap-4 lg:grid-cols-3">
                 <div className="space-y-3 lg:col-span-2">
-                  <h4 className="text-xs font-semibold text-on-surface">
-                    Responsables de oficina
-                  </h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold text-on-surface">
+                      Responsables de oficina
+                    </h4>
+                  </div>
+
+                  <div className="space-y-1.5 rounded border border-outline-variant bg-surface-container-low p-3 text-xs">
+                    <p className="text-[11px] font-medium text-on-surface-variant">
+                      Responsable efectivo actual
+                    </p>
+                    {renderResponsableEfectivoBadge(
+                      responsableEfectivoSelected,
+                    )}
+                    {responsableEfectivoSelected.origen === "DIRECCION" && (
+                      <p className="text-[11px] text-on-surface-variant">
+                        <i
+                          className="bi bi-info-circle mr-1 text-primary"
+                          aria-hidden="true"
+                        />
+                        Esta oficina no tiene un Encargado/a propio designado y
+                        hereda la responsabilidad del Director/a vigente de su
+                        Dirección. Podés asignar un Encargado/a debajo sin
+                        modificar al Director/a de la Dirección.
+                      </p>
+                    )}
+                  </div>
 
                   {can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA)) && (
                     <form
@@ -1740,6 +1877,7 @@ export function Component() {
           if (oId) {
             responsabilidades.fetchPorOficina(oId).catch(() => {});
           }
+          oficinas.fetchAll({ edificioId: id, noPagination: true }).catch(() => {});
         }}
       />
     </div>

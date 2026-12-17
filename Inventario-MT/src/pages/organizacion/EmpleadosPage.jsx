@@ -32,6 +32,13 @@ import {
   showSuccess,
 } from "@/utils/alerts";
 
+const SUPERIOR_ORIGEN_LABELS = Object.freeze({
+  MANUAL: "Manual",
+  ENCARGADO_OFICINA: "Automático (Encargado)",
+  DIRECTOR_DIRECCION: "Automático (Director)",
+  DIRECTOR_PADRE: "Automático (Dir. padre)",
+});
+
 const INITIAL_FORM = {
   nombre: "",
   apellido: "",
@@ -307,9 +314,12 @@ export function Component() {
                   setForm({ ...form, superiorId: val })
                 }
                 options={superioresFormOptions}
-                placeholder="Sin superior asignado"
+                placeholder="Automático según estructura (recomendado)"
                 emptyMessage="Sin superiores de jerarquía compatible"
               />
+              <span className="block text-[11px] text-on-surface-variant">
+                Si lo dejás vacío, se resuelve automáticamente según su oficina o dirección.
+              </span>
             </div>
             <div className="flex gap-2 md:col-span-3">
               <button
@@ -390,6 +400,42 @@ export function Component() {
               key: "superior",
               label: "Superior",
               render: (r) => {
+                const supEfectivo = r.superiorEfectivo;
+                if (supEfectivo?.empleado) {
+                  const effEmp = supEfectivo.empleado;
+                  const effId = getEntityId(effEmp);
+                  const effLabel =
+                    [effEmp.apellido, effEmp.nombre]
+                      .filter(Boolean)
+                      .join(", ") || `Empleado #${effId}`;
+                  const origenLabel =
+                    SUPERIOR_ORIGEN_LABELS[supEfectivo.origen] ||
+                    (supEfectivo.esManual ? "Manual" : "Automático");
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {effId ? (
+                        <Link
+                          to={`/organizacion/empleados/${effId}`}
+                          className="text-primary underline"
+                        >
+                          {effLabel}
+                        </Link>
+                      ) : (
+                        <span>{effLabel}</span>
+                      )}
+                      <span
+                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                          supEfectivo.esManual
+                            ? "border-outline bg-surface-container text-on-surface-variant"
+                            : "border-primary/30 bg-primary-container text-on-primary-container"
+                        }`}
+                      >
+                        {origenLabel}
+                      </span>
+                    </div>
+                  );
+                }
+
                 const supId = r.superiorId ?? getEntityId(r.superior);
                 if (!supId && !r.superior) return "—";
                 const sup = r.superior || empleadoMap.get(String(supId));

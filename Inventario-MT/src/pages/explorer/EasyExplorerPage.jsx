@@ -65,6 +65,7 @@ import {
 import {
   formatEmpleadoDisplay,
   isVigenteRecord,
+  resolveResponsableEfectivoOficina,
   selectReferenteDireccion,
   unwrapEntity,
 } from "@/components/Explorer/explorerUtils";
@@ -930,7 +931,8 @@ export function Component() {
 
   const responsableHidratado = responsablesVigentesHidratados[0] ?? null;
 
-  // Fallback institucional: si la oficina no tiene responsable propio vigente, hereda el referente vigente de su Dirección.
+  // Fallback institucional: preferir responsableEfectivo del backend cuando viene poblado;
+  // si no está poblado, consultar adscripciones vigentes de la Dirección como respaldo.
   const oficinaDireccionId = useMemo(() => {
     const raw =
       selectedOficina?.direccionId ??
@@ -939,11 +941,19 @@ export function Component() {
     return raw !== "" && raw != null ? String(raw) : "";
   }, [selectedOficina]);
 
+  const backendResponsableEfectivo = useMemo(
+    () => resolveResponsableEfectivoOficina(selectedOficina),
+    [selectedOficina],
+  );
+
+  const hasBackendResponsableEfectivo = Boolean(backendResponsableEfectivo);
+
   const shouldFetchDireccionReferente = Boolean(
     isOficinaSelected &&
       oficinaDireccionId &&
       canVerResponsabilidad &&
       canVerAdscripcion &&
+      !hasBackendResponsableEfectivo &&
       !responsabilidadesQuery.isLoading &&
       !responsabilidadesQuery.error &&
       responsablesVigentes.length === 0,
@@ -963,10 +973,26 @@ export function Component() {
   });
 
   const referenteDireccion = useMemo(() => {
+    if (
+      responsablesVigentes.length === 0 &&
+      backendResponsableEfectivo?.origen === "DIRECCION" &&
+      backendResponsableEfectivo.empleado
+    ) {
+      return {
+        id: backendResponsableEfectivo.adscripcionDirectorId,
+        empleadoId: backendResponsableEfectivo.empleadoId,
+        empleado: backendResponsableEfectivo.empleado,
+        cargo: backendResponsableEfectivo.cargoResponsabilidad || "Director/a",
+        direccion: selectedOficina?.direccion ?? null,
+      };
+    }
     if (!shouldFetchDireccionReferente) return null;
     const { items } = normalizeCollection(adscriptosDireccionQuery.data);
     return selectReferenteDireccion(items, oficinaDireccionId);
   }, [
+    responsablesVigentes.length,
+    backendResponsableEfectivo,
+    selectedOficina,
     shouldFetchDireccionReferente,
     adscriptosDireccionQuery.data,
     oficinaDireccionId,

@@ -50,6 +50,23 @@ export function isVigenteRecord(record) {
 
 const AUTORIDAD_DIRECCION_REGEX = /director|responsable|jefe|titular/i;
 
+export function resolveResponsableEfectivoOficina(oficina) {
+  const resp = oficina?.responsableEfectivo;
+  if (!resp || typeof resp !== "object") return null;
+  const origen = resp.origen ?? "SIN_RESPONSABLE";
+  const empleado =
+    resp.empleado && typeof resp.empleado === "object" ? resp.empleado : null;
+  return {
+    empleado,
+    empleadoId: empleado ? getEntityId(empleado) : null,
+    cargoResponsabilidad: resp.cargoResponsabilidad ?? null,
+    origen,
+    esHeredado: Boolean(resp.esHeredado ?? origen === "DIRECCION"),
+    responsabilidadOficinaId: resp.responsabilidadOficinaId ?? null,
+    adscripcionDirectorId: resp.adscripcionDirectorId ?? null,
+  };
+}
+
 export function selectReferenteDireccion(
   adscripciones,
   direccionId = null,
