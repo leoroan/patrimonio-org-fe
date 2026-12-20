@@ -2,7 +2,13 @@
 import { useMemo, useState } from "react";
 import { usePermiso, useRol, useRolPermiso } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import {
+  ACCIONES,
+  PERMISO_A_RECURSO,
+  RECURSOS,
+  isHiddenRole,
+  permiso,
+} from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -30,6 +36,46 @@ const ACCION_LABELS = {
   [ACCIONES.CREAR]: "Crear",
   [ACCIONES.EDITAR]: "Editar",
   [ACCIONES.BORRAR]: "Borrar",
+  "ver detalle": "Ver detalle",
+  "ver estructura": "Ver estructura",
+  "ver dependencias": "Ver dependencias",
+  "ver perfil": "Ver perfil",
+  "ver stock": "Ver stock",
+  "ver archivo": "Ver archivo",
+  activar: "Activar",
+  desactivar: "Desactivar",
+  restaurar: "Restaurar",
+  "cambiar estado": "Cambiar estado",
+  "alternar estado": "Alternar estado",
+  "dar de baja": "Dar de baja",
+  ajustar: "Ajustar",
+  iniciar: "Iniciar",
+  finalizar: "Finalizar",
+  cancelar: "Cancelar",
+  confirmar: "Confirmar",
+  anular: "Anular",
+  cerrar: "Cerrar",
+  desinstalar: "Desinstalar",
+  incorporar: "Incorporar",
+  deshabilitar: "Deshabilitar",
+  rehabilitar: "Rehabilitar",
+  descargar: "Descargar",
+  traspasar: "Traspasar",
+  "traspasar director": "Traspasar director",
+  "traspasar responsable": "Traspasar responsable",
+  "gestionar relaciones": "Gestionar relaciones",
+  "gestionar adscripcion": "Gestionar adscripción",
+  "gestionar responsabilidad": "Gestionar responsabilidad",
+  "gestionar asignacion": "Gestionar asignación",
+  "crear subcategoria": "Crear subcategoría",
+  "crear bien": "Crear bien",
+  "crear subdireccion": "Crear subdirección",
+  "crear oficina": "Crear oficina",
+  "crear deposito": "Crear depósito",
+  "crear adscripcion": "Crear adscripción",
+  "crear asignacion": "Crear asignación",
+  "crear estructura": "Crear estructura",
+  "crear modelo": "Crear modelo",
 };
 
 const RECURSO_LABELS = {
@@ -71,15 +117,52 @@ const RECURSO_LABELS = {
   [RECURSOS.USUARIO_ROL]: "Usuario-Rol",
 };
 
+const RESOURCE_CODES = Object.values(RECURSOS);
+
+function capitalizeLabel(value) {
+  if (!value) return "—";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
 function parsePermisoParts(accionStr = "") {
-  const parts = String(accionStr).trim().toLowerCase().split(/\s+/);
-  const verb = parts[0] || "";
-  const resource = parts.slice(1).join(" ") || "";
+  const normalized = String(accionStr).trim().toLowerCase().replace(/\s+/g, " ");
+  if (!normalized) {
+    return { verb: "", verbLabel: "—", resource: "", resourceLabel: "—" };
+  }
+
+  const parts = normalized.split(" ");
+  let resource = PERMISO_A_RECURSO[normalized] || "";
+
+  if (!resource) {
+    resource =
+      parts.find((token) => RESOURCE_CODES.includes(token)) ||
+      parts.slice(1).join(" ") ||
+      "";
+  }
+
+  let verbPhrase = normalized;
+  if (resource) {
+    const resourceIndex = parts.lastIndexOf(resource);
+    if (resourceIndex !== -1) {
+      verbPhrase = parts
+        .filter((_, idx) => idx !== resourceIndex)
+        .join(" ")
+        .trim();
+    }
+  }
+
+  const primaryVerb = parts[0] || "";
+  const verb = verbPhrase || primaryVerb;
+  const verbLabel =
+    ACCION_LABELS[verb] ||
+    ACCION_LABELS[primaryVerb] ||
+    capitalizeLabel(verb);
+
   return {
     verb,
-    verbLabel: ACCION_LABELS[verb] || verb || "—",
+    verbLabel,
     resource,
-    resourceLabel: RECURSO_LABELS[resource] || resource || "—",
+    resourceLabel: RECURSO_LABELS[resource] || capitalizeLabel(resource),
   };
 }
 
@@ -124,6 +207,11 @@ export function Component() {
       typeof nextPage === "function" ? nextPage(matrizPage) : nextPage;
     setMatrizPageState({ key: matrizFilterKey, page: resolved });
   }
+
+  const visibleRolesRows = useMemo(
+    () => roles.data.filter((rol) => !isHiddenRole(rol?.nombre)),
+    [roles.data],
+  );
 
   // Vínculos RolPermiso del rol seleccionado (mapa permisoId -> registro RolPermiso)
   const rolPermisoByPermisoId = useMemo(() => {
@@ -497,7 +585,7 @@ export function Component() {
             },
             { key: "estado", label: "Estado", render: formatEstadoActivo },
           ]}
-          rows={roles.data}
+          rows={visibleRolesRows}
           loading={roles.loading}
           renderActions={(r) => {
             const rId = getEntityId(r);

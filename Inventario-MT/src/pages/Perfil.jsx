@@ -47,7 +47,7 @@ export function Component() {
   const session = protectedSession ?? rootSession;
   const user = session?.user ?? {};
   const empleado = user?.empleado ?? {};
-  const { can } = useAuth();
+  const { can, visibleRoles } = useAuth();
   const revalidator = useRevalidator();
   const queryClient = useQueryClient();
 
@@ -118,12 +118,6 @@ export function Component() {
       .filter(Boolean)
       .join(" ") || user?.username || "Usuario";
 
-  const roles = Array.isArray(user?.roles)
-    ? user.roles
-    : user?.rol
-      ? [user.rol]
-      : [];
-
   const userPermisos = user?.permisos;
   const sessionPermissions = session?.permissions;
 
@@ -190,7 +184,7 @@ export function Component() {
                 </p>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {roles.map((rol) => (
+                {visibleRoles.map((rol) => (
                   <span
                     key={rol}
                     className="inline-flex items-center gap-1.5 rounded bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-primary"

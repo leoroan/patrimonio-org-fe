@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -50,25 +50,17 @@ function EmpleadoQuickModalBody({
   const { can } = useAuth();
   const strId = String(empleadoId);
 
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canVerAdscripcion = can(
-    permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
-  );
-  const canVerResponsabilidad = can(
-    permiso(ACCIONES.VER, RECURSOS.RESPONSABILIDAD_OFICINA),
-  );
-  const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
-  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
-  const canEditarAsignacion = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
-  );
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
-  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
-  const canVerMovimientos = can(
-    permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
-  );
-  const canVerAuditoria = can(permiso(ACCIONES.VER, RECURSOS.AUDITORIA));
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerAdscripcion = can(PERMISOS.ADSCRIPCION_EMPLEADO.VER);
+  const canVerResponsabilidad = can(PERMISOS.RESPONSABILIDAD_OFICINA.VER);
+  const canVerAsignacion = can(PERMISOS.ASIGNACION.VER);
+  const canCrearAsignacion = can(PERMISOS.ASIGNACION.CREAR);
+  const canFinalizarAsignacion = can(PERMISOS.ASIGNACION.FINALIZAR);
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerMovimientos = can(PERMISOS.MOVIMIENTO_BIEN.VER);
+  const canVerAuditoria = can(PERMISOS.AUDITORIA.VER);
 
   const empleadoQuery = useQuery({
     queryKey: queryKeys.detail("empleado", strId),
@@ -654,7 +646,7 @@ function EmpleadoQuickModalBody({
                               </button>
                             )}
 
-                            {canEditarAsignacion && onReturnAsignacion && (
+                            {canFinalizarAsignacion && onReturnAsignacion && (
                               <button
                                 type="button"
                                 onClick={() =>

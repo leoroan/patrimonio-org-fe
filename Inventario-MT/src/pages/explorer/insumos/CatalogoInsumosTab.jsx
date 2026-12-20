@@ -6,6 +6,8 @@ import {
   useMarca,
   useModelo,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
+import { PERMISOS } from "@/domain/permissions";
 import {
   TIPO_IMPRESION_BADGE_CLASSES,
   TIPO_IMPRESION_LABELS,
@@ -41,21 +43,27 @@ import { confirmAction, showError, showSuccess } from "@/utils/alerts";
 export default function CatalogoInsumosTab({
   canCrearInsumo,
   canEditarInsumo,
+  canCambiarEstadoInsumo,
 }) {
+  const { can } = useAuth();
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canVerMarca = can(PERMISOS.MARCA.VER);
+  const canVerModelo = can(PERMISOS.MODELO.VER);
+
   const insumos = useInsumo({
     autoFetch: true,
     initialParams: { activo: true, page: 1, limit: 10 },
   });
   const categorias = useCategoriaBien({
-    autoFetch: true,
+    autoFetch: canVerCategoria,
     initialParams: { noPagination: true },
   });
   const marcas = useMarca({
-    autoFetch: true,
+    autoFetch: canVerMarca,
     initialParams: { noPagination: true },
   });
   const modelos = useModelo({
-    autoFetch: true,
+    autoFetch: canVerModelo,
     initialParams: { noPagination: true },
   });
 
@@ -337,13 +345,15 @@ export default function CatalogoInsumosTab({
             setCategoriaFilter({ categoriaId: "", subcategoriaId: "" })
           }
         >
-          <CategoriaSubcategoriaFilter
-            categorias={categorias.data}
-            naturalezas={NATURALEZAS_INSUMO}
-            categoriaId={categoriaFilter.categoriaId}
-            subcategoriaId={categoriaFilter.subcategoriaId}
-            onChange={handleCategoriaFilterChange}
-          />
+          {canVerCategoria && (
+            <CategoriaSubcategoriaFilter
+              categorias={categorias.data}
+              naturalezas={NATURALEZAS_INSUMO}
+              categoriaId={categoriaFilter.categoriaId}
+              subcategoriaId={categoriaFilter.subcategoriaId}
+              onChange={handleCategoriaFilterChange}
+            />
+          )}
         </TableToolbar>
 
         <DataTable
@@ -418,23 +428,27 @@ export default function CatalogoInsumosTab({
             },
           ]}
           renderActions={
-            canEditarInsumo
+            canEditarInsumo || canCambiarEstadoInsumo
               ? (r) => (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => handleEditar(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActivo(r)}
-                      className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
-                    >
-                      {r.activo === false ? "Activar" : "Desactivar"}
-                    </button>
+                    {canEditarInsumo && (
+                      <button
+                        type="button"
+                        onClick={() => handleEditar(r)}
+                        className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
+                      >
+                        Editar
+                      </button>
+                    )}
+                    {canCambiarEstadoInsumo && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActivo(r)}
+                        className="rounded border border-outline px-2 py-1 text-xs hover:bg-surface-container"
+                      >
+                        {r.activo === false ? "Activar" : "Desactivar"}
+                      </button>
+                    )}
                   </>
                 )
               : undefined

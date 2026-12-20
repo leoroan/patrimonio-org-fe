@@ -171,7 +171,11 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
   const {
     isEasyMode,
     visibleModules,
-    effectiveProfile,
+    activeWorkspace,
+    availableWorkspaces,
+    activeFocus,
+    setActiveFocus,
+    showFocusSwitcher,
     openCustomizer,
     setMode,
   } = useUiMode();
@@ -260,8 +264,35 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
                   </button>
                 </div>
                 <p className="mt-0.5 truncate text-xs font-medium text-on-surface">
-                  {effectiveProfile.shortLabel}
+                  {activeWorkspace.shortLabel}
                 </p>
+
+                {showFocusSwitcher && (
+                  <div
+                    role="group"
+                    aria-label="Cambiar foco de trabajo"
+                    className="mt-2 flex flex-wrap gap-1 border-t border-outline-variant pt-2"
+                  >
+                    {availableWorkspaces.map((ws) => {
+                      const isActive = ws.id === activeFocus;
+                      return (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setActiveFocus(ws.id)}
+                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium transition-colors focus-ring ${
+                            isActive
+                              ? "border-primary bg-primary text-on-primary"
+                              : "border-outline bg-surface text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                          }`}
+                        >
+                          <span>{ws.pillLabel ?? ws.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1">

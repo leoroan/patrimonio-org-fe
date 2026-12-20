@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -51,27 +51,21 @@ function BienQuickModalBody({
   const { can } = useAuth();
   const strId = String(bienId);
 
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
-  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
-  const canEditarAsignacion = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
-  );
-  const canVerReparacion = can(permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN));
-  const canVerMovimientos = can(
-    permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
-  );
-  const canVerAuditoria = can(permiso(ACCIONES.VER, RECURSOS.AUDITORIA));
-  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canVerAdscripcion = can(
-    permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
-  );
-  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
-  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
-  const canVerMarca = can(permiso(ACCIONES.VER, RECURSOS.MARCA));
-  const canVerModelo = can(permiso(ACCIONES.VER, RECURSOS.MODELO));
-  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerAsignacion = can(PERMISOS.ASIGNACION.VER);
+  const canCrearAsignacion = can(PERMISOS.ASIGNACION.CREAR);
+  const canFinalizarAsignacion = can(PERMISOS.ASIGNACION.FINALIZAR);
+  const canVerReparacion = can(PERMISOS.REPARACION_BIEN.VER);
+  const canVerMovimientos = can(PERMISOS.MOVIMIENTO_BIEN.VER);
+  const canVerAuditoria = can(PERMISOS.AUDITORIA.VER);
+  const canVerUbicacionEstructura = can(PERMISOS.UBICACION.VER_ESTRUCTURA);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerAdscripcion = can(PERMISOS.ADSCRIPCION_EMPLEADO.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerMarca = can(PERMISOS.MARCA.VER);
+  const canVerModelo = can(PERMISOS.MODELO.VER);
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
 
   const bienQuery = useQuery({
     queryKey: queryKeys.detail("bien", strId),
@@ -177,7 +171,7 @@ function BienQuickModalBody({
     queryKey: queryKeys.custom("ubicacion", "estructura", ubicacionIdStr),
     queryFn: ({ signal }) =>
       ubicacionService.getEstructura(ubicacionIdStr, { signal }),
-    enabled: Boolean(ubicacionIdStr && canVerUbicacion),
+    enabled: Boolean(ubicacionIdStr && canVerUbicacionEstructura),
   });
 
   const ubicacionInfo = useMemo(
@@ -347,7 +341,7 @@ function BienQuickModalBody({
   const puedeAsignar =
     canCrearAsignacion && summary.estado === "DISPONIBLE" && !asignacionVigente;
 
-  const puedeDevolver = canEditarAsignacion && Boolean(asignacionVigente);
+  const puedeDevolver = canFinalizarAsignacion && Boolean(asignacionVigente);
   const canVerHistoria =
     canVerMovimientos || canVerAsignacion || canVerAuditoria;
 

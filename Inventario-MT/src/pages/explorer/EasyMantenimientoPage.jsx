@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -705,26 +705,25 @@ export function Component() {
   const queryClient = useQueryClient();
   const { can } = useAuth();
 
-  const canVerReparacion = can(permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN));
-  const canCrearReparacion = can(
-    permiso(ACCIONES.CREAR, RECURSOS.REPARACION_BIEN),
-  );
-  const canEditarReparacion = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.REPARACION_BIEN),
-  );
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canEditarBien = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canVerProveedor = can(permiso(ACCIONES.VER, RECURSOS.PROVEEDOR));
+  const canVerReparacion = can(PERMISOS.REPARACION_BIEN.VER);
+  const canCrearReparacion = can(PERMISOS.REPARACION_BIEN.CREAR);
+  const canIniciarReparacion = can(PERMISOS.REPARACION_BIEN.INICIAR);
+  const canFinalizarReparacion = can(PERMISOS.REPARACION_BIEN.FINALIZAR);
+  const canCancelarReparacion = can(PERMISOS.REPARACION_BIEN.CANCELAR);
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canCambiarEstadoBien = can(PERMISOS.BIEN.CAMBIAR_ESTADO);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerProveedor = can(PERMISOS.PROVEEDOR.VER);
   const canVerHistorial =
-    can(permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN)) ||
-    can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION)) ||
-    can(permiso(ACCIONES.VER, RECURSOS.AUDITORIA));
+    can(PERMISOS.MOVIMIENTO_BIEN.VER) ||
+    can(PERMISOS.MOVIMIENTO_INSUMO.VER) ||
+    can(PERMISOS.ASIGNACION.VER) ||
+    can(PERMISOS.AUDITORIA.VER);
   const canVerOperaciones =
     canVerReparacion ||
-    can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION)) ||
-    can(permiso(ACCIONES.VER, RECURSOS.AUTORIZACION_USO)) ||
-    can(permiso(ACCIONES.VER, RECURSOS.COMPONENTE_BIEN));
+    can(PERMISOS.ASIGNACION.VER) ||
+    can(PERMISOS.AUTORIZACION_USO.VER) ||
+    can(PERMISOS.COMPONENTE_BIEN.VER);
 
   const [activeFilter, setActiveFilter] = useState("ABIERTAS");
   const [quickFilter, setQuickFilter] = useState("");
@@ -1166,7 +1165,7 @@ export function Component() {
                         <span>Crear orden</span>
                       </button>
                     )}
-                    {canEditarBien && (
+                    {canCambiarEstadoBien && (
                       <button
                         type="button"
                         disabled={isBusyBien}
@@ -1541,79 +1540,90 @@ export function Component() {
                           </div>
 
                           {/* Derecha: acciones de estado (1 primaria + secundarias sobrias) */}
-                          {canEditarReparacion && isAbierta && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleCancelar(rep)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded border border-outline-variant bg-surface px-3 text-xs font-medium text-on-surface-variant transition-colors hover:border-error/40 hover:bg-error-container hover:text-error focus-ring disabled:opacity-50"
-                              >
-                                <i
-                                  className="bi bi-x-circle"
-                                  aria-hidden="true"
-                                />
-                                <span>Cancelar</span>
-                              </button>
-
-                              {estado === "PENDIENTE" ? (
-                                <>
+                          {isAbierta &&
+                            (canIniciarReparacion ||
+                              canFinalizarReparacion ||
+                              canCancelarReparacion) && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {canCancelarReparacion && (
                                   <button
                                     type="button"
                                     disabled={isBusy}
-                                    onClick={() =>
-                                      setFinalizarTarget({
-                                        reparacion: rep,
-                                        bienSummary,
-                                      })
-                                    }
-                                    className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:border-success/40 hover:bg-success-container hover:text-on-success-container focus-ring disabled:opacity-50"
+                                    onClick={() => handleCancelar(rep)}
+                                    className="inline-flex h-8 items-center gap-1.5 rounded border border-outline-variant bg-surface px-3 text-xs font-medium text-on-surface-variant transition-colors hover:border-error/40 hover:bg-error-container hover:text-error focus-ring disabled:opacity-50"
                                   >
                                     <i
-                                      className="bi bi-check2-circle text-success"
+                                      className="bi bi-x-circle"
                                       aria-hidden="true"
                                     />
-                                    <span>Finalizar</span>
+                                    <span>Cancelar</span>
                                   </button>
+                                )}
 
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleIniciar(rep)}
-                                    className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
-                                  >
-                                    {isBusy ? (
-                                      <ButtonSpinner />
-                                    ) : (
+                                {estado === "PENDIENTE" ? (
+                                  <>
+                                    {canFinalizarReparacion && (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          setFinalizarTarget({
+                                            reparacion: rep,
+                                            bienSummary,
+                                          })
+                                        }
+                                        className="inline-flex h-8 items-center gap-1.5 rounded border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:border-success/40 hover:bg-success-container hover:text-on-success-container focus-ring disabled:opacity-50"
+                                      >
+                                        <i
+                                          className="bi bi-check2-circle text-success"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Finalizar</span>
+                                      </button>
+                                    )}
+
+                                    {canIniciarReparacion && (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleIniciar(rep)}
+                                        className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
+                                      >
+                                        {isBusy ? (
+                                          <ButtonSpinner />
+                                        ) : (
+                                          <i
+                                            className="bi bi-play-fill"
+                                            aria-hidden="true"
+                                          />
+                                        )}
+                                        <span>Iniciar reparación</span>
+                                      </button>
+                                    )}
+                                  </>
+                                ) : (
+                                  canFinalizarReparacion && (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        setFinalizarTarget({
+                                          reparacion: rep,
+                                          bienSummary,
+                                        })
+                                      }
+                                      className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
+                                    >
                                       <i
-                                        className="bi bi-play-fill"
+                                        className="bi bi-check2-circle"
                                         aria-hidden="true"
                                       />
-                                    )}
-                                    <span>Iniciar reparación</span>
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    setFinalizarTarget({
-                                      reparacion: rep,
-                                      bienSummary,
-                                    })
-                                  }
-                                  className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
-                                >
-                                  <i
-                                    className="bi bi-check2-circle"
-                                    aria-hidden="true"
-                                  />
-                                  <span>Finalizar reparación</span>
-                                </button>
-                              )}
-                            </div>
-                          )}
+                                      <span>Finalizar reparación</span>
+                                    </button>
+                                  )
+                                )}
+                              </div>
+                            )}
                         </div>
                       </article>
                     );

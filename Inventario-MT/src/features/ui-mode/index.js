@@ -1,10 +1,18 @@
 // Punto de entrada público del módulo de modo de interfaz (Modo Fácil / Modo Clásico).
 export {
   UI_MODES,
+  WORKSPACE_IDS,
+  EASY_WORKSPACES,
+  WORKSPACE_LIST,
   PROFILE_IDS,
   PROFILES,
   PROFILE_LIST,
   EASY_MODULES,
+  EASY_WRITE_PERMISSIONS,
+  resolveAvailableWorkspaces,
+  resolveDefaultModuleOrder,
+  getEasyQuickActions,
+  isReadOnlyEasyUser,
   inferEffectiveProfile,
   getPermittedModules,
   resolveEffectiveProfile,

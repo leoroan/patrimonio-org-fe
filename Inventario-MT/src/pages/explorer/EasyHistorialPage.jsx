@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useAutoFocusSection } from "@/hooks/useAutoFocusSection";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -664,7 +664,7 @@ function BienHistorialPanel({
   );
 
   const ubicacionIdsToHydrate = useMemo(() => {
-    if (!perms.canVerUbicacion) return [];
+    if (!perms.canVerUbicacionEstructura) return [];
     const ids = new Set();
     if (bienUbicacionId) ids.add(bienUbicacionId);
     for (const item of [...movimientosList, ...remitoDetallesList]) {
@@ -692,12 +692,12 @@ function BienHistorialPanel({
     bienUbicacionId,
     movimientosList,
     remitoDetallesList,
-    perms.canVerUbicacion,
+    perms.canVerUbicacionEstructura,
   ]);
 
   const ubicacionEstructuraMap = useHydratedUbicacionEstructuraMap(
     ubicacionIdsToHydrate,
-    perms.canVerUbicacion,
+    perms.canVerUbicacionEstructura,
   );
 
   const missingRemitoIds = useMemo(() => {
@@ -840,7 +840,8 @@ function BienHistorialPanel({
     perms.canCrearAsignacion &&
     summary.estado === "DISPONIBLE" &&
     !asignacionVigente;
-  const puedeDevolver = perms.canEditarAsignacion && Boolean(asignacionVigente);
+  const puedeDevolver =
+    perms.canFinalizarAsignacion && Boolean(asignacionVigente);
 
   const isLoadingTimeline =
     movQuery.isLoading ||
@@ -1449,14 +1450,14 @@ function OficinaHistorialPanel({
   );
 
   const oficinaUbicacionIds = useMemo(() => {
-    if (!perms.canVerUbicacion || !oficina) return [];
+    if (!perms.canVerUbicacionEstructura || !oficina) return [];
     const uId = extractEntityId(oficina, "ubicacionId", "ubicacion_id", "ubicacion");
     return uId ? [uId] : [];
-  }, [oficina, perms.canVerUbicacion]);
+  }, [oficina, perms.canVerUbicacionEstructura]);
 
   const ubicacionEstructuraMap = useHydratedUbicacionEstructuraMap(
     oficinaUbicacionIds,
-    perms.canVerUbicacion,
+    perms.canVerUbicacionEstructura,
   );
 
   const missingEdificioIds = useMemo(() => {
@@ -2327,33 +2328,28 @@ export function Component() {
 
   const perms = useMemo(
     () => ({
-      canVerBien: can(permiso(ACCIONES.VER, RECURSOS.BIEN)),
-      canVerEmpleado: can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO)),
-      canVerOficina: can(permiso(ACCIONES.VER, RECURSOS.OFICINA)),
-      canVerDireccion: can(permiso(ACCIONES.VER, RECURSOS.DIRECCION)),
-      canVerAsignacion: can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION)),
-      canCrearAsignacion: can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION)),
-      canEditarAsignacion: can(permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION)),
-      canVerMovimientos: can(permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN)),
-      canVerMovimientoInsumo: can(
-        permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
-      ),
-      canVerInsumo: can(permiso(ACCIONES.VER, RECURSOS.INSUMO)),
-      canVerRemitoDetalle: can(permiso(ACCIONES.VER, RECURSOS.REMITO_DETALLE)),
-      canVerReparacion: can(permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN)),
-      canVerAdscripcion: can(
-        permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
-      ),
-      canVerResponsabilidad: can(
-        permiso(ACCIONES.VER, RECURSOS.RESPONSABILIDAD_OFICINA),
-      ),
-      canVerAuditoria: can(permiso(ACCIONES.VER, RECURSOS.AUDITORIA)),
-      canVerUsuario: can(permiso(ACCIONES.VER, RECURSOS.USUARIO)),
-      canVerUbicacion: can(permiso(ACCIONES.VER, RECURSOS.UBICACION)),
-      canVerEdificio: can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO)),
-      canVerEmpresa: can(permiso(ACCIONES.VER, RECURSOS.EMPRESA)),
-      canVerProveedor: can(permiso(ACCIONES.VER, RECURSOS.PROVEEDOR)),
-      canVerRemito: can(permiso(ACCIONES.VER, RECURSOS.REMITO)),
+      canVerBien: can(PERMISOS.BIEN.VER),
+      canVerEmpleado: can(PERMISOS.EMPLEADO.VER),
+      canVerOficina: can(PERMISOS.OFICINA.VER),
+      canVerDireccion: can(PERMISOS.DIRECCION.VER),
+      canVerAsignacion: can(PERMISOS.ASIGNACION.VER),
+      canCrearAsignacion: can(PERMISOS.ASIGNACION.CREAR),
+      canFinalizarAsignacion: can(PERMISOS.ASIGNACION.FINALIZAR),
+      canVerMovimientos: can(PERMISOS.MOVIMIENTO_BIEN.VER),
+      canVerMovimientoInsumo: can(PERMISOS.MOVIMIENTO_INSUMO.VER),
+      canVerInsumo: can(PERMISOS.INSUMO.VER),
+      canVerRemitoDetalle: can(PERMISOS.REMITO_DETALLE.VER),
+      canVerReparacion: can(PERMISOS.REPARACION_BIEN.VER),
+      canVerAdscripcion: can(PERMISOS.ADSCRIPCION_EMPLEADO.VER),
+      canVerResponsabilidad: can(PERMISOS.RESPONSABILIDAD_OFICINA.VER),
+      canVerAuditoria: can(PERMISOS.AUDITORIA.VER),
+      canVerUsuario: can(PERMISOS.USUARIO.VER),
+      canVerUbicacion: can(PERMISOS.UBICACION.VER),
+      canVerUbicacionEstructura: can(PERMISOS.UBICACION.VER_ESTRUCTURA),
+      canVerEdificio: can(PERMISOS.EDIFICIO.VER),
+      canVerEmpresa: can(PERMISOS.EMPRESA.VER),
+      canVerProveedor: can(PERMISOS.PROVEEDOR.VER),
+      canVerRemito: can(PERMISOS.REMITO.VER),
     }),
     [can],
   );

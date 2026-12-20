@@ -3,7 +3,13 @@ import { createBrowserRouter, matchRoutes, redirect } from "react-router";
 import { ApiError } from "@/lib/apiClient";
 import { queryClient } from "@/lib/queryClient";
 import { authService } from "@/services/authService";
-import { ACCIONES, RECURSOS, hasPermission, permiso } from "@/domain/permissions";
+import {
+  ACCIONES,
+  PERMISOS,
+  RECURSOS,
+  hasPermission,
+  permiso,
+} from "@/domain/permissions";
 import RootLayout from "@/layouts/RootLayout";
 import ProtectedLayout from "@/layouts/ProtectedLayout";
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
@@ -99,9 +105,10 @@ const router = createBrowserRouter([
             path: "facil/explorar",
             handle: {
               permiso: [
-                permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
-                permiso(ACCIONES.VER, RECURSOS.UBICACION),
-                permiso(ACCIONES.VER, RECURSOS.OFICINA),
+                PERMISOS.EDIFICIO.VER,
+                PERMISOS.UBICACION.VER,
+                PERMISOS.OFICINA.VER,
+                PERMISOS.DEPOSITO.VER,
               ],
             },
             lazy: () => import("@/pages/explorer/EasyExplorerPage"),
@@ -110,9 +117,9 @@ const router = createBrowserRouter([
             path: "facil/movimientos",
             handle: {
               permiso: [
-                permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
-                permiso(ACCIONES.VER, RECURSOS.REMITO),
-                permiso(ACCIONES.VER, RECURSOS.BIEN),
+                PERMISOS.ASIGNACION.VER,
+                PERMISOS.REMITO.VER,
+                PERMISOS.BIEN.VER,
               ],
             },
             lazy: () => import("@/pages/explorer/EasyMovimientosPage"),
@@ -121,9 +128,11 @@ const router = createBrowserRouter([
             path: "facil/altas-bajas",
             handle: {
               permiso: [
-                permiso(ACCIONES.VER, RECURSOS.BIEN),
-                permiso(ACCIONES.CREAR, RECURSOS.BIEN),
-                permiso(ACCIONES.EDITAR, RECURSOS.BIEN),
+                PERMISOS.BIEN.VER,
+                PERMISOS.BIEN.CREAR,
+                PERMISOS.BIEN.EDITAR,
+                PERMISOS.BIEN.DAR_DE_BAJA,
+                PERMISOS.BIEN.CAMBIAR_ESTADO,
               ],
             },
             lazy: () => import("@/pages/explorer/EasyAltasBajasPage"),
@@ -131,7 +140,7 @@ const router = createBrowserRouter([
           {
             path: "facil/mantenimiento",
             handle: {
-              permiso: permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
+              permiso: PERMISOS.REPARACION_BIEN.VER,
             },
             lazy: () => import("@/pages/explorer/EasyMantenimientoPage"),
           },
@@ -139,9 +148,10 @@ const router = createBrowserRouter([
             path: "facil/historial",
             handle: {
               permiso: [
-                permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
-                permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
-                permiso(ACCIONES.VER, RECURSOS.AUDITORIA),
+                PERMISOS.MOVIMIENTO_BIEN.VER,
+                PERMISOS.MOVIMIENTO_INSUMO.VER,
+                PERMISOS.ASIGNACION.VER,
+                PERMISOS.AUDITORIA.VER,
               ],
             },
             lazy: () => import("@/pages/explorer/EasyHistorialPage"),
@@ -150,10 +160,10 @@ const router = createBrowserRouter([
             path: "facil/insumos",
             handle: {
               permiso: [
-                permiso(ACCIONES.VER, RECURSOS.INSUMO),
-                permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
-                permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
-                permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
+                PERMISOS.INSUMO.VER,
+                PERMISOS.STOCK_INSUMO.VER,
+                PERMISOS.REMITO_INSUMO.VER,
+                PERMISOS.MOVIMIENTO_INSUMO.VER,
               ],
             },
             lazy: () => import("@/pages/explorer/EasyInsumosPage"),
@@ -162,9 +172,9 @@ const router = createBrowserRouter([
             path: "facil/reportes",
             handle: {
               permiso: [
-                permiso(ACCIONES.VER, RECURSOS.BIEN),
-                permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
-                permiso(ACCIONES.VER, RECURSOS.INSUMO),
+                PERMISOS.BIEN.VER,
+                PERMISOS.STOCK_INSUMO.VER,
+                PERMISOS.INSUMO.VER,
               ],
             },
             lazy: () => import("@/pages/explorer/EasyReportesPage"),

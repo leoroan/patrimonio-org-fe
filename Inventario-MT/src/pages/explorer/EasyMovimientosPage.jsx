@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -862,7 +862,7 @@ function AsignacionesVigentesTab({
   canVerEmpleado,
   canVerOficina,
   canVerDireccion,
-  canEditarAsignacion,
+  canFinalizarAsignacion,
   onOpenPdf,
   onReturn,
   onQuickViewBien,
@@ -1254,7 +1254,7 @@ function AsignacionesVigentesTab({
                         <span>Ver PDF</span>
                       </button>
 
-                      {canEditarAsignacion && (
+                      {canFinalizarAsignacion && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1308,20 +1308,16 @@ function AsignacionesVigentesTab({
 export function Component() {
   const { can } = useAuth();
 
-  const canVerRemito = can(permiso(ACCIONES.VER, RECURSOS.REMITO));
-  const canVerRemitoDetalle = can(
-    permiso(ACCIONES.VER, RECURSOS.REMITO_DETALLE),
-  );
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
-  const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
-  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
-  const canEditarAsignacion = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
-  );
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
-  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
+  const canVerRemito = can(PERMISOS.REMITO.VER);
+  const canVerRemitoDetalle = can(PERMISOS.REMITO_DETALLE.VER);
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canVerAsignacion = can(PERMISOS.ASIGNACION.VER);
+  const canCrearAsignacion = can(PERMISOS.ASIGNACION.CREAR);
+  const canFinalizarAsignacion = can(PERMISOS.ASIGNACION.FINALIZAR);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
 
   const tabs = useMemo(() => {
     const list = [];
@@ -1427,7 +1423,7 @@ export function Component() {
               canVerEmpleado={canVerEmpleado}
               canVerOficina={canVerOficina}
               canVerDireccion={canVerDireccion}
-              canEditarAsignacion={canEditarAsignacion}
+              canFinalizarAsignacion={canFinalizarAsignacion}
               onOpenPdf={setPdfModalState}
               onReturn={({ asignacion, bien }) =>
                 setDevolucionModalState({ asignacion, bien })

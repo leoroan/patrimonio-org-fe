@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import {
@@ -1723,7 +1723,7 @@ function AltaLoteTab({
 function ModalEditarBienRapidoBody({ bien, onClose }) {
   const { can } = useAuth();
   const queryClient = useQueryClient();
-  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
+  const canVerUbicacionEstructura = can(PERMISOS.UBICACION.VER_ESTRUCTURA);
   const [form, setForm] = useState(() => ({
     descripcion: bien?.descripcion ?? bien?.nombre ?? "",
     numeroPatrimonio: bien?.numeroPatrimonio ?? "",
@@ -1747,7 +1747,7 @@ function ModalEditarBienRapidoBody({ bien, onClose }) {
     queryFn: ({ signal }) =>
       ubicacionService.getEstructura(bienUbicacionIdStr, { signal }),
     enabled: Boolean(
-      bienUbicacionIdStr && !bien?.ubicacion?.nombre && canVerUbicacion,
+      bienUbicacionIdStr && !bien?.ubicacion?.nombre && canVerUbicacionEstructura,
     ),
     staleTime: 1000 * 60 * 5,
   });
@@ -2093,7 +2093,7 @@ function GestionBienesTab({
   canVerBien,
   canVerCategoria,
   canEditarBien,
-  canBorrarBien,
+  canDarDeBajaBien,
   onQuickViewBien,
 }) {
   const [searchInput, setSearchInput] = useState("");
@@ -2368,7 +2368,8 @@ function GestionBienesTab({
                     categoriaMap,
                   );
                   const canEdit = canEditarBien && summary.estado !== "BAJA";
-                  const canDelete = canBorrarBien && summary.estado !== "BAJA";
+                  const canDarDeBaja =
+                    canDarDeBajaBien && summary.estado !== "BAJA";
 
                   return (
                     <article
@@ -2440,7 +2441,7 @@ function GestionBienesTab({
                           </button>
                         )}
 
-                        {canDelete && (
+                        {canDarDeBaja && (
                           <button
                             type="button"
                             onClick={() => setBajaTarget(bien)}
@@ -2497,20 +2498,18 @@ function GestionBienesTab({
 export function Component() {
   const { can } = useAuth();
 
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canCrearBien = can(permiso(ACCIONES.CREAR, RECURSOS.BIEN));
-  const canEditarBien = can(permiso(ACCIONES.EDITAR, RECURSOS.BIEN));
-  const canBorrarBien = can(permiso(ACCIONES.BORRAR, RECURSOS.BIEN));
-  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
-  const canCrearCategoria = can(
-    permiso(ACCIONES.CREAR, RECURSOS.CATEGORIA_BIEN),
-  );
-  const canVerMarca = can(permiso(ACCIONES.VER, RECURSOS.MARCA));
-  const canCrearMarca = can(permiso(ACCIONES.CREAR, RECURSOS.MARCA));
-  const canVerModelo = can(permiso(ACCIONES.VER, RECURSOS.MODELO));
-  const canCrearModelo = can(permiso(ACCIONES.CREAR, RECURSOS.MODELO));
-  const canVerOrdenCompra = can(permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA));
-  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canCrearBien = can(PERMISOS.BIEN.CREAR);
+  const canEditarBien = can(PERMISOS.BIEN.EDITAR);
+  const canDarDeBajaBien = can(PERMISOS.BIEN.DAR_DE_BAJA);
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canCrearCategoria = can(PERMISOS.CATEGORIA_BIEN.CREAR);
+  const canVerMarca = can(PERMISOS.MARCA.VER);
+  const canCrearMarca = can(PERMISOS.MARCA.CREAR);
+  const canVerModelo = can(PERMISOS.MODELO.VER);
+  const canCrearModelo = can(PERMISOS.MODELO.CREAR);
+  const canVerOrdenCompra = can(PERMISOS.ORDEN_COMPRA.VER);
+  const canCrearAsignacion = can(PERMISOS.ASIGNACION.CREAR);
 
   const tabs = useMemo(() => {
     const list = [];
@@ -2629,7 +2628,7 @@ export function Component() {
           canVerBien={canVerBien}
           canVerCategoria={canVerCategoria}
           canEditarBien={canEditarBien}
-          canBorrarBien={canBorrarBien}
+          canDarDeBajaBien={canDarDeBajaBien}
           onQuickViewBien={(bien) => setQuickBien(bien)}
         />
       )}

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useEmpresa, useOrdenCompra, useProveedor } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import ButtonSpinner from "@/components/base/ButtonSpinner";
 import SearchableSelect from "@/components/base/SearchableSelect";
@@ -20,14 +20,16 @@ const INITIAL_PROVEEDOR_FORM = {
 
 export default function InlineOrdenCompraCreator({ onCreated, onCancel }) {
   const { can } = useAuth();
-  const canCreateProveedor = can(permiso(ACCIONES.CREAR, RECURSOS.PROVEEDOR));
+  const canVerEmpresa = can(PERMISOS.EMPRESA.VER);
+  const canVerProveedor = can(PERMISOS.PROVEEDOR.VER);
+  const canCreateProveedor = can(PERMISOS.PROVEEDOR.CREAR);
 
   const empresas = useEmpresa({
-    autoFetch: true,
+    autoFetch: canVerEmpresa,
     initialParams: { noPagination: true },
   });
   const proveedores = useProveedor({
-    autoFetch: true,
+    autoFetch: canVerProveedor,
     initialParams: { activo: true, noPagination: true },
   });
   const ordenesCompra = useOrdenCompra({ autoFetch: false });

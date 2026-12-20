@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { env } from "@/lib/env";
 import { queryKeys } from "@/lib/queryClient";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
@@ -113,22 +113,22 @@ function useReportesData(can, tipo) {
   const isBienes = tipo === "BIENES";
   const isInsumos = tipo === "INSUMOS";
 
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
-  const canVerReparacion = can(permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN));
-  const canVerInsumo = can(permiso(ACCIONES.VER, RECURSOS.INSUMO));
-  const canVerStockInsumo = can(permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO));
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerAsignacion = can(PERMISOS.ASIGNACION.VER);
+  const canVerReparacion = can(PERMISOS.REPARACION_BIEN.VER);
+  const canVerInsumo = can(PERMISOS.INSUMO.VER);
+  const canVerStockInsumo = can(PERMISOS.STOCK_INSUMO.VER);
 
-  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
-  const canVerMarca = can(permiso(ACCIONES.VER, RECURSOS.MARCA));
-  const canVerModelo = can(permiso(ACCIONES.VER, RECURSOS.MODELO));
-  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
-  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
-  const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
-  const canVerDeposito = can(permiso(ACCIONES.VER, RECURSOS.DEPOSITO));
-  const canVerProveedor = can(permiso(ACCIONES.VER, RECURSOS.PROVEEDOR));
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canVerMarca = can(PERMISOS.MARCA.VER);
+  const canVerModelo = can(PERMISOS.MODELO.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerUbicacion = can(PERMISOS.UBICACION.VER);
+  const canVerEdificio = can(PERMISOS.EDIFICIO.VER);
+  const canVerDeposito = can(PERMISOS.DEPOSITO.VER);
+  const canVerProveedor = can(PERMISOS.PROVEEDOR.VER);
 
   // Consultas dinámicas: Bienes (lazy según tipo activo)
   const bienesEnabled = isBienes && canVerBien;
@@ -377,9 +377,9 @@ function useReportesData(can, tipo) {
 export function Component() {
   const { user, can } = useAuth();
 
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerInsumo = can(permiso(ACCIONES.VER, RECURSOS.INSUMO));
-  const canVerStockInsumo = can(permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO));
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerInsumo = can(PERMISOS.INSUMO.VER);
+  const canVerStockInsumo = can(PERMISOS.STOCK_INSUMO.VER);
   const canAccessInsumos = canVerInsumo || canVerStockInsumo;
 
   const tipoOptions = useMemo(() => {

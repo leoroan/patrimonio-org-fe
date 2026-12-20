@@ -15,6 +15,7 @@ import {
   useUbicacion,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { PERMISOS } from "@/domain/permissions";
 import {
   TIPO_OPERACION_REMITO_INSUMO_BADGE_CLASSES,
   TIPO_OPERACION_REMITO_INSUMO_LABELS,
@@ -84,8 +85,11 @@ function createInitialLineForm(tipoOperacion = "INGRESO") {
 
 export default function OperarStockTab({
   defaultOperacion = "INGRESO",
+  canVerRemito,
   canCrearRemito,
-  canEditarRemito,
+  canConfirmarRemito,
+  canAnularRemito,
+  canVerDetalle,
   canCrearDetalle,
   canBorrarDetalle,
   canVerOrdenCompra,
@@ -94,7 +98,16 @@ export default function OperarStockTab({
   onGoToStock,
 }) {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerInsumo = can(PERMISOS.INSUMO.VER);
+  const canVerUbicacion = can(PERMISOS.UBICACION.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canVerMarca = can(PERMISOS.MARCA.VER);
+  const canVerModelo = can(PERMISOS.MODELO.VER);
 
   const authEmpleadoId = useMemo(
     () => getAuthenticatedEmpleadoId(user),
@@ -102,28 +115,28 @@ export default function OperarStockTab({
   );
 
   const remitosPendientes = useRemitoInsumo({
-    autoFetch: true,
+    autoFetch: Boolean(canVerRemito),
     initialParams: { estado: "PENDIENTE", page: 1, limit: 20 },
   });
   const detalles = useRemitoInsumoDetalle({ autoFetch: false });
   const empleados = useEmpleado({
-    autoFetch: true,
+    autoFetch: canVerEmpleado,
     initialParams: { noPagination: true },
   });
   const insumos = useInsumo({
-    autoFetch: true,
+    autoFetch: canVerInsumo,
     initialParams: { activo: true, noPagination: true },
   });
   const ubicaciones = useUbicacion({
-    autoFetch: true,
+    autoFetch: canVerUbicacion,
     initialParams: { noPagination: true },
   });
   const oficinas = useOficina({
-    autoFetch: true,
+    autoFetch: canVerOficina,
     initialParams: { noPagination: true },
   });
   const direcciones = useDireccion({
-    autoFetch: true,
+    autoFetch: canVerDireccion,
     initialParams: { noPagination: true },
   });
   const ordenesCompra = useOrdenCompra({
@@ -133,15 +146,15 @@ export default function OperarStockTab({
 
   const [showInlineInsumo, setShowInlineInsumo] = useState(false);
   const categorias = useCategoriaBien({
-    autoFetch: showInlineInsumo,
+    autoFetch: showInlineInsumo && canVerCategoria,
     initialParams: { noPagination: true },
   });
   const marcas = useMarca({
-    autoFetch: showInlineInsumo,
+    autoFetch: showInlineInsumo && canVerMarca,
     initialParams: { noPagination: true },
   });
   const modelos = useModelo({
-    autoFetch: showInlineInsumo,
+    autoFetch: showInlineInsumo && canVerModelo,
     initialParams: { noPagination: true },
   });
 
@@ -298,7 +311,7 @@ export default function OperarStockTab({
   );
 
   async function loadDetallesForRemito(id) {
-    if (!id) return;
+    if (!id || !canVerDetalle) return;
     setLoadingDetalles(true);
     try {
       await detalles.fetchPorRemito(id);
@@ -1525,7 +1538,7 @@ export default function OperarStockTab({
               />
 
               {/* PASO 3: Confirmar o Anular */}
-              {canEditarRemito && (
+              {(canConfirmarRemito || canAnularRemito) && (
                 <div className="flex flex-col justify-between gap-3 rounded-lg border border-primary/30 bg-primary-container/30 p-4 sm:flex-row sm:items-center">
                   <div className="space-y-0.5 text-xs">
                     <p className="font-semibold text-on-surface">
@@ -1538,32 +1551,36 @@ export default function OperarStockTab({
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleAnularRemito}
-                      disabled={remitosPendientes.mutating}
-                      className="inline-flex h-9 items-center gap-1.5 rounded border border-error bg-surface px-3 text-xs font-medium text-error hover:bg-error/10 disabled:opacity-50"
-                    >
-                      <i className="bi bi-x-circle" aria-hidden="true" />
-                      <span>Anular remito</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmarRemito}
-                      disabled={
-                        remitosPendientes.mutating ||
-                        loadingDetalles ||
-                        activeDetalles.length === 0
-                      }
-                      className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring disabled:opacity-50"
-                    >
-                      {remitosPendientes.mutating ? (
-                        <ButtonSpinner />
-                      ) : (
-                        <i className="bi bi-check2-circle" aria-hidden="true" />
-                      )}
-                      <span>Confirmar remito y actualizar stock</span>
-                    </button>
+                    {canAnularRemito && (
+                      <button
+                        type="button"
+                        onClick={handleAnularRemito}
+                        disabled={remitosPendientes.mutating}
+                        className="inline-flex h-9 items-center gap-1.5 rounded border border-error bg-surface px-3 text-xs font-medium text-error hover:bg-error/10 disabled:opacity-50"
+                      >
+                        <i className="bi bi-x-circle" aria-hidden="true" />
+                        <span>Anular remito</span>
+                      </button>
+                    )}
+                    {canConfirmarRemito && (
+                      <button
+                        type="button"
+                        onClick={handleConfirmarRemito}
+                        disabled={
+                          remitosPendientes.mutating ||
+                          loadingDetalles ||
+                          activeDetalles.length === 0
+                        }
+                        className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-xs font-semibold text-on-primary hover:bg-primary-hover focus-ring disabled:opacity-50"
+                      >
+                        {remitosPendientes.mutating ? (
+                          <ButtonSpinner />
+                        ) : (
+                          <i className="bi bi-check2-circle" aria-hidden="true" />
+                        )}
+                        <span>Confirmar remito y actualizar stock</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

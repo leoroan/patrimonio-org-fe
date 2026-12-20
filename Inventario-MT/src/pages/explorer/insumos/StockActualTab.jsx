@@ -7,6 +7,8 @@ import {
   useStockInsumo,
   useUbicacion,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
+import { PERMISOS } from "@/domain/permissions";
 import { TIPO_AJUSTE_STOCK_OPTIONS } from "@/domain";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import ErrorMessage from "@/components/ErrorMessage";
@@ -35,25 +37,35 @@ const INITIAL_AJUSTE_FORM = {
 
 export default function StockActualTab({
   canCrearRemito,
-  canEditarStock,
+  canCrearDetalle,
+  canConfirmarRemito,
+  canAjustarStock,
   onStartOperacion,
 }) {
+  const { can } = useAuth();
+  const canVerInsumo = can(PERMISOS.INSUMO.VER);
+  const canVerUbicacion = can(PERMISOS.UBICACION.VER);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canEntregaRapida = Boolean(
+    canCrearRemito && canCrearDetalle && canConfirmarRemito,
+  );
+
   const queryClient = useQueryClient();
   const stock = useStockInsumo({
     autoFetch: true,
     initialParams: { page: 1, limit: 10 },
   });
   const insumos = useInsumo({
-    autoFetch: true,
+    autoFetch: canVerInsumo,
     initialParams: { noPagination: true },
   });
   const ubicaciones = useUbicacion({
-    autoFetch: true,
+    autoFetch: canVerUbicacion,
     initialParams: { noPagination: true },
   });
   const [showAjusteForm, setShowAjusteForm] = useState(false);
   const empleados = useEmpleado({
-    autoFetch: showAjusteForm,
+    autoFetch: showAjusteForm && canVerEmpleado,
     initialParams: { noPagination: true },
   });
 
@@ -250,7 +262,7 @@ export default function StockActualTab({
               </button>
             </>
           )}
-          {canEditarStock && (
+          {canAjustarStock && (
             <button
               type="button"
               onClick={() => {
@@ -270,7 +282,7 @@ export default function StockActualTab({
 
       <ErrorMessage message={formError || extractErrorMessage(stock.error)} />
 
-      {showAjusteForm && canEditarStock && (
+      {showAjusteForm && canAjustarStock && (
         <SectionCard
           title="Ajuste de inventario (recuento físico)"
           subtitle="Registrá diferencias positivas o negativas con respaldo de empleado y motivo."
@@ -411,22 +423,26 @@ export default function StockActualTab({
           >
             Solo bajo mínimo
           </button>
-          <SearchableSelect
-            value={filtroUbicacionId}
-            onChange={handleFiltroUbicacion}
-            options={ubicacionesOptions}
-            placeholder="Filtrar por ubicación"
-            emptyMessage="Sin ubicaciones coincidentes"
-            className="w-52"
-          />
-          <SearchableSelect
-            value={filtroInsumoId}
-            onChange={handleFiltroInsumo}
-            options={insumosOptions}
-            placeholder="Filtrar por insumo"
-            emptyMessage="Sin insumos coincidentes"
-            className="w-60"
-          />
+          {canVerUbicacion && (
+            <SearchableSelect
+              value={filtroUbicacionId}
+              onChange={handleFiltroUbicacion}
+              options={ubicacionesOptions}
+              placeholder="Filtrar por ubicación"
+              emptyMessage="Sin ubicaciones coincidentes"
+              className="w-52"
+            />
+          )}
+          {canVerInsumo && (
+            <SearchableSelect
+              value={filtroInsumoId}
+              onChange={handleFiltroInsumo}
+              options={insumosOptions}
+              placeholder="Filtrar por insumo"
+              emptyMessage="Sin insumos coincidentes"
+              className="w-60"
+            />
+          )}
         </div>
 
         <DataTable
@@ -506,7 +522,7 @@ export default function StockActualTab({
             },
           ]}
           renderActions={
-            canCrearRemito
+            canEntregaRapida
               ? (r) => {
                   const disponible = Number(r.cantidad ?? 0);
                   if (disponible <= 0) return null;

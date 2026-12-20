@@ -1,6 +1,6 @@
 // Pantalla principal de Modo Fácil: buscador patrimonial bajo demanda y accesos adaptados al perfil del usuario.
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   keepPreviousData,
   useQueries,
@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -28,6 +28,7 @@ import {
   ModalEntregaPatrimonial,
 } from "@/features/comprobantes";
 import {
+  getEasyQuickActions,
   normalizeCollection,
   unwrapPayload,
   useUiMode,
@@ -77,7 +78,7 @@ function unwrapBienEntity(raw) {
 function EmpleadoAsignacionesPanel({
   empleadoId,
   canVerBien,
-  canEditarAsignacion,
+  canFinalizarAsignacion,
   onQuickViewBien,
   onReturnAsignacion,
   onOpenPdf,
@@ -241,7 +242,7 @@ function EmpleadoAsignacionesPanel({
                     <span>PDF</span>
                   </button>
 
-                  {canEditarAsignacion && (
+                  {canFinalizarAsignacion && (
                     <button
                       type="button"
                       onClick={() =>
@@ -283,22 +284,26 @@ function EmpleadoAsignacionesPanel({
 }
 
 export function Component() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, can } = useAuth();
-  const { effectiveProfile, visibleModules, openCustomizer } = useUiMode();
+  const {
+    activeWorkspace,
+    activeFocus,
+    isReadOnlyEasy,
+    visibleModules,
+    openCustomizer,
+  } = useUiMode();
 
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canCrearEmpleado = can(permiso(ACCIONES.CREAR, RECURSOS.EMPLEADO));
-  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
-  const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
-  const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
-  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
-  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
-  const canEditarAsignacion = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
-  );
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canCrearEmpleado = can(PERMISOS.EMPLEADO.CREAR);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerOficinaDetalle = can(PERMISOS.OFICINA.VER_DETALLE);
+  const canVerAsignacion = can(PERMISOS.ASIGNACION.VER);
+  const canCrearAsignacion = can(PERMISOS.ASIGNACION.CREAR);
+  const canFinalizarAsignacion = can(PERMISOS.ASIGNACION.FINALIZAR);
 
   const permittedScopes = useMemo(() => {
     const scopes = [];
@@ -504,11 +509,7 @@ export function Component() {
     queries: oficinasToHydrateIds.map((ofiId) => ({
       queryKey: queryKeys.custom("oficina", "estructura", ofiId),
       queryFn: ({ signal }) => oficinaService.getEstructura(ofiId, { signal }),
-      enabled: Boolean(
-        ofiId &&
-        shouldFetchOficinas &&
-        (canVerEdificio || canVerUbicacion || canVerOficina),
-      ),
+      enabled: Boolean(ofiId && shouldFetchOficinas && canVerOficinaDetalle),
       staleTime: 1000 * 60 * 5,
     })),
   });
@@ -533,6 +534,11 @@ export function Component() {
   const taskModules = useMemo(
     () => visibleModules.filter((mod) => mod.id !== "buscar"),
     [visibleModules],
+  );
+
+  const quickActions = useMemo(
+    () => getEasyQuickActions({ can, activeFocus }),
+    [can, activeFocus],
   );
 
   const nombreUsuario =
@@ -618,24 +624,32 @@ export function Component() {
       <header className="rounded border border-outline bg-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
-              <span aria-hidden="true" className="bi bi-lightning-charge" />
-              <span>Modo Fácil · {effectiveProfile.label}</span>
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+                <span aria-hidden="true" className="bi bi-lightning-charge" />
+                <span>Modo Fácil · {activeWorkspace.label}</span>
+              </p>
+              {isReadOnlyEasy && (
+                <span className="inline-flex items-center gap-1 rounded border border-outline bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                  <span aria-hidden="true" className="bi bi-eye" />
+                  <span>Vista de consulta</span>
+                </span>
+              )}
+            </div>
             <h1 className="text-2xl font-semibold text-on-surface">
               {nombreUsuario
                 ? `Hola, ${nombreUsuario}`
                 : "Inicio y búsqueda rápida"}
             </h1>
             <p className="max-w-2xl text-sm text-on-surface-variant">
-              Localizá equipos, empleados u oficinas al instante sin cargar
-              listados pesados y resolvé entregas o devoluciones con comprobante
-              PDF en un solo paso.
+              {isReadOnlyEasy
+                ? "Localizá equipos, empleados u oficinas al instante y consultá trazabilidad, custodias vigentes y reportes PDF."
+                : "Localizá equipos, empleados u oficinas al instante sin cargar listados pesados y resolvé entregas o devoluciones con comprobante PDF en un solo paso."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {canCrearAsignacion && (
+            {!isReadOnlyEasy && canCrearAsignacion && (
               <button
                 type="button"
                 onClick={() => setEntregaModalState({})}
@@ -657,6 +671,51 @@ export function Component() {
           </div>
         </div>
       </header>
+
+      {quickActions.length > 0 && (
+        <section
+          aria-label={
+            isReadOnlyEasy
+              ? "Accesos rápidos de consulta"
+              : "Accesos rápidos para tu tarea"
+          }
+          className="space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+              {isReadOnlyEasy
+                ? "Accesos rápidos de consulta"
+                : "Accesos rápidos para tu tarea"}
+            </h2>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {quickActions.map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                onClick={() => navigate(action.to)}
+                className="group flex items-start gap-2.5 rounded border border-outline bg-surface p-3 text-left transition-colors hover:border-primary/50 hover:bg-surface-container-low focus-ring"
+              >
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-outline-variant bg-primary-container text-primary">
+                  <span
+                    aria-hidden="true"
+                    className={`bi ${action.icon} text-sm`}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-on-surface group-hover:text-primary">
+                    {action.label}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-on-surface-variant">
+                    {action.description}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {permittedScopes.length > 0 && (
         <SectionCard
@@ -866,7 +925,7 @@ export function Component() {
                               categoriaMap,
                             )}
                             canAssign={canCrearAsignacion}
-                            canReturn={canEditarAsignacion}
+                            canReturn={canFinalizarAsignacion}
                             resolvingReturn={resolvingReturnBienId === bId}
                             onAssign={(target) =>
                               setEntregaModalState({
@@ -1016,7 +1075,7 @@ export function Component() {
                                 <EmpleadoAsignacionesPanel
                                   empleadoId={empId}
                                   canVerBien={canVerBien}
-                                  canEditarAsignacion={canEditarAsignacion}
+                                  canFinalizarAsignacion={canFinalizarAsignacion}
                                   onQuickViewBien={(bienObj) =>
                                     setQuickBienTarget(bienObj)
                                   }
@@ -1195,8 +1254,8 @@ export function Component() {
       )}
 
       <SectionCard
-        title="Tus accesos rápidos"
-        subtitle={`Módulos ordenados según tu perfil activo (${effectiveProfile.shortLabel}).`}
+        title="Secciones habilitadas"
+        subtitle={`Módulos ordenados según tu foco activo (${activeWorkspace.shortLabel}).`}
       >
         {taskModules.length === 0 ? (
           <p className="text-xs text-on-surface-variant">

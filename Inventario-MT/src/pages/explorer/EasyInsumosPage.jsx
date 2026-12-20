@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import PageHeader from "@/components/base/PageHeader";
 import TabBar from "@/components/base/TabBar";
 import StockActualTab from "@/pages/explorer/insumos/StockActualTab";
@@ -13,27 +13,22 @@ import MovimientosInsumosTab from "@/pages/explorer/insumos/MovimientosInsumosTa
 export function Component() {
   const { can } = useAuth();
 
-  const canVerStock = can(permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO));
-  const canEditarStock = can(permiso(ACCIONES.EDITAR, RECURSOS.STOCK_INSUMO));
-  const canVerRemito = can(permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO));
-  const canCrearRemito = can(permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO));
-  const canEditarRemito = can(permiso(ACCIONES.EDITAR, RECURSOS.REMITO_INSUMO));
-  const canCrearDetalle = can(
-    permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO_DETALLE),
-  );
-  const canBorrarDetalle = can(
-    permiso(ACCIONES.BORRAR, RECURSOS.REMITO_INSUMO_DETALLE),
-  );
-  const canVerInsumo = can(permiso(ACCIONES.VER, RECURSOS.INSUMO));
-  const canCrearInsumo = can(permiso(ACCIONES.CREAR, RECURSOS.INSUMO));
-  const canEditarInsumo = can(permiso(ACCIONES.EDITAR, RECURSOS.INSUMO));
-  const canVerMovimientos = can(
-    permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
-  );
-  const canVerOrdenCompra = can(permiso(ACCIONES.VER, RECURSOS.ORDEN_COMPRA));
-  const canCrearOrdenCompra = can(
-    permiso(ACCIONES.CREAR, RECURSOS.ORDEN_COMPRA),
-  );
+  const canVerStock = can(PERMISOS.STOCK_INSUMO.VER);
+  const canAjustarStock = can(PERMISOS.STOCK_INSUMO.AJUSTAR);
+  const canVerRemito = can(PERMISOS.REMITO_INSUMO.VER);
+  const canCrearRemito = can(PERMISOS.REMITO_INSUMO.CREAR);
+  const canConfirmarRemito = can(PERMISOS.REMITO_INSUMO.CONFIRMAR);
+  const canAnularRemito = can(PERMISOS.REMITO_INSUMO.ANULAR);
+  const canVerDetalle = can(PERMISOS.REMITO_INSUMO_DETALLE.VER);
+  const canCrearDetalle = can(PERMISOS.REMITO_INSUMO_DETALLE.CREAR);
+  const canBorrarDetalle = can(PERMISOS.REMITO_INSUMO_DETALLE.BORRAR);
+  const canVerInsumo = can(PERMISOS.INSUMO.VER);
+  const canCrearInsumo = can(PERMISOS.INSUMO.CREAR);
+  const canEditarInsumo = can(PERMISOS.INSUMO.EDITAR);
+  const canCambiarEstadoInsumo = can(PERMISOS.INSUMO.CAMBIAR_ESTADO);
+  const canVerMovimientos = can(PERMISOS.MOVIMIENTO_INSUMO.VER);
+  const canVerOrdenCompra = can(PERMISOS.ORDEN_COMPRA.VER);
+  const canCrearOrdenCompra = can(PERMISOS.ORDEN_COMPRA.CREAR);
 
   const tabs = useMemo(() => {
     const list = [];
@@ -140,7 +135,9 @@ export function Component() {
       {activeTab === "stock" && canVerStock && (
         <StockActualTab
           canCrearRemito={canCrearRemito}
-          canEditarStock={canEditarStock}
+          canCrearDetalle={canCrearDetalle}
+          canConfirmarRemito={canConfirmarRemito}
+          canAjustarStock={canAjustarStock}
           onStartOperacion={handleStartOperacion}
         />
       )}
@@ -149,8 +146,11 @@ export function Component() {
         <OperarStockTab
           key={defaultOperacion}
           defaultOperacion={defaultOperacion}
+          canVerRemito={canVerRemito}
           canCrearRemito={canCrearRemito}
-          canEditarRemito={canEditarRemito}
+          canConfirmarRemito={canConfirmarRemito}
+          canAnularRemito={canAnularRemito}
+          canVerDetalle={canVerDetalle}
           canCrearDetalle={canCrearDetalle}
           canBorrarDetalle={canBorrarDetalle}
           canVerOrdenCompra={canVerOrdenCompra}
@@ -164,6 +164,7 @@ export function Component() {
         <CatalogoInsumosTab
           canCrearInsumo={canCrearInsumo}
           canEditarInsumo={canEditarInsumo}
+          canCambiarEstadoInsumo={canCambiarEstadoInsumo}
         />
       )}
 

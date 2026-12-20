@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import {
   extractErrorMessage,
@@ -83,7 +83,7 @@ function EmpleadoAdscriptoCard({
   canVerAsignacion,
   canVerBien,
   canCrearAsignacion,
-  canEditarAsignacion,
+  canFinalizarAsignacion,
   onOpenEmpleadoDetail,
   onAssignToEmpleado,
   onReturnAsignacion,
@@ -292,7 +292,7 @@ function EmpleadoAdscriptoCard({
                         asig.fechaDesde ?? asig.fecha_desde ?? asig.createdAt,
                       )}`}
                       canAssign={false}
-                      canReturn={canEditarAsignacion}
+                      canReturn={canFinalizarAsignacion}
                       onReturn={() =>
                         onReturnAsignacion({
                           asignacion: asigConEmpleado,
@@ -384,40 +384,35 @@ export function Component() {
   const [infraModalState, setInfraModalState] = useState(null);
   const [deletingKey, setDeletingKey] = useState("");
 
-  const canVerEdificio = can(permiso(ACCIONES.VER, RECURSOS.EDIFICIO));
-  const canCrearEdificio = can(permiso(ACCIONES.CREAR, RECURSOS.EDIFICIO));
-  const canEditarEdificio = can(permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO));
-  const canBorrarEdificio = can(permiso(ACCIONES.BORRAR, RECURSOS.EDIFICIO));
-  const canVerUbicacion = can(permiso(ACCIONES.VER, RECURSOS.UBICACION));
-  const canCrearUbicacion = can(permiso(ACCIONES.CREAR, RECURSOS.UBICACION));
-  const canEditarUbicacion = can(permiso(ACCIONES.EDITAR, RECURSOS.UBICACION));
-  const canBorrarUbicacion = can(permiso(ACCIONES.BORRAR, RECURSOS.UBICACION));
-  const canVerOficina = can(permiso(ACCIONES.VER, RECURSOS.OFICINA));
-  const canCrearOficina = can(permiso(ACCIONES.CREAR, RECURSOS.OFICINA));
-  const canEditarOficina = can(permiso(ACCIONES.EDITAR, RECURSOS.OFICINA));
-  const canBorrarOficina = can(permiso(ACCIONES.BORRAR, RECURSOS.OFICINA));
-  const canVerDeposito = can(permiso(ACCIONES.VER, RECURSOS.DEPOSITO));
-  const canCrearDeposito = can(permiso(ACCIONES.CREAR, RECURSOS.DEPOSITO));
-  const canEditarDeposito = can(permiso(ACCIONES.EDITAR, RECURSOS.DEPOSITO));
-  const canBorrarDeposito = can(permiso(ACCIONES.BORRAR, RECURSOS.DEPOSITO));
-  const canVerDireccion = can(permiso(ACCIONES.VER, RECURSOS.DIRECCION));
-  const canVerEmpleado = can(permiso(ACCIONES.VER, RECURSOS.EMPLEADO));
-  const canVerAdscripcion = can(
-    permiso(ACCIONES.VER, RECURSOS.ADSCRIPCION_EMPLEADO),
-  );
-  const canVerResponsabilidad = can(
-    permiso(ACCIONES.VER, RECURSOS.RESPONSABILIDAD_OFICINA),
-  );
+  const canVerEdificio = can(PERMISOS.EDIFICIO.VER);
+  const canVerEdificioDetalle = can(PERMISOS.EDIFICIO.VER_DETALLE);
+  const canCrearEdificio = can(PERMISOS.EDIFICIO.CREAR);
+  const canEditarEdificio = can(PERMISOS.EDIFICIO.EDITAR);
+  const canBorrarEdificio = can(PERMISOS.EDIFICIO.BORRAR);
+  const canVerUbicacion = can(PERMISOS.UBICACION.VER);
+  const canCrearUbicacion = can(PERMISOS.UBICACION.CREAR);
+  const canEditarUbicacion = can(PERMISOS.UBICACION.EDITAR);
+  const canBorrarUbicacion = can(PERMISOS.UBICACION.BORRAR);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canCrearOficina = can(PERMISOS.OFICINA.CREAR);
+  const canEditarOficina = can(PERMISOS.OFICINA.EDITAR);
+  const canBorrarOficina = can(PERMISOS.OFICINA.BORRAR);
+  const canVerDeposito = can(PERMISOS.DEPOSITO.VER);
+  const canCrearDeposito = can(PERMISOS.DEPOSITO.CREAR);
+  const canEditarDeposito = can(PERMISOS.DEPOSITO.EDITAR);
+  const canBorrarDeposito = can(PERMISOS.DEPOSITO.BORRAR);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerAdscripcion = can(PERMISOS.ADSCRIPCION_EMPLEADO.VER);
+  const canVerResponsabilidad = can(PERMISOS.RESPONSABILIDAD_OFICINA.VER);
   const canTraspasarResponsabilidad = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.RESPONSABILIDAD_OFICINA),
+    PERMISOS.OFICINA.TRASPASAR_RESPONSABLE,
   );
-  const canVerBien = can(permiso(ACCIONES.VER, RECURSOS.BIEN));
-  const canVerCategoria = can(permiso(ACCIONES.VER, RECURSOS.CATEGORIA_BIEN));
-  const canVerAsignacion = can(permiso(ACCIONES.VER, RECURSOS.ASIGNACION));
-  const canCrearAsignacion = can(permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION));
-  const canEditarAsignacion = can(
-    permiso(ACCIONES.EDITAR, RECURSOS.ASIGNACION),
-  );
+  const canVerBien = can(PERMISOS.BIEN.VER);
+  const canVerCategoria = can(PERMISOS.CATEGORIA_BIEN.VER);
+  const canVerAsignacion = can(PERMISOS.ASIGNACION.VER);
+  const canCrearAsignacion = can(PERMISOS.ASIGNACION.CREAR);
+  const canFinalizarAsignacion = can(PERMISOS.ASIGNACION.FINALIZAR);
 
   // Si se llega por enlace directo con oficinaId pero sin edificioId, resuelve la oficina puntual.
   const deepOficinaQuery = useQuery({
@@ -551,7 +546,7 @@ export function Component() {
       edificioService.getEstructura(effectiveEdificioId, { signal }),
     enabled: Boolean(
       effectiveEdificioId &&
-        canVerEdificio &&
+        canVerEdificioDetalle &&
         !canVerUbicacion &&
         !canVerOficina &&
         !canVerDeposito,
@@ -2296,7 +2291,7 @@ export function Component() {
                                     .filter(Boolean)
                                     .join(" · ")}
                                   canAssign={false}
-                                  canReturn={canEditarAsignacion}
+                                  canReturn={canFinalizarAsignacion}
                                   onReturn={() =>
                                     setDevolucionModalState({
                                       asignacion: asig,
@@ -2416,7 +2411,7 @@ export function Component() {
                           canVerAsignacion={canVerAsignacion}
                           canVerBien={canVerBien}
                           canCrearAsignacion={canCrearAsignacion}
-                          canEditarAsignacion={canEditarAsignacion}
+                          canFinalizarAsignacion={canFinalizarAsignacion}
                           onOpenEmpleadoDetail={(target) =>
                             setQuickEmpleadoTarget(target)
                           }
@@ -2573,7 +2568,7 @@ export function Component() {
                             </span>
                           }
                           canAssign={canCrearAsignacion}
-                          canReturn={canEditarAsignacion}
+                          canReturn={canFinalizarAsignacion}
                           resolvingReturn={resolvingReturnBienId === bId}
                           onAssign={(target) =>
                             setEntregaModalState({

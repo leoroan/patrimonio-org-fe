@@ -9,7 +9,7 @@ import {
   useUsuarioRol,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+import { ACCIONES, RECURSOS, isHiddenRole, permiso } from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -110,18 +110,37 @@ export function Component() {
     [empleados.data],
   );
 
+  const roleMap = useMemo(() => {
+    const map = new Map();
+    for (const rol of roles.data) {
+      map.set(String(getEntityId(rol)), rol);
+    }
+    return map;
+  }, [roles.data]);
+
   const rolesOptions = useMemo(
     () =>
-      roles.data.map((rol) => {
-        const rId = getEntityId(rol);
-        return {
-          value: String(rId),
-          label: rol.nombre || `Rol #${rId}`,
-          sublabel: `#${rId}`,
-        };
-      }),
+      roles.data
+        .filter((rol) => !isHiddenRole(rol?.nombre))
+        .map((rol) => {
+          const rId = getEntityId(rol);
+          return {
+            value: String(rId),
+            label: rol.nombre || `Rol #${rId}`,
+            sublabel: `#${rId}`,
+          };
+        }),
     [roles.data],
   );
+
+  function getUsuarioRolNombre(ur) {
+    const found = roleMap.get(String(ur.rolId));
+    return found?.nombre || ur.rol?.nombre || "";
+  }
+
+  function isVisibleUsuarioRol(ur) {
+    return !isHiddenRole(getUsuarioRolNombre(ur));
+  }
 
   function handleLimpiar() {
     setEditId(null);
@@ -234,7 +253,8 @@ export function Component() {
 
   const selUserId = getEntityId(selectedUser);
   const rolesDeUsuario = usuarioRoles.data.filter(
-    (ur) => String(ur.usuarioId) === String(selUserId),
+    (ur) =>
+      String(ur.usuarioId) === String(selUserId) && isVisibleUsuarioRol(ur),
   );
 
   return (
@@ -681,7 +701,9 @@ export function Component() {
                   Roles (
                   {
                     usuarioRoles.data.filter(
-                      (x) => String(x.usuarioId) === String(uId),
+                      (x) =>
+                        String(x.usuarioId) === String(uId) &&
+                        isVisibleUsuarioRol(x),
                     ).length
                   }
                   )
@@ -752,12 +774,7 @@ export function Component() {
               {
                 key: "rolNombre",
                 label: "Nombre de rol",
-                render: (r) => {
-                  const found = roles.data.find(
-                    (rol) => String(getEntityId(rol)) === String(r.rolId),
-                  );
-                  return found?.nombre || r.rol?.nombre || "—";
-                },
+                render: (r) => getUsuarioRolNombre(r) || "—",
               },
             ]}
             rows={rolesDeUsuario}

@@ -9,6 +9,7 @@ import {
   useRemitoInsumoDetalle,
 } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
+import { PERMISOS } from "@/domain/permissions";
 import { queryKeys } from "@/lib/queryClient";
 import { extractErrorMessage, getEntityId } from "@/lib/formatters";
 import { adscripcionEmpleadoService } from "@/services/organizacion/adscripcionEmpleadoService";
@@ -46,7 +47,13 @@ const DESTINATARIO_TYPES = Object.freeze([
 
 function EntregaRapidaBody({ stockRow, onClose, onSuccess }) {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerResponsabilidad = can(PERMISOS.RESPONSABILIDAD_OFICINA.VER);
+  const canVerAdscripcion = can(PERMISOS.ADSCRIPCION_EMPLEADO.VER);
 
   const authEmpleadoId = useMemo(
     () => getAuthenticatedEmpleadoId(user),
@@ -56,15 +63,15 @@ function EntregaRapidaBody({ stockRow, onClose, onSuccess }) {
   const remitosInsumo = useRemitoInsumo({ autoFetch: false });
   const remitoDetalles = useRemitoInsumoDetalle({ autoFetch: false });
   const empleados = useEmpleado({
-    autoFetch: true,
+    autoFetch: canVerEmpleado,
     initialParams: { noPagination: true },
   });
   const oficinas = useOficina({
-    autoFetch: true,
+    autoFetch: canVerOficina,
     initialParams: { noPagination: true },
   });
   const direcciones = useDireccion({
-    autoFetch: true,
+    autoFetch: canVerDireccion,
     initialParams: { noPagination: true },
   });
 
@@ -132,7 +139,7 @@ function EntregaRapidaBody({ stockRow, onClose, onSuccess }) {
     ),
     queryFn: ({ signal }) =>
       obtenerResponsablesVigentesOficina(activeOficinaId, { signal }),
-    enabled: Boolean(activeOficinaId),
+    enabled: Boolean(activeOficinaId && canVerResponsabilidad),
     staleTime: 1000 * 30,
   });
 
@@ -145,7 +152,7 @@ function EntregaRapidaBody({ stockRow, onClose, onSuccess }) {
         { oficinaId: String(activeOficinaId) },
         { signal },
       ),
-    enabled: Boolean(activeOficinaId),
+    enabled: Boolean(activeOficinaId && canVerAdscripcion),
     staleTime: 1000 * 30,
   });
 
@@ -158,7 +165,7 @@ function EntregaRapidaBody({ stockRow, onClose, onSuccess }) {
         { direccionId: String(effectiveDireccionIdForQuery) },
         { signal },
       ),
-    enabled: Boolean(effectiveDireccionIdForQuery),
+    enabled: Boolean(effectiveDireccionIdForQuery && canVerAdscripcion),
     staleTime: 1000 * 30,
   });
 
@@ -171,7 +178,7 @@ function EntregaRapidaBody({ stockRow, onClose, onSuccess }) {
         { noPagination: true },
         { signal },
       ),
-    enabled: Boolean(activeDireccionId),
+    enabled: Boolean(activeDireccionId && canVerResponsabilidad),
     staleTime: 1000 * 30,
   });
 

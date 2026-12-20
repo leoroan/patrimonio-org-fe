@@ -1,30 +1,33 @@
-// Catálogo declarativo de perfiles sugeridos, módulos de Modo Fácil y utilidades puras de resolución RBAC.
-import { ACCIONES, RECURSOS, permiso } from "@/domain/permissions";
+// Catálogo declarativo de focos de trabajo, módulos de Modo Fácil y utilidades puras de resolución RBAC.
+import { PERMISOS, ROLES } from "@/domain/permissions";
 
 export const UI_MODES = Object.freeze({
   EASY: "easy",
   LEGACY: "legacy",
 });
 
-export const PROFILE_IDS = Object.freeze({
-  OPERATIVO: "operativo",
-  MANTENIMIENTO: "mantenimiento",
+export const WORKSPACE_IDS = Object.freeze({
+  ALL: "all",
+  PATRIMONIO: "patrimonio",
+  INSUMOS: "insumos",
   ESTRUCTURA: "estructura",
-  PATRIMONIO_CONSULTA: "consulta",
+  CONSULTA: "consulta",
 });
 
-export const PROFILES = Object.freeze({
-  [PROFILE_IDS.OPERATIVO]: Object.freeze({
-    id: PROFILE_IDS.OPERATIVO,
-    label: "Gestión operativa y entregas",
-    shortLabel: "Operativo",
+export const EASY_WORKSPACES = Object.freeze({
+  [WORKSPACE_IDS.ALL]: Object.freeze({
+    id: WORKSPACE_IDS.ALL,
+    label: "Todo",
+    shortLabel: "Todo",
+    pillLabel: "Todo",
     description:
-      "Prioriza la búsqueda inmediata, entregas y devoluciones con comprobante PDF y consulta por edificio.",
-    icon: "bi-arrow-left-right",
+      "Muestra todas las secciones habilitadas para tu cuenta, ordenadas según tus áreas de trabajo.",
+    icon: "bi-grid",
+    moduleIds: null,
     defaultModuleIds: Object.freeze([
       "buscar",
-      "explorar",
       "movimientos",
+      "explorar",
       "altas-bajas",
       "insumos",
       "mantenimiento",
@@ -32,62 +35,113 @@ export const PROFILES = Object.freeze({
       "reportes",
     ]),
   }),
-  [PROFILE_IDS.MANTENIMIENTO]: Object.freeze({
-    id: PROFILE_IDS.MANTENIMIENTO,
-    label: "Soporte y mantenimiento",
-    shortLabel: "Mantenimiento",
+  [WORKSPACE_IDS.PATRIMONIO]: Object.freeze({
+    id: WORKSPACE_IDS.PATRIMONIO,
+    label: "Patrimonio",
+    shortLabel: "Patrimonio",
+    pillLabel: "Patrimonio",
     description:
-      "Enfocado en órdenes de reparación abiertas, localización técnica por serie o MT e historial de equipos.",
-    icon: "bi-tools",
-    defaultModuleIds: Object.freeze([
+      "Enfocado en bienes patrimoniales, entregas, devoluciones, altas, bajas y mantenimiento.",
+    icon: "bi-box-seam",
+    subRoles: Object.freeze([ROLES.GESTOR_PATRIMONIO]),
+    moduleIds: Object.freeze([
       "buscar",
+      "movimientos",
+      "altas-bajas",
       "mantenimiento",
       "explorar",
       "historial",
-      "movimientos",
       "reportes",
     ]),
-  }),
-  [PROFILE_IDS.ESTRUCTURA]: Object.freeze({
-    id: PROFILE_IDS.ESTRUCTURA,
-    label: "Gestión de sedes, oficinas y personal",
-    shortLabel: "Sedes y oficinas",
-    description:
-      "Organiza el recorrido por edificio, piso y oficina para verificar responsables vigentes y bienes ubicados.",
-    icon: "bi-building",
     defaultModuleIds: Object.freeze([
       "buscar",
-      "explorar",
       "movimientos",
+      "altas-bajas",
+      "mantenimiento",
+      "explorar",
       "historial",
       "reportes",
     ]),
   }),
-  [PROFILE_IDS.PATRIMONIO_CONSULTA]: Object.freeze({
-    id: PROFILE_IDS.PATRIMONIO_CONSULTA,
-    label: "Consulta y control patrimonial",
-    shortLabel: "Consulta patrimonial",
+  [WORKSPACE_IDS.INSUMOS]: Object.freeze({
+    id: WORKSPACE_IDS.INSUMOS,
+    label: "Insumos",
+    shortLabel: "Insumos",
+    pillLabel: "Insumos",
     description:
-      "Vista simplificada de consulta para ubicar activos, verificar custodia vigente y descargar actas o remitos.",
-    icon: "bi-shield-check",
+      "Prioriza el catálogo de consumibles, control de stock, remitos de insumos y reportes.",
+    icon: "bi-droplet-half",
+    subRoles: Object.freeze([ROLES.GESTOR_INSUMOS]),
+    moduleIds: Object.freeze(["buscar", "insumos", "historial", "reportes"]),
     defaultModuleIds: Object.freeze([
       "buscar",
-      "explorar",
-      "historial",
-      "movimientos",
       "insumos",
-      "mantenimiento",
+      "historial",
       "reportes",
+    ]),
+  }),
+  [WORKSPACE_IDS.ESTRUCTURA]: Object.freeze({
+    id: WORKSPACE_IDS.ESTRUCTURA,
+    label: "Sedes y personal",
+    shortLabel: "Sedes y personal",
+    pillLabel: "Sedes",
+    description:
+      "Organiza el recorrido por edificio, piso y oficina para gestionar responsables y equipamiento.",
+    icon: "bi-building",
+    subRoles: Object.freeze([ROLES.GESTOR_ESTRUCTURA]),
+    moduleIds: Object.freeze([
+      "buscar",
+      "explorar",
+      "movimientos",
+      "historial",
+      "reportes",
+    ]),
+    defaultModuleIds: Object.freeze([
+      "buscar",
+      "explorar",
+      "movimientos",
+      "historial",
+      "reportes",
+    ]),
+  }),
+  [WORKSPACE_IDS.CONSULTA]: Object.freeze({
+    id: WORKSPACE_IDS.CONSULTA,
+    label: "Consulta y auditoría",
+    shortLabel: "Consulta y auditoría",
+    pillLabel: "Consulta",
+    description:
+      "Vista simplificada de consulta para ubicar bienes, revisar trazabilidad y descargar reportes.",
+    icon: "bi-shield-check",
+    subRoles: Object.freeze([ROLES.AUDITOR]),
+    moduleIds: Object.freeze([
+      "buscar",
+      "historial",
+      "reportes",
+      "explorar",
+      "movimientos",
+    ]),
+    defaultModuleIds: Object.freeze([
+      "buscar",
+      "historial",
+      "reportes",
+      "explorar",
+      "movimientos",
     ]),
   }),
 });
 
-export const PROFILE_LIST = Object.freeze([
-  PROFILES[PROFILE_IDS.OPERATIVO],
-  PROFILES[PROFILE_IDS.MANTENIMIENTO],
-  PROFILES[PROFILE_IDS.ESTRUCTURA],
-  PROFILES[PROFILE_IDS.PATRIMONIO_CONSULTA],
+export const WORKSPACE_LIST = Object.freeze([
+  EASY_WORKSPACES[WORKSPACE_IDS.ALL],
+  EASY_WORKSPACES[WORKSPACE_IDS.PATRIMONIO],
+  EASY_WORKSPACES[WORKSPACE_IDS.INSUMOS],
+  EASY_WORKSPACES[WORKSPACE_IDS.ESTRUCTURA],
+  EASY_WORKSPACES[WORKSPACE_IDS.CONSULTA],
 ]);
+
+// Alias de compatibilidad para consumidores previos.
+export const PROFILE_IDS = WORKSPACE_IDS;
+export const PROFILES = EASY_WORKSPACES;
+export const PROFILE_LIST = WORKSPACE_LIST;
 
 export const EASY_MODULES = Object.freeze([
   Object.freeze({
@@ -113,9 +167,10 @@ export const EASY_MODULES = Object.freeze([
       "Navegá en cascada por sede, piso y oficina para ver bienes y responsables.",
     icon: "bi-building",
     permiso: Object.freeze([
-      permiso(ACCIONES.VER, RECURSOS.EDIFICIO),
-      permiso(ACCIONES.VER, RECURSOS.UBICACION),
-      permiso(ACCIONES.VER, RECURSOS.OFICINA),
+      PERMISOS.EDIFICIO.VER,
+      PERMISOS.UBICACION.VER,
+      PERMISOS.OFICINA.VER,
+      PERMISOS.DEPOSITO.VER,
     ]),
     alwaysVisible: false,
     phase: 1,
@@ -130,14 +185,14 @@ export const EASY_MODULES = Object.freeze([
       "Entregá o retirá equipos, consultá disponibles y descargá remitos PDF.",
     icon: "bi-arrow-left-right",
     permiso: Object.freeze([
-      permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
-      permiso(ACCIONES.VER, RECURSOS.REMITO),
-      permiso(ACCIONES.VER, RECURSOS.BIEN),
+      PERMISOS.ASIGNACION.VER,
+      PERMISOS.REMITO.VER,
+      PERMISOS.BIEN.VER,
     ]),
     alwaysVisible: false,
     phase: 2,
     fallbackLegacyTo: "/trazabilidad/remitos",
-    fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.REMITO),
+    fallbackPermiso: PERMISOS.REMITO.VER,
   }),
   Object.freeze({
     id: "altas-bajas",
@@ -149,13 +204,15 @@ export const EASY_MODULES = Object.freeze([
       "Cargá bienes individuales o por lote y registrá modificaciones o bajas.",
     icon: "bi-plus-square",
     permiso: Object.freeze([
-      permiso(ACCIONES.CREAR, RECURSOS.BIEN),
-      permiso(ACCIONES.EDITAR, RECURSOS.BIEN),
+      PERMISOS.BIEN.CREAR,
+      PERMISOS.BIEN.EDITAR,
+      PERMISOS.BIEN.DAR_DE_BAJA,
+      PERMISOS.BIEN.CAMBIAR_ESTADO,
     ]),
     alwaysVisible: false,
     phase: 3,
     fallbackLegacyTo: "/inventario/bienes",
-    fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.BIEN),
+    fallbackPermiso: PERMISOS.BIEN.VER,
   }),
   Object.freeze({
     id: "mantenimiento",
@@ -166,15 +223,15 @@ export const EASY_MODULES = Object.freeze([
     description:
       "Seguimiento directo de equipos en reparación, ingresos y finalizaciones.",
     icon: "bi-tools",
-    permiso: permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
+    permiso: PERMISOS.REPARACION_BIEN.VER,
     alwaysVisible: false,
     phase: 3,
     fallbackLegacyTo: "/inventario/operaciones",
     fallbackPermiso: Object.freeze([
-      permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
-      permiso(ACCIONES.VER, RECURSOS.AUTORIZACION_USO),
-      permiso(ACCIONES.VER, RECURSOS.REPARACION_BIEN),
-      permiso(ACCIONES.VER, RECURSOS.COMPONENTE_BIEN),
+      PERMISOS.ASIGNACION.VER,
+      PERMISOS.AUTORIZACION_USO.VER,
+      PERMISOS.REPARACION_BIEN.VER,
+      PERMISOS.COMPONENTE_BIEN.VER,
     ]),
   }),
   Object.freeze({
@@ -187,14 +244,15 @@ export const EASY_MODULES = Object.freeze([
       "Línea de tiempo completa de un bien, empleado, oficina o dirección.",
     icon: "bi-clock-history",
     permiso: Object.freeze([
-      permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
-      permiso(ACCIONES.VER, RECURSOS.ASIGNACION),
-      permiso(ACCIONES.VER, RECURSOS.AUDITORIA),
+      PERMISOS.MOVIMIENTO_BIEN.VER,
+      PERMISOS.MOVIMIENTO_INSUMO.VER,
+      PERMISOS.ASIGNACION.VER,
+      PERMISOS.AUDITORIA.VER,
     ]),
     alwaysVisible: false,
     phase: 2,
     fallbackLegacyTo: "/trazabilidad/movimientos",
-    fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_BIEN),
+    fallbackPermiso: PERMISOS.MOVIMIENTO_BIEN.VER,
   }),
   Object.freeze({
     id: "insumos",
@@ -206,15 +264,15 @@ export const EASY_MODULES = Object.freeze([
       "Consultá existencias, cargá remitos guiados de ingreso o entrega y gestioná el catálogo de consumibles.",
     icon: "bi-box-seam",
     permiso: Object.freeze([
-      permiso(ACCIONES.VER, RECURSOS.INSUMO),
-      permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
-      permiso(ACCIONES.VER, RECURSOS.REMITO_INSUMO),
-      permiso(ACCIONES.VER, RECURSOS.MOVIMIENTO_INSUMO),
+      PERMISOS.INSUMO.VER,
+      PERMISOS.STOCK_INSUMO.VER,
+      PERMISOS.REMITO_INSUMO.VER,
+      PERMISOS.MOVIMIENTO_INSUMO.VER,
     ]),
     alwaysVisible: false,
     phase: 3,
     fallbackLegacyTo: "/insumos/stock",
-    fallbackPermiso: permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
+    fallbackPermiso: PERMISOS.STOCK_INSUMO.VER,
   }),
   Object.freeze({
     id: "reportes",
@@ -226,51 +284,170 @@ export const EASY_MODULES = Object.freeze([
       "Generá y descargá reportes PDF del estado actual de bienes patrimoniales y stock de insumos.",
     icon: "bi-file-earmark-bar-graph",
     permiso: Object.freeze([
-      permiso(ACCIONES.VER, RECURSOS.BIEN),
-      permiso(ACCIONES.VER, RECURSOS.STOCK_INSUMO),
-      permiso(ACCIONES.VER, RECURSOS.INSUMO),
+      PERMISOS.BIEN.VER,
+      PERMISOS.STOCK_INSUMO.VER,
+      PERMISOS.INSUMO.VER,
     ]),
     alwaysVisible: false,
     phase: 3,
   }),
 ]);
 
-export function inferEffectiveProfile(can) {
-  if (typeof can !== "function") {
-    return PROFILES[PROFILE_IDS.PATRIMONIO_CONSULTA];
-  }
+export const EASY_WRITE_PERMISSIONS = Object.freeze([
+  PERMISOS.ASIGNACION.CREAR,
+  PERMISOS.ASIGNACION.FINALIZAR,
+  PERMISOS.BIEN.CREAR,
+  PERMISOS.BIEN.EDITAR,
+  PERMISOS.BIEN.DAR_DE_BAJA,
+  PERMISOS.BIEN.CAMBIAR_ESTADO,
+  PERMISOS.REPARACION_BIEN.CREAR,
+  PERMISOS.REPARACION_BIEN.INICIAR,
+  PERMISOS.REPARACION_BIEN.FINALIZAR,
+  PERMISOS.REPARACION_BIEN.CANCELAR,
+  PERMISOS.INSUMO.CREAR,
+  PERMISOS.INSUMO.EDITAR,
+  PERMISOS.STOCK_INSUMO.AJUSTAR,
+  PERMISOS.REMITO_INSUMO.CREAR,
+  PERMISOS.REMITO_INSUMO.CONFIRMAR,
+  PERMISOS.REMITO.CREAR,
+  PERMISOS.REMITO.CONFIRMAR,
+  PERMISOS.EMPLEADO.CREAR,
+  PERMISOS.EMPLEADO.EDITAR,
+  PERMISOS.EDIFICIO.CREAR,
+  PERMISOS.EDIFICIO.EDITAR,
+  PERMISOS.UBICACION.CREAR,
+  PERMISOS.UBICACION.EDITAR,
+  PERMISOS.OFICINA.CREAR,
+  PERMISOS.OFICINA.EDITAR,
+  PERMISOS.RESPONSABILIDAD_OFICINA.CREAR,
+]);
 
-  const canOperatePatrimonio = can([
-    permiso(ACCIONES.CREAR, RECURSOS.ASIGNACION),
-    permiso(ACCIONES.CREAR, RECURSOS.BIEN),
-    permiso(ACCIONES.CREAR, RECURSOS.REMITO),
-    permiso(ACCIONES.CREAR, RECURSOS.REMITO_INSUMO),
-    permiso(ACCIONES.CREAR, RECURSOS.INSUMO),
-  ]);
-  if (canOperatePatrimonio) {
-    return PROFILES[PROFILE_IDS.OPERATIVO];
-  }
+const DOMAIN_WORKSPACE_ORDER = Object.freeze([
+  WORKSPACE_IDS.PATRIMONIO,
+  WORKSPACE_IDS.INSUMOS,
+  WORKSPACE_IDS.ESTRUCTURA,
+  WORKSPACE_IDS.CONSULTA,
+]);
 
-  const canMantenimiento = can([
-    permiso(ACCIONES.CREAR, RECURSOS.REPARACION_BIEN),
-    permiso(ACCIONES.EDITAR, RECURSOS.REPARACION_BIEN),
-  ]);
-  if (canMantenimiento) {
-    return PROFILES[PROFILE_IDS.MANTENIMIENTO];
-  }
+const SUBROLE_TO_WORKSPACE = Object.freeze([
+  { role: ROLES.GESTOR_PATRIMONIO, workspaceId: WORKSPACE_IDS.PATRIMONIO },
+  { role: ROLES.GESTOR_INSUMOS, workspaceId: WORKSPACE_IDS.INSUMOS },
+  { role: ROLES.GESTOR_ESTRUCTURA, workspaceId: WORKSPACE_IDS.ESTRUCTURA },
+  { role: ROLES.AUDITOR, workspaceId: WORKSPACE_IDS.CONSULTA },
+]);
 
-  const canEstructura = can([
-    permiso(ACCIONES.EDITAR, RECURSOS.EDIFICIO),
-    permiso(ACCIONES.EDITAR, RECURSOS.UBICACION),
-    permiso(ACCIONES.EDITAR, RECURSOS.OFICINA),
-    permiso(ACCIONES.EDITAR, RECURSOS.EMPLEADO),
-    permiso(ACCIONES.CREAR, RECURSOS.RESPONSABILIDAD_OFICINA),
-  ]);
-  if (canEstructura) {
-    return PROFILES[PROFILE_IDS.ESTRUCTURA];
-  }
+const EASY_QUICK_ACTIONS = Object.freeze([
+  Object.freeze({
+    id: "movimientos",
+    label: "Entregar o retirar equipo",
+    description: "Registrá asignaciones, devoluciones y remitos PDF.",
+    to: "/facil/movimientos",
+    icon: "bi-arrow-left-right",
+    permiso: Object.freeze([
+      PERMISOS.ASIGNACION.CREAR,
+      PERMISOS.ASIGNACION.FINALIZAR,
+    ]),
+    workspaces: Object.freeze([
+      WORKSPACE_IDS.PATRIMONIO,
+      WORKSPACE_IDS.ESTRUCTURA,
+    ]),
+  }),
+  Object.freeze({
+    id: "altas-bajas",
+    label: "Alta o baja de bienes",
+    description: "Cargá bienes individuales o por lote y gestioná bajas.",
+    to: "/facil/altas-bajas",
+    icon: "bi-plus-square",
+    permiso: Object.freeze([
+      PERMISOS.BIEN.CREAR,
+      PERMISOS.BIEN.DAR_DE_BAJA,
+    ]),
+    workspaces: Object.freeze([WORKSPACE_IDS.PATRIMONIO]),
+  }),
+  Object.freeze({
+    id: "insumos",
+    label: "Gestionar insumos y stock",
+    description: "Ajustá stock, emití remitos y cargá consumibles.",
+    to: "/facil/insumos",
+    icon: "bi-droplet-half",
+    permiso: Object.freeze([
+      PERMISOS.STOCK_INSUMO.AJUSTAR,
+      PERMISOS.REMITO_INSUMO.CREAR,
+      PERMISOS.INSUMO.CREAR,
+    ]),
+    workspaces: Object.freeze([WORKSPACE_IDS.INSUMOS]),
+  }),
+  Object.freeze({
+    id: "mantenimiento",
+    label: "Órdenes de reparación",
+    description: "Creá, iniciá o finalizá reparaciones de equipos.",
+    to: "/facil/mantenimiento",
+    icon: "bi-tools",
+    permiso: Object.freeze([
+      PERMISOS.REPARACION_BIEN.CREAR,
+      PERMISOS.REPARACION_BIEN.INICIAR,
+      PERMISOS.REPARACION_BIEN.FINALIZAR,
+    ]),
+    workspaces: Object.freeze([WORKSPACE_IDS.PATRIMONIO]),
+  }),
+  Object.freeze({
+    id: "explorar",
+    label: "Explorar sedes y oficinas",
+    description: "Recorré edificios, pisos, oficinas y responsables.",
+    to: "/facil/explorar",
+    icon: "bi-building",
+    permiso: Object.freeze([PERMISOS.EDIFICIO.VER, PERMISOS.OFICINA.VER]),
+    workspaces: Object.freeze([
+      WORKSPACE_IDS.ESTRUCTURA,
+      WORKSPACE_IDS.CONSULTA,
+      WORKSPACE_IDS.PATRIMONIO,
+    ]),
+  }),
+  Object.freeze({
+    id: "historial",
+    label: "Trazabilidad y auditoría",
+    description: "Consultá movimientos históricos de bienes e insumos.",
+    to: "/facil/historial",
+    icon: "bi-clock-history",
+    permiso: Object.freeze([
+      PERMISOS.AUDITORIA.VER,
+      PERMISOS.MOVIMIENTO_BIEN.VER,
+      PERMISOS.MOVIMIENTO_INSUMO.VER,
+    ]),
+    workspaces: Object.freeze([
+      WORKSPACE_IDS.CONSULTA,
+      WORKSPACE_IDS.PATRIMONIO,
+      WORKSPACE_IDS.INSUMOS,
+      WORKSPACE_IDS.ESTRUCTURA,
+    ]),
+  }),
+  Object.freeze({
+    id: "reportes",
+    label: "Reportes PDF",
+    description: "Descargá informes del estado de bienes y stock.",
+    to: "/facil/reportes",
+    icon: "bi-file-earmark-bar-graph",
+    permiso: Object.freeze([
+      PERMISOS.BIEN.VER,
+      PERMISOS.STOCK_INSUMO.VER,
+      PERMISOS.INSUMO.VER,
+    ]),
+    workspaces: Object.freeze([
+      WORKSPACE_IDS.CONSULTA,
+      WORKSPACE_IDS.INSUMOS,
+      WORKSPACE_IDS.PATRIMONIO,
+      WORKSPACE_IDS.ESTRUCTURA,
+    ]),
+  }),
+]);
 
-  return PROFILES[PROFILE_IDS.PATRIMONIO_CONSULTA];
+function normalizeRolesSet(roles) {
+  if (!Array.isArray(roles)) return new Set();
+  return new Set(
+    roles
+      .map((r) => (typeof r === "string" ? r.trim().toUpperCase() : ""))
+      .filter(Boolean),
+  );
 }
 
 export function getPermittedModules(can) {
@@ -282,17 +459,210 @@ export function getPermittedModules(can) {
   );
 }
 
-export function resolveEffectiveProfile(can, profileOverride) {
-  if (profileOverride && PROFILES[profileOverride]) {
-    return PROFILES[profileOverride];
+export function isReadOnlyEasyUser(can) {
+  if (typeof can !== "function") return true;
+  return !can(EASY_WRITE_PERMISSIONS);
+}
+
+function hasPermittedDomainModule(workspace, permittedNonSearchIds) {
+  if (!workspace || !Array.isArray(workspace.moduleIds)) {
+    return permittedNonSearchIds.size > 0;
   }
-  return inferEffectiveProfile(can);
+  return workspace.moduleIds.some(
+    (id) => id !== "buscar" && permittedNonSearchIds.has(id),
+  );
+}
+
+function inferDomainWorkspacesFromPermissions(can) {
+  if (typeof can !== "function") return [WORKSPACE_IDS.CONSULTA];
+
+  const matched = [];
+  if (
+    can([
+      PERMISOS.ASIGNACION.CREAR,
+      PERMISOS.ASIGNACION.FINALIZAR,
+      PERMISOS.BIEN.CREAR,
+      PERMISOS.BIEN.EDITAR,
+      PERMISOS.BIEN.DAR_DE_BAJA,
+      PERMISOS.BIEN.CAMBIAR_ESTADO,
+      PERMISOS.REPARACION_BIEN.CREAR,
+      PERMISOS.REPARACION_BIEN.INICIAR,
+      PERMISOS.REPARACION_BIEN.FINALIZAR,
+    ])
+  ) {
+    matched.push(WORKSPACE_IDS.PATRIMONIO);
+  }
+  if (
+    can([
+      PERMISOS.INSUMO.CREAR,
+      PERMISOS.INSUMO.EDITAR,
+      PERMISOS.STOCK_INSUMO.AJUSTAR,
+      PERMISOS.REMITO_INSUMO.CREAR,
+      PERMISOS.REMITO_INSUMO.CONFIRMAR,
+    ])
+  ) {
+    matched.push(WORKSPACE_IDS.INSUMOS);
+  }
+  if (
+    can([
+      PERMISOS.EDIFICIO.CREAR,
+      PERMISOS.EDIFICIO.EDITAR,
+      PERMISOS.UBICACION.CREAR,
+      PERMISOS.UBICACION.EDITAR,
+      PERMISOS.OFICINA.CREAR,
+      PERMISOS.OFICINA.EDITAR,
+      PERMISOS.EMPLEADO.CREAR,
+      PERMISOS.EMPLEADO.EDITAR,
+      PERMISOS.RESPONSABILIDAD_OFICINA.CREAR,
+    ])
+  ) {
+    matched.push(WORKSPACE_IDS.ESTRUCTURA);
+  }
+
+  return matched.length > 0 ? matched : [WORKSPACE_IDS.CONSULTA];
+}
+
+export function resolveAvailableWorkspaces({
+  roles = [],
+  can,
+  isAdmin = false,
+} = {}) {
+  const permittedNonSearchIds = new Set(
+    getPermittedModules(can)
+      .filter((mod) => mod.id !== "buscar")
+      .map((mod) => mod.id),
+  );
+
+  if (permittedNonSearchIds.size === 0) {
+    return [EASY_WORKSPACES[WORKSPACE_IDS.CONSULTA]];
+  }
+
+  const roleSet = normalizeRolesSet(roles);
+  const subRoleWorkspaceIds = SUBROLE_TO_WORKSPACE.filter(({ role }) =>
+    roleSet.has(role),
+  ).map(({ workspaceId }) => workspaceId);
+
+  let candidateIds;
+
+  if (isAdmin || roleSet.has(ROLES.ENCARGADO)) {
+    const ordered = [
+      ...subRoleWorkspaceIds,
+      ...DOMAIN_WORKSPACE_ORDER.filter(
+        (id) => !subRoleWorkspaceIds.includes(id),
+      ),
+    ];
+    candidateIds = ordered;
+  } else if (subRoleWorkspaceIds.length > 0) {
+    candidateIds = subRoleWorkspaceIds;
+  } else if (isReadOnlyEasyUser(can)) {
+    candidateIds = [WORKSPACE_IDS.CONSULTA];
+  } else {
+    candidateIds = inferDomainWorkspacesFromPermissions(can);
+  }
+
+  const validDomainWorkspaces = candidateIds
+    .map((id) => EASY_WORKSPACES[id])
+    .filter((ws) => hasPermittedDomainModule(ws, permittedNonSearchIds));
+
+  if (validDomainWorkspaces.length === 0) {
+    return [EASY_WORKSPACES[WORKSPACE_IDS.CONSULTA]];
+  }
+
+  if (validDomainWorkspaces.length === 1) {
+    const onlyWorkspace = validDomainWorkspaces[0];
+    const allowedIds = Array.isArray(onlyWorkspace.moduleIds)
+      ? new Set(onlyWorkspace.moduleIds)
+      : null;
+    const hasExtraPermittedModules =
+      allowedIds !== null &&
+      Array.from(permittedNonSearchIds).some((id) => !allowedIds.has(id));
+
+    if (
+      hasExtraPermittedModules &&
+      onlyWorkspace.id !== WORKSPACE_IDS.CONSULTA
+    ) {
+      return [onlyWorkspace, EASY_WORKSPACES[WORKSPACE_IDS.ALL]];
+    }
+
+    return validDomainWorkspaces;
+  }
+
+  return [EASY_WORKSPACES[WORKSPACE_IDS.ALL], ...validDomainWorkspaces];
+}
+
+export function resolveDefaultModuleOrder({
+  roles = [],
+  can,
+  activeFocus = WORKSPACE_IDS.ALL,
+} = {}) {
+  if (
+    activeFocus &&
+    activeFocus !== WORKSPACE_IDS.ALL &&
+    EASY_WORKSPACES[activeFocus]?.defaultModuleIds
+  ) {
+    return [...EASY_WORKSPACES[activeFocus].defaultModuleIds];
+  }
+
+  const roleSet = normalizeRolesSet(roles);
+  const orderedIds = ["buscar"];
+  const seen = new Set(orderedIds);
+
+  for (const { role, workspaceId } of SUBROLE_TO_WORKSPACE) {
+    if (!roleSet.has(role)) continue;
+    const ws = EASY_WORKSPACES[workspaceId];
+    for (const modId of ws?.defaultModuleIds ?? []) {
+      if (!seen.has(modId)) {
+        orderedIds.push(modId);
+        seen.add(modId);
+      }
+    }
+  }
+
+  const baseOrder = isReadOnlyEasyUser(can)
+    ? EASY_WORKSPACES[WORKSPACE_IDS.CONSULTA].defaultModuleIds
+    : EASY_WORKSPACES[WORKSPACE_IDS.ALL].defaultModuleIds;
+
+  for (const modId of baseOrder) {
+    if (!seen.has(modId)) {
+      orderedIds.push(modId);
+      seen.add(modId);
+    }
+  }
+
+  return orderedIds;
+}
+
+export function getEasyQuickActions({
+  can,
+  activeFocus = WORKSPACE_IDS.ALL,
+} = {}) {
+  if (typeof can !== "function") return [];
+
+  const permittedActions = EASY_QUICK_ACTIONS.filter((action) =>
+    can(action.permiso),
+  );
+  if (permittedActions.length === 0) return [];
+
+  if (activeFocus && activeFocus !== WORKSPACE_IDS.ALL) {
+    const focusMatched = permittedActions.filter((action) =>
+      action.workspaces.includes(activeFocus),
+    );
+    if (focusMatched.length >= 2) {
+      return focusMatched.slice(0, 4);
+    }
+    const rest = permittedActions.filter(
+      (action) => !action.workspaces.includes(activeFocus),
+    );
+    return [...focusMatched, ...rest].slice(0, 4);
+  }
+
+  return permittedActions.slice(0, 4);
 }
 
 export function sortModulesByOrder(
   modules,
   customOrder = [],
-  profileOrder = [],
+  defaultOrder = [],
 ) {
   const byId = new Map(modules.map((mod) => [mod.id, mod]));
   const result = [];
@@ -311,7 +681,7 @@ export function sortModulesByOrder(
     }
   }
 
-  for (const id of profileOrder) {
+  for (const id of defaultOrder) {
     if (byId.has(id) && !seen.has(id)) {
       result.push(byId.get(id));
       seen.add(id);
@@ -330,33 +700,87 @@ export function sortModulesByOrder(
 
 export function resolveOrderedPermittedModules({
   can,
+  roles = [],
   moduleOrder = [],
+  activeFocus = WORKSPACE_IDS.ALL,
   profileOverride = null,
 }) {
+  const effectiveFocus =
+    activeFocus && EASY_WORKSPACES[activeFocus]
+      ? activeFocus
+      : profileOverride && EASY_WORKSPACES[profileOverride]
+        ? profileOverride
+        : WORKSPACE_IDS.ALL;
+
   const permitted = getPermittedModules(can);
-  const effectiveProfile = resolveEffectiveProfile(can, profileOverride);
+  const defaultOrder = resolveDefaultModuleOrder({
+    roles,
+    can,
+    activeFocus: effectiveFocus,
+  });
+
   return sortModulesByOrder(
     permitted,
     Array.isArray(moduleOrder) ? moduleOrder : [],
-    effectiveProfile.defaultModuleIds,
+    defaultOrder,
   );
 }
 
 export function resolveVisibleModules({
   can,
+  roles = [],
   hiddenModuleIds = [],
   moduleOrder = [],
+  activeFocus = WORKSPACE_IDS.ALL,
   profileOverride = null,
+  restrictToFocus = true,
 }) {
+  const effectiveFocus =
+    activeFocus && EASY_WORKSPACES[activeFocus]
+      ? activeFocus
+      : profileOverride && EASY_WORKSPACES[profileOverride]
+        ? profileOverride
+        : WORKSPACE_IDS.ALL;
+
   const ordered = resolveOrderedPermittedModules({
     can,
+    roles,
     moduleOrder,
-    profileOverride,
+    activeFocus: effectiveFocus,
   });
+
+  const activeWorkspace = EASY_WORKSPACES[effectiveFocus];
+  const focusAllowedSet =
+    restrictToFocus && Array.isArray(activeWorkspace?.moduleIds)
+      ? new Set(activeWorkspace.moduleIds)
+      : null;
   const hiddenSet = new Set(
     Array.isArray(hiddenModuleIds) ? hiddenModuleIds : [],
   );
-  return ordered.filter((mod) => mod.alwaysVisible || !hiddenSet.has(mod.id));
+
+  return ordered.filter((mod) => {
+    if (mod.alwaysVisible) return true;
+    if (focusAllowedSet && !focusAllowedSet.has(mod.id)) return false;
+    return !hiddenSet.has(mod.id);
+  });
+}
+
+// Helpers de compatibilidad con consumidores previos.
+export function inferEffectiveProfile(can, roles = [], isAdmin = false) {
+  const workspaces = resolveAvailableWorkspaces({ roles, can, isAdmin });
+  return workspaces[0] ?? EASY_WORKSPACES[WORKSPACE_IDS.CONSULTA];
+}
+
+export function resolveEffectiveProfile(
+  can,
+  profileOverride,
+  roles = [],
+  isAdmin = false,
+) {
+  if (profileOverride && EASY_WORKSPACES[profileOverride]) {
+    return EASY_WORKSPACES[profileOverride];
+  }
+  return inferEffectiveProfile(can, roles, isAdmin);
 }
 
 // Desenvuelve respuestas HTTP con o sin sobre { payload, data, items, rows, pagination }.

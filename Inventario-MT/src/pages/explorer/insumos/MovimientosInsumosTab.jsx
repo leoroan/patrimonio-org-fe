@@ -9,6 +9,8 @@ import {
   useOficina,
   useUbicacion,
 } from "@/hooks";
+import { useAuth } from "@/hooks/useAuth";
+import { PERMISOS } from "@/domain/permissions";
 import {
   TIPO_MOVIMIENTO_INSUMO_BADGE_CLASSES,
   TIPO_MOVIMIENTO_INSUMO_LABELS,
@@ -31,28 +33,36 @@ import {
 } from "@/pages/explorer/insumos/insumosEasyUtils";
 
 export default function MovimientosInsumosTab() {
+  const { can } = useAuth();
+  const canVerInsumo = can(PERMISOS.INSUMO.VER);
+  const canVerUbicacion = can(PERMISOS.UBICACION.VER);
+  const canVerEmpleado = can(PERMISOS.EMPLEADO.VER);
+  const canVerOficina = can(PERMISOS.OFICINA.VER);
+  const canVerDireccion = can(PERMISOS.DIRECCION.VER);
+  const canVerRemitoInsumo = can(PERMISOS.REMITO_INSUMO.VER);
+
   const movimientos = useMovimientoInsumo({
     autoFetch: true,
     initialParams: { page: 1, limit: 10, order: "createdAt", direction: "DESC" },
   });
   const insumos = useInsumo({
-    autoFetch: true,
+    autoFetch: canVerInsumo,
     initialParams: { noPagination: true },
   });
   const ubicaciones = useUbicacion({
-    autoFetch: true,
+    autoFetch: canVerUbicacion,
     initialParams: { noPagination: true },
   });
   const empleados = useEmpleado({
-    autoFetch: true,
+    autoFetch: canVerEmpleado,
     initialParams: { noPagination: true },
   });
   const oficinas = useOficina({
-    autoFetch: true,
+    autoFetch: canVerOficina,
     initialParams: { noPagination: true },
   });
   const direcciones = useDireccion({
-    autoFetch: true,
+    autoFetch: canVerDireccion,
     initialParams: { noPagination: true },
   });
 
@@ -220,14 +230,16 @@ export default function MovimientosInsumosTab() {
               </option>
             ))}
           </select>
-          <SearchableSelect
-            value={filtroInsumoId}
-            onChange={handleFiltrarInsumo}
-            options={insumosOptions}
-            placeholder="Filtrar por insumo"
-            emptyMessage="Sin insumos coincidentes"
-            className="w-60"
-          />
+          {canVerInsumo && (
+            <SearchableSelect
+              value={filtroInsumoId}
+              onChange={handleFiltrarInsumo}
+              options={insumosOptions}
+              placeholder="Filtrar por insumo"
+              emptyMessage="Sin insumos coincidentes"
+              className="w-60"
+            />
+          )}
         </div>
 
         <DataTable
@@ -296,14 +308,20 @@ export default function MovimientosInsumosTab() {
                   r.ordenCompra?.numero ||
                   (r.ordenCompraId ? `OC #${r.ordenCompraId}` : null);
                 if (remitoId) {
+                  const remitoLabel =
+                    r.remitoInsumo?.numero || `Remito #${remitoId}`;
                   return (
                     <span className="flex items-center gap-1">
-                      <Link
-                        to={`/insumos/remitos/${remitoId}`}
-                        className="text-primary underline"
-                      >
-                        {r.remitoInsumo?.numero || `Remito #${remitoId}`}
-                      </Link>
+                      {canVerRemitoInsumo ? (
+                        <Link
+                          to={`/insumos/remitos/${remitoId}`}
+                          className="text-primary underline"
+                        >
+                          {remitoLabel}
+                        </Link>
+                      ) : (
+                        <span>{remitoLabel}</span>
+                      )}
                       {ocLabel ? <span>· {ocLabel}</span> : null}
                     </span>
                   );
