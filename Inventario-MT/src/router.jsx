@@ -86,6 +86,18 @@ const router = createBrowserRouter([
       { index: true, lazy: () => import("@/pages/Home") },
       { path: "about", lazy: () => import("@/pages/About") },
       { path: "login", lazy: () => import("@/pages/Login") },
+      {
+        path: "verificacion-view",
+        lazy: () => import("@/pages/auth/VerificacionEmailPage"),
+      },
+      {
+        path: "restaurar-password",
+        lazy: () => import("@/pages/auth/RestaurarPasswordPage"),
+      },
+      {
+        path: "establecer-contrasenia",
+        lazy: () => import("@/pages/auth/EstablecerContraseniaPage"),
+      },
       { path: "logout", action: logoutAction },
       { path: "403", lazy: () => import("@/pages/Forbidden") },
       {

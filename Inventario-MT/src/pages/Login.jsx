@@ -1,6 +1,6 @@
 // Pantalla pública de login: el action procesa credenciales sin recargar la página.
 import { useState } from "react";
-import { Form, redirect, useActionData, useNavigation } from "react-router";
+import { Form, Link, redirect, useActionData, useNavigation } from "react-router";
 import { ApiError } from "@/lib/apiClient";
 import { authService } from "@/services/authService";
 import ErrorMessage from "@/components/ErrorMessage";
@@ -184,24 +184,33 @@ export function Component() {
               </div>
             </label>
 
-            <label className="flex cursor-pointer items-center gap-2 select-none pt-0.5">
-              <input
-                type="checkbox"
-                name="rememberMe"
-                checked={rememberMe}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setRememberMe(checked);
-                  if (!checked) {
-                    setRememberedUsername("");
-                  }
-                }}
-                className="h-4 w-4 rounded border-outline accent-primary"
-              />
-              <span className="text-xs text-on-surface-variant">
-                Recordar mi nombre de usuario
-              </span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <label className="flex cursor-pointer items-center gap-2 select-none">
+                <input
+                  type="checkbox"
+                  name="rememberMe"
+                  checked={rememberMe}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberMe(checked);
+                    if (!checked) {
+                      setRememberedUsername("");
+                    }
+                  }}
+                  className="h-4 w-4 rounded border-outline accent-primary"
+                />
+                <span className="text-xs text-on-surface-variant">
+                  Recordar mi nombre de usuario
+                </span>
+              </label>
+
+              <Link
+                to="/restaurar-password"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                ¿Olvidaste tu contraseña?
+              </Link>
+            </div>
 
             <button
               className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-60"

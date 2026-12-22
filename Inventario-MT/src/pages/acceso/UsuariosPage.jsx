@@ -1,15 +1,14 @@
-// Administración de usuarios: vínculo 1:1 con empleado, habilitación, credenciales, registro de sesión y roles N:N.
+// Administración de usuarios: vínculo 1:1 con empleado, habilitación, credenciales y roles N:N.
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import {
-  useEmpleado,
-  useRol,
-  useSession,
-  useUsuario,
-  useUsuarioRol,
-} from "@/hooks";
+import { useEmpleado, useRol, useUsuario, useUsuarioRol } from "@/hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { ACCIONES, RECURSOS, isHiddenRole, permiso } from "@/domain/permissions";
+import {
+  ACCIONES,
+  RECURSOS,
+  isHiddenRole,
+  permiso,
+} from "@/domain/permissions";
 import {
   extractErrorMessage,
   formatEstadoActivo,
@@ -32,6 +31,7 @@ import Pagination from "@/components/base/Pagination";
 import SearchableSelect from "@/components/base/SearchableSelect";
 import RowActionMenu from "@/components/base/RowActionMenu";
 import TableToolbar from "@/components/base/TableToolbar";
+import InfoTooltip from "@/components/base/InfoTooltip";
 
 const INITIAL_USER_FORM = {
   username: "",
@@ -66,7 +66,6 @@ export function Component() {
     autoFetch: true,
     initialParams: { noPagination: true },
   });
-  const sesion = useSession();
 
   const [showForm, setShowForm] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -77,16 +76,8 @@ export function Component() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [rolAsignarId, setRolAsignarId] = useState("");
   const [emailFlujo, setEmailFlujo] = useState("");
-  const [cambioPass, setCambioPass] = useState({
-    passwordActual: "",
-    passwordNueva: "",
-  });
-  const [registroForm, setRegistroForm] = useState({
-    username: "",
-    email: "",
-    password: "",
-  });
-  const [mensajeOperacion, setMensajeOperacion] = useState("");
+  const [auxLoadingAction, setAuxLoadingAction] = useState(null);
+  const [emailFeedback, setEmailFeedback] = useState(null);
   const [estadoFiltro, setEstadoFiltro] = useState("todos");
 
   const empleadoMap = useMemo(() => {
@@ -132,6 +123,73 @@ export function Component() {
         }),
     [roles.data],
   );
+
+  const usuariosEmailOptions = useMemo(
+    () =>
+      usuarios.data
+        .filter((u) => Boolean(u?.email))
+        .map((u) => ({
+          value: u.email,
+          label: u.username || u.email,
+          sublabel: u.email,
+        })),
+    [usuarios.data],
+  );
+
+  const normalizedEmailFlujo = emailFlujo.trim().toLowerCase();
+
+  const matchedEmailUser = useMemo(() => {
+    if (!normalizedEmailFlujo) return null;
+    return (
+      usuarios.data.find(
+        (u) =>
+          String(u?.email || "")
+            .trim()
+            .toLowerCase() === normalizedEmailFlujo,
+      ) ?? null
+    );
+  }, [usuarios.data, normalizedEmailFlujo]);
+
+  const isMatchedUserInactive = Boolean(
+    matchedEmailUser &&
+    (matchedEmailUser.activo === false ||
+      matchedEmailUser.bloqueado ||
+      matchedEmailUser.deletedAt),
+  );
+  const isMatchedEmailVerified = matchedEmailUser?.emailVerificado === true;
+  const isMatchedEmailUnverified = matchedEmailUser?.emailVerificado === false;
+  const isAuxBusy = auxLoadingAction !== null;
+
+  const resendVerificationBlockedReason = isMatchedUserInactive
+    ? "No disponible: la cuenta está deshabilitada o bloqueada."
+    : isMatchedEmailVerified
+      ? "No disponible: el correo de esta cuenta ya está verificado."
+      : "";
+
+  const passwordRecoveryBlockedReason = isMatchedUserInactive
+    ? "No disponible: la cuenta está deshabilitada o bloqueada."
+    : isMatchedEmailUnverified
+      ? "No disponible: el correo de esta cuenta aún no está verificado."
+      : "";
+
+  async function handleEmailFlowAction(actionKey, requestFn, successMessage) {
+    const email = emailFlujo.trim();
+    if (!email || isAuxBusy) return;
+    setAuxLoadingAction(actionKey);
+    setEmailFeedback(null);
+    try {
+      await requestFn(email);
+      setEmailFeedback({ type: "success", message: successMessage });
+    } catch (err) {
+      setEmailFeedback({
+        type: "error",
+        message:
+          extractErrorMessage(err) || "No se pudo completar la operación.",
+      });
+    } finally {
+      setAuxLoadingAction(null);
+    }
+  }
 
   function getUsuarioRolNombre(ur) {
     const found = roleMap.get(String(ur.rolId));
@@ -268,18 +326,8 @@ export function Component() {
       />
 
       <ErrorMessage
-        message={extractErrorMessage(
-          usuarios.error || usuarioRoles.error || sesion.error,
-        )}
+        message={extractErrorMessage(usuarios.error || usuarioRoles.error)}
       />
-      {mensajeOperacion && (
-        <p
-          role="status"
-          className="rounded border border-outline bg-surface-container-low p-3 text-xs"
-        >
-          {mensajeOperacion}
-        </p>
-      )}
       {usuarios.mutating && <LoadingSpinner label="Procesando usuarios..." />}
 
       {showForm &&
@@ -499,7 +547,8 @@ export function Component() {
                   </button>
                   {!form.empleadoId && (
                     <span className="text-[11px] text-on-surface-variant">
-                      Seleccioná o creá un empleado primero para habilitar el alta.
+                      Seleccioná o creá un empleado primero para habilitar el
+                      alta.
                     </span>
                   )}
                 </div>
@@ -796,176 +845,271 @@ export function Component() {
         </SectionCard>
       )}
 
-      <details className="rounded border border-outline bg-surface p-4">
-        <summary className="cursor-pointer text-sm font-semibold">
-          Operaciones auxiliares de credenciales y sesión (/usuario/* y
-          /session/register)
+      <details className="group/aux-panel rounded-xl border border-outline-variant bg-surface shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl bg-surface-container-low/60 px-5 py-3.5 transition-colors hover:bg-surface-container-low group-open/aux-panel:rounded-b-none">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-container text-primary">
+              <i className="bi bi-envelope-paper text-sm" aria-hidden="true" />
+            </span>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-semibold text-on-surface">
+                  Operaciones auxiliares de credenciales
+                </span>
+                <InfoTooltip
+                  position="bottom"
+                  align="left"
+                  label="Acerca de las operaciones auxiliares de credenciales"
+                  text="Herramientas administrativas para reenviar correos de verificación, recuperación de contraseña y enlaces de contraseña inicial."
+                />
+              </div>
+              <p className="text-xs text-on-surface-variant">
+                Envío de enlaces de verificación, recuperación y contraseña
+                inicial por correo electrónico.
+              </p>
+            </div>
+          </div>
+          <i
+            className="bi bi-chevron-down text-sm text-on-surface-variant transition-transform duration-200 group-open/aux-panel:rotate-180"
+            aria-hidden="true"
+          />
         </summary>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
-          <div className="space-y-2 rounded border border-outline-variant p-3">
-            <p className="text-xs font-semibold">
-              Verificación y recuperación por correo
-            </p>
-            <input
-              type="email"
-              placeholder="Correo de la cuenta"
-              value={emailFlujo}
-              onChange={(e) => setEmailFlujo(e.target.value)}
-              className="h-8 w-full rounded border border-outline px-2 text-xs"
-            />
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  usuarios
-                    .reenviarVerificacion({ email: emailFlujo.trim() })
-                    .then(() =>
-                      setMensajeOperacion("Solicitud de verificación enviada."),
-                    )
-                    .catch(() => {})
-                }
-                className="rounded border border-outline px-2 py-1 text-xs"
-              >
-                Reenviar verificación
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  usuarios
-                    .recuperarContrasenia({ email: emailFlujo.trim() })
-                    .then(() =>
-                      setMensajeOperacion("Enlace de recuperación solicitado."),
-                    )
-                    .catch(() => {})
-                }
-                className="rounded border border-outline px-2 py-1 text-xs"
-              >
-                Recuperar contraseña
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  usuarios
-                    .reenviarEnlaceContraseniaInicial({
-                      email: emailFlujo.trim(),
-                    })
-                    .then(() =>
-                      setMensajeOperacion(
-                        "Enlace de contraseña inicial reenviado.",
-                      ),
-                    )
-                    .catch(() => {})
-                }
-                className="rounded border border-outline px-2 py-1 text-xs"
-              >
-                Reenviar enlace inicial
-              </button>
+
+        <div className="space-y-4 border-t border-outline-variant p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                Verificación y recuperación por correo
+              </h3>
+              <InfoTooltip
+                position="bottom"
+                align="left"
+                label="Información sobre operaciones por correo"
+                text="Estas operaciones buscan al usuario por su correo electrónico registrado en el sistema y requieren que el servicio de correo esté disponible."
+              />
             </div>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              usuarios
-                .cambiarContrasenia(cambioPass)
-                .then(() => {
-                  setCambioPass({ passwordActual: "", passwordNueva: "" });
-                  setMensajeOperacion("Contraseña actualizada correctamente.");
-                })
-                .catch(() => {});
-            }}
-            className="space-y-2 rounded border border-outline-variant p-3"
-          >
-            <p className="text-xs font-semibold">
-              Cambiar contraseña de sesión actual
-            </p>
-            <input
-              type="password"
-              placeholder="Contraseña actual *"
-              value={cambioPass.passwordActual}
-              onChange={(e) =>
-                setCambioPass({ ...cambioPass, passwordActual: e.target.value })
-              }
-              className="h-8 w-full rounded border border-outline px-2 text-xs"
-              required
-            />
-            <input
-              type="password"
-              placeholder="Contraseña nueva *"
-              value={cambioPass.passwordNueva}
-              onChange={(e) =>
-                setCambioPass({ ...cambioPass, passwordNueva: e.target.value })
-              }
-              className="h-8 w-full rounded border border-outline px-2 text-xs"
-              required
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
-            >
-              Actualizar contraseña
-            </button>
-          </form>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1">
+              <span className="block text-xs font-medium text-on-surface">
+                Seleccionar usuario cargado
+              </span>
+              <SearchableSelect
+                value={matchedEmailUser?.email ?? ""}
+                onChange={(val) => {
+                  setEmailFlujo(val);
+                  setEmailFeedback(null);
+                }}
+                options={usuariosEmailOptions}
+                placeholder="Búsqueda rápida de usuario (opcional)"
+                emptyMessage="Sin usuarios con correo en esta página"
+                disabled={isAuxBusy}
+              />
+            </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sesion
-                .register({
-                  username: registroForm.username.trim(),
-                  email: registroForm.email.trim(),
-                  password: registroForm.password,
-                })
-                .then(() => {
-                  setRegistroForm({ username: "", email: "", password: "" });
-                  setMensajeOperacion(
-                    "Registro vía /session/register completado.",
-                  );
-                  return usuarios.fetchAll(undefined, { force: true });
-                })
-                .catch(() => {});
-            }}
-            className="space-y-2 rounded border border-outline-variant p-3"
-          >
-            <p className="text-xs font-semibold">
-              Registro de sesión (/session/register)
+            <label className="block space-y-1">
+              <span className="block text-xs font-medium text-on-surface">
+                Correo electrónico de la cuenta *
+              </span>
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-on-surface-variant">
+                  <i className="bi bi-envelope text-xs" aria-hidden="true" />
+                </span>
+                <input
+                  type="email"
+                  placeholder="usuario@organismo.gob.ar"
+                  value={emailFlujo}
+                  onChange={(e) => {
+                    setEmailFlujo(e.target.value);
+                    if (emailFeedback) setEmailFeedback(null);
+                  }}
+                  disabled={isAuxBusy}
+                  className="h-9 w-full rounded-lg border border-outline bg-surface pl-8 pr-3 text-xs text-on-surface placeholder:text-on-surface-variant/60 focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
+                />
+              </div>
+            </label>
+          </div>
+
+          {matchedEmailUser && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low/50 px-3 py-2 text-xs">
+              <i
+                className="bi bi-person-circle text-on-surface-variant"
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-on-surface">
+                {matchedEmailUser.username || matchedEmailUser.email}
+              </span>
+              <span className="text-on-surface-variant">·</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  isMatchedUserInactive
+                    ? "bg-error-container text-on-error-container"
+                    : "bg-success-container text-on-success-container"
+                }`}
+              >
+                {matchedEmailUser.bloqueado
+                  ? "Bloqueado"
+                  : isMatchedUserInactive
+                    ? "Deshabilitado"
+                    : "Activo"}
+              </span>
+              {isMatchedEmailVerified && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2 py-0.5 text-[11px] font-medium text-on-success-container">
+                  <i className="bi bi-check-circle" aria-hidden="true" />
+                  <span>Correo verificado</span>
+                </span>
+              )}
+              {isMatchedEmailUnverified && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-warning-container px-2 py-0.5 text-[11px] font-medium text-on-warning-container">
+                  <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                  <span>Sin verificar</span>
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={
+                  !normalizedEmailFlujo ||
+                  isAuxBusy ||
+                  Boolean(resendVerificationBlockedReason)
+                }
+                title={
+                  resendVerificationBlockedReason ||
+                  "Reenvía el correo de verificación de cuenta"
+                }
+                onClick={() =>
+                  handleEmailFlowAction(
+                    "reenviarVerificacion",
+                    (email) => usuarios.reenviarVerificacion({ email }),
+                    "Solicitud de verificación enviada correctamente.",
+                  )
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:border-primary/40 hover:bg-primary-container/30 hover:text-primary focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {auxLoadingAction === "reenviarVerificacion" ? (
+                  <ButtonSpinner />
+                ) : (
+                  <i
+                    className="bi bi-envelope-check text-sm"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>Reenviar verificación</span>
+              </button>
+              <InfoTooltip
+                position="top"
+                align="left"
+                label="Requisitos de Reenviar verificación"
+                text="Requiere cuenta activa, correo sin verificar y token anterior vencido (24 h)."
+              />
+            </div>
+
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={
+                  !normalizedEmailFlujo ||
+                  isAuxBusy ||
+                  Boolean(passwordRecoveryBlockedReason)
+                }
+                title={
+                  passwordRecoveryBlockedReason ||
+                  "Envía un enlace de recuperación por correo electrónico"
+                }
+                onClick={() =>
+                  handleEmailFlowAction(
+                    "recuperarContrasenia",
+                    (email) => usuarios.recuperarContrasenia({ email }),
+                    "Enlace de recuperación solicitado correctamente.",
+                  )
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:border-primary/40 hover:bg-primary-container/30 hover:text-primary focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {auxLoadingAction === "recuperarContrasenia" ? (
+                  <ButtonSpinner />
+                ) : (
+                  <i className="bi bi-key text-sm" aria-hidden="true" />
+                )}
+                <span>Recuperar contraseña</span>
+              </button>
+              <InfoTooltip
+                position="top"
+                align="center"
+                label="Requisitos de Recuperar contraseña"
+                text="Requiere cuenta activa con correo ya verificado; envía un enlace de recuperación por correo."
+              />
+            </div>
+
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!normalizedEmailFlujo || isAuxBusy}
+                title="Reenvía el enlace para definir la contraseña inicial"
+                onClick={() =>
+                  handleEmailFlowAction(
+                    "reenviarEnlaceInicial",
+                    (email) =>
+                      usuarios.reenviarEnlaceContraseniaInicial({ email }),
+                    "Enlace de contraseña inicial reenviado correctamente.",
+                  )
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline bg-surface px-3 text-xs font-medium text-on-surface transition-colors hover:border-primary/40 hover:bg-primary-container/30 hover:text-primary focus-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {auxLoadingAction === "reenviarEnlaceInicial" ? (
+                  <ButtonSpinner />
+                ) : (
+                  <i className="bi bi-send text-sm" aria-hidden="true" />
+                )}
+                <span>Reenviar enlace inicial</span>
+              </button>
+              <InfoTooltip
+                position="top"
+                align="right"
+                label="Requisitos de Reenviar enlace inicial"
+                text="Reenvía el enlace para definir la contraseña inicial de una cuenta existente."
+              />
+            </div>
+          </div>
+
+          {(resendVerificationBlockedReason ||
+            passwordRecoveryBlockedReason) && (
+            <p className="flex items-center gap-1.5 text-xs text-on-surface-variant">
+              <i className="bi bi-info-circle shrink-0" aria-hidden="true" />
+              <span>
+                {isMatchedUserInactive
+                  ? "La cuenta seleccionada está deshabilitada o bloqueada: solo se permite reenviar el enlace inicial si corresponde."
+                  : isMatchedEmailVerified
+                    ? "El correo ya está verificado, por lo que «Reenviar verificación» está deshabilitado."
+                    : "El correo aún no está verificado, por lo que «Recuperar contraseña» está deshabilitado."}
+              </span>
             </p>
-            <input
-              placeholder="Usuario *"
-              value={registroForm.username}
-              onChange={(e) =>
-                setRegistroForm({ ...registroForm, username: e.target.value })
-              }
-              className="h-8 w-full rounded border border-outline px-2 text-xs"
-              required
-            />
-            <input
-              type="email"
-              placeholder="Correo *"
-              value={registroForm.email}
-              onChange={(e) =>
-                setRegistroForm({ ...registroForm, email: e.target.value })
-              }
-              className="h-8 w-full rounded border border-outline px-2 text-xs"
-              required
-            />
-            <input
-              type="password"
-              placeholder="Contraseña *"
-              value={registroForm.password}
-              onChange={(e) =>
-                setRegistroForm({ ...registroForm, password: e.target.value })
-              }
-              className="h-8 w-full rounded border border-outline px-2 text-xs"
-              required
-            />
-            <button
-              type="submit"
-              className="rounded bg-primary px-2.5 py-1 text-xs text-on-primary"
+          )}
+
+          {emailFeedback && (
+            <p
+              role={emailFeedback.type === "error" ? "alert" : "status"}
+              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                emailFeedback.type === "error"
+                  ? "border-error/30 bg-error-container text-on-error-container"
+                  : "border-success/30 bg-success-container text-on-success-container"
+              }`}
             >
-              Registrar cuenta
-            </button>
-          </form>
+              <i
+                className={`bi ${
+                  emailFeedback.type === "error"
+                    ? "bi-exclamation-triangle"
+                    : "bi-check-circle"
+                } shrink-0`}
+                aria-hidden="true"
+              />
+              <span>{emailFeedback.message}</span>
+            </p>
+          )}
         </div>
       </details>
     </div>
