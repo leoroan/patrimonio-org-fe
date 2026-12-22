@@ -320,7 +320,7 @@ export function Component() {
       <PageHeader
         subdomain="Acceso y auditoría"
         title="Usuarios, credenciales y asignación de roles"
-        description="Cuentas de acceso vinculadas 1:1 a empleados, operaciones de seguridad de cuenta y asignación N:N de roles (UsuarioRol sin edición intermedia)."
+        description="Cuentas de acceso vinculadas a empleados, operaciones de seguridad de cuenta y asignación de roles."
         backTo="/panel"
         backLabel="Panel de dominio"
       />

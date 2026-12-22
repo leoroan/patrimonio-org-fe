@@ -51,6 +51,15 @@ import {
   showSuccess,
 } from "@/utils/alerts";
 
+function esRegistroActivo(item) {
+  return (
+    item?.activo !== false &&
+    !item?.deletedAt &&
+    !item?.eliminado &&
+    !item?.eliminadoEn
+  );
+}
+
 const SUPERIOR_ORIGEN_LABELS = Object.freeze({
   MANUAL: "Manual",
   ENCARGADO_OFICINA: "Automático (Encargado)",
@@ -94,7 +103,7 @@ export function Component() {
 
   const direccionesOptions = useMemo(
     () =>
-      direcciones.data.map((d) => {
+      direcciones.data.filter(esRegistroActivo).map((d) => {
         const dId = getEntityId(d);
         return {
           value: String(dId),
@@ -107,7 +116,7 @@ export function Component() {
 
   const oficinasOptions = useMemo(
     () =>
-      oficinas.data.map((o) => {
+      oficinas.data.filter(esRegistroActivo).map((o) => {
         const oId = getEntityId(o);
         return {
           value: String(oId),
@@ -213,7 +222,11 @@ export function Component() {
   const oficinasAdscripcionOptions = useMemo(() => {
     if (!adsForm.direccionId) return [];
     return oficinas.data
-      .filter((o) => String(o.direccionId) === String(adsForm.direccionId))
+      .filter(
+        (o) =>
+          esRegistroActivo(o) &&
+          String(o.direccionId) === String(adsForm.direccionId),
+      )
       .map((o) => {
         const oId = getEntityId(o);
         return {
